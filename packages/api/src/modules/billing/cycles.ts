@@ -1,3 +1,4 @@
+import { chunks } from "../../kernel/chunk";
 import type { Transaction } from "@flowless/db";
 import {
   CYCLE_FREQUENCIES,
@@ -194,7 +195,7 @@ export async function openCycle(env: UserActionEnv, input: OpenInput): Promise<{
     if (!had || (r.eligible && !had.eligible)) byAccount.set(r.accountId, r);
   }
   const accountRows = [...byAccount.values()].map((r) => ({ organizationId: env.organizationId, cycleId: id, accountId: r.accountId, servicePointId: r.servicePointId, expected: r.eligible, reason: r.reason }));
-  if (accountRows.length) await tx.insert(cycleAccount).values(accountRows);
+  for (const piece of chunks(accountRows, 5_000)) await tx.insert(cycleAccount).values(piece);
   const expected = accountRows.filter((a) => a.expected).length;
 
   await env.audit({ action: "billing.cycle_open", subjectType: "billing_cycle", subjectId: id, after: { routeId: input.routeId, period: input.period, cycleDate, snapshotId, accounts: accountRows.length, expected, metering: licensed } });

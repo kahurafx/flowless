@@ -1,3 +1,4 @@
+import { chunks } from "../../kernel/chunk";
 import type { Transaction } from "@flowless/db";
 import { eligibilityRow, eligibilitySnapshot, installation } from "@flowless/db/schema/metering";
 import type { EligibilityReason } from "@flowless/shared-types";
@@ -84,18 +85,21 @@ export async function takeSnapshot(env: UserActionEnv, input: z.infer<typeof tak
     throw error;
   }
   const facts = await routeServicePointFacts(env.tx, input.routeId);
-  const open = facts.length
-    ? await env.tx
+  const open: { servicePointId: string; meterId: string }[] = [];
+  for (const piece of chunks(facts, 20_000)) {
+    open.push(
+      ...(await env.tx
         .select({ servicePointId: installation.servicePointId, meterId: installation.meterId })
         .from(installation)
-        .where(and(sql`${installation.removedAt} is null`, sql`${installation.servicePointId} in (${sql.join(facts.map((f) => sql`${f.servicePointId}`), sql`, `)})`))
-    : [];
+        .where(and(sql`${installation.removedAt} is null`, sql`${installation.servicePointId} in (${sql.join(piece.map((f) => sql`${f.servicePointId}`), sql`, `)})`))),
+    );
+  }
   const meterAt = new Map(open.map((o) => [o.servicePointId, o.meterId]));
   const values = facts.map((f) => {
     const meterId = meterAt.get(f.servicePointId) ?? null;
     return { organizationId: env.organizationId, snapshotId: head.id, accountId: f.accountId, servicePointId: f.servicePointId, routeId: input.routeId, meterId, walkingSequence: f.walkingSequence, ...eligibilityOf(f, meterId !== null) };
   });
-  if (values.length) await env.tx.insert(eligibilityRow).values(values);
+  for (const piece of chunks(values, 5_000)) await env.tx.insert(eligibilityRow).values(piece);
   const eligible = values.filter((v) => v.eligible).length;
   await env.audit({ action: "metering.snapshot_take", subjectType: "eligibility_snapshot", subjectId: head.id, after: { routeId: input.routeId, cycleDate: input.cycleDate, rows: values.length, eligible } });
   await env.publish(eligibilitySnapshotTaken, { snapshotId: head.id, routeId: input.routeId, cycleDate: input.cycleDate, rows: values.length, eligible });
