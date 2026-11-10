@@ -14,6 +14,7 @@ import { organizationsRouter } from "./kernel/organizations";
 import { accountsRouter } from "./modules/accounts";
 import { billingRouter } from "./modules/billing";
 import { meteringRouter } from "./modules/metering";
+import { paymentsRouter } from "./modules/payments";
 import { createGisRouter } from "./modules/gis";
 import { tariffsRouter } from "./modules/tariffs";
 import { createWorkOrdersRouter } from "./modules/work-orders";
@@ -45,6 +46,7 @@ export const appRouter = router({
   tariffs: tariffsRouter,
   billing: billingRouter,
   metering: meteringRouter,
+  payments: paymentsRouter,
 });
 
 export type AppRouter = typeof appRouter;

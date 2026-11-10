@@ -6,6 +6,7 @@ import { register as registerAccounts, registerKernel as registerAccountsKernel 
 import { register as registerGis, registerKernel as registerGisKernel } from "./modules/gis";
 import { registerKernel as registerBillingKernel } from "./modules/billing";
 import { registerKernel as registerMeteringKernel } from "./modules/metering";
+import { registerKernel as registerPaymentsKernel } from "./modules/payments";
 import { registerKernel as registerTariffsKernel } from "./modules/tariffs";
 import { register as registerWorkOrders, registerKernel as registerWorkOrdersKernel } from "./modules/work-orders";
 
@@ -37,6 +38,7 @@ function wire(): WorkRegistry {
   registerAccountsKernel(kernelRegistrar);
   registerBillingKernel(kernelRegistrar);
   registerMeteringKernel(kernelRegistrar);
+  registerPaymentsKernel(kernelRegistrar);
   return registry;
 }
 

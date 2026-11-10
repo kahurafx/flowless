@@ -35,6 +35,8 @@ interface Canary {
   tariffs: TariffsCanary;
   /** Tenant B's invoice and its account (Phase 4 P4-3). */
   billing: { document: string; account: string; cycle: string; case: string };
+  /** Tenant B's payments: one allocated and one unmatched (Phase 6 P6-2). */
+  payments: { allocated: string; unmatched: string };
   /** Tenant B's meters, installation and readings, through the Metering API (Phase 5 P5-1a). */
   metering: { meter: string; spare: string; servicePoint: string; installation: string; reading: string; flagged: string; attempt: string; snapshot: string; route: string; handover: string };
 }
@@ -106,7 +108,7 @@ let bIdentifiers: Set<string>;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 /** Schemas holding tenant tables: the kernel and every module schema. */
-const TENANT_SCHEMAS = ["kernel", "gis", "work_orders", "accounts", "tariffs", "billing", "metering"];
+const TENANT_SCHEMAS = ["kernel", "gis", "work_orders", "accounts", "tariffs", "billing", "metering", "payments"];
 
 async function tenantTables(): Promise<{ schema: string; table: string }[]> {
   const rows = await t.admin.execute<{ table_schema: string; table_name: string }>(sql`
@@ -204,6 +206,7 @@ async function seedB(): Promise<Canary> {
   const tariffs = await seedTariffs(asB);
   const billing = await seedBillingRows();
   const metering = await seedMetering(asB, accounts.servicePoint, accounts.account, route.id);
+  const payments = await seedPayments(billing.account);
   const [notification] = await asB.notifications.list();
   return {
     scheme: scheme.id,
@@ -219,8 +222,28 @@ async function seedB(): Promise<Canary> {
     tariffs,
     billing,
     metering,
+    payments,
     ...seeded,
   };
+}
+
+/** Tenant B's payment events with their state logs, written as the owner role. */
+async function seedPayments(accountId: string): Promise<{ allocated: string; unmatched: string }> {
+  const org = tenants.b.id;
+  const allocated = randomUUID();
+  const unmatched = randomUUID();
+  const txId = randomUUID();
+  // The ledger transaction id is opaque to Payments (no foreign key); the posting itself is covered by Billing's rows.
+  await t.admin.execute(sql`insert into payments.payment_event (id, organization_id, channel, provider_reference, amount, currency, account_reference, payer_name, payload, occurred_at)
+    values (${allocated}, ${org}, 'mpesa_c2b', ${`${MARK}-REF1`}, 100, 'KES', '1001', ${`${MARK} payer`}, ${JSON.stringify({ mark: MARK })}::jsonb, now()),
+           (${unmatched}, ${org}, 'bank', ${`${MARK}-REF2`}, 250, 'KES', 'NOPE', ${`${MARK} other`}, '{}'::jsonb, now())`);
+  await t.admin.execute(sql`insert into payments.payment_transition (organization_id, payment_event_id, step, from_state, to_state, account_id, transaction_id, source) values
+    (${org}, ${allocated}, 1, null, 'received', null, null, 'system'),
+    (${org}, ${allocated}, 2, 'received', 'matched', ${accountId}, null, 'system'),
+    (${org}, ${allocated}, 3, 'matched', 'allocated', ${accountId}, ${txId}, 'system'),
+    (${org}, ${unmatched}, 1, null, 'received', null, null, 'system'),
+    (${org}, ${unmatched}, 2, 'received', 'unmatched', null, null, 'system')`);
+  return { allocated, unmatched };
 }
 
 /** Tenant B's meters, an installation and readings (one flagged, so it also holds an exception), through the Metering API. */
@@ -884,6 +907,11 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "metering.handovers.list": () => [{}, { pending: true }],
   "metering.handovers.linkClosing": (b) => [{ handoverId: b.metering.handover, readingId: b.metering.reading }],
   "metering.bulk.schedule": () => [{}],
+  "payments.queue": (b) => [{}, { states: ["unmatched"] }, { accountId: b.billing.account }, { search: "REF" }, { channels: ["bank"], limit: 5 }],
+  "payments.counts": () => [undefined],
+  "payments.get": (b) => [{ paymentEventId: b.payments.allocated }, { paymentEventId: b.payments.unmatched }],
+  "payments.retryPosting": (b) => [{ paymentEventId: b.payments.allocated }, { paymentEventId: b.payments.unmatched }],
+  "payments.reverse": (b) => [{ paymentEventId: b.payments.allocated, reason: "A reverses B's payment" }],
   "billing.disconnections.disconnect": (b) => [{ id: "00000000-0000-4000-8000-0000000000a1", accountId: b.accounts.account, dial: 10, reason: "A disconnects B's account" }],
   "billing.disconnections.reconnect": (b) => [{ id: "00000000-0000-4000-8000-0000000000a2", accountId: b.accounts.account, dial: 10, reason: "A reconnects B's account" }],
   "billing.corrections.preview": (b) => [{ accountId: b.accounts.account, period: "2026-01" }],
@@ -945,8 +973,8 @@ describe("isolation canary", () => {
     const empty = Object.entries(await snapshotB()).filter(([, rows]) => rows.length === 0).map(([table]) => table);
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
-    // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(66);
+    // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering and payments table is covered ("the canary covers every table").
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(68);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {
@@ -999,6 +1027,7 @@ describe("isolation canary", () => {
       "metering.attempts.list",
       "metering.snapshots.list",
       "metering.handovers.list",
+      "payments.queue",
     ]) {
       for (const id of leaks(JSON.stringify(superjson.serialize(await callPath(caller, path, undefined)).json), null)) seen.add(id);
     }
