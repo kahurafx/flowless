@@ -11,7 +11,7 @@ export interface DatabaseHandle {
   close: () => Promise<void>;
 }
 
-export function createDatabase(url: string, options: { max?: number } = {}): DatabaseHandle {
+export function createDatabase(url: string, options: { max?: number; /** Called for every statement; used by the benchmark to count queries. */ debug?: (connection: number, query: string) => void } = {}): DatabaseHandle {
   const client = postgres(url, options);
   return {
     db: drizzle(client, { schema }),
