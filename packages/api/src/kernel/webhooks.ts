@@ -206,7 +206,7 @@ async function record(
     type: "WEBHOOK_FAILURE",
     source: "kernel",
     title: paused ? "Webhook endpoint paused after repeated failures" : "Webhook delivery failed",
-    detail: `${endpoint?.url ?? "Endpoint"}: ${p.eventType} was not delivered after ${p.attemptNo} attempt${p.attemptNo === 1 ? "" : "s"}. ${outcome.error ?? ""}`.trim(),
+    detail: `${endpoint?.url ?? "Endpoint"}: ${p.eventType} was not delivered after ${p.attemptNo} attempt${p.attemptNo === 1 ? "" : "s"}. ${outcome.error ?? ""}${paused ? " The endpoint was paused." : ""}`.trim(),
     subject: { kind: "webhook", ref: p.endpointId },
     ownerUserId: endpoint?.createdByUserId ?? null,
     dedupeKey: key,

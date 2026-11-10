@@ -58,7 +58,7 @@ const STATUS: Partial<Record<TRPCError["code"], number>> = {
   TOO_MANY_REQUESTS: 429,
 };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type Caller = ReturnType<typeof createCaller>;
 type Q = URLSearchParams;
 const opt = (q: Q, name: string) => q.get(name) ?? undefined;
