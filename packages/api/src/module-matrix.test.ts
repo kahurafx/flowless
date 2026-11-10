@@ -26,6 +26,7 @@ const KERNEL = new Set([
   "notifications",
   "support",
   "reports",
+  "integrations",
 ]);
 /** Module routers are mounted at the camelCase of their module key ("work-orders" → workOrders). */
 const routerKey = (m: ModuleKey) => m.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());

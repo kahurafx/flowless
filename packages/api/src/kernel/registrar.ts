@@ -3,6 +3,10 @@ import { registerSetting } from "./config-registry";
 import { registerConsumer } from "./consumers";
 import { registerFileSubject } from "./file-subject-registry";
 import { registerJob } from "./job-registry";
+import { registerPublicEvent } from "./webhooks";
+import { registerConsumer as addConsumer } from "./consumers";
+import type { EventDef } from "./events";
+import type { ModuleKey } from "@flowless/shared-types";
 import { registerReport } from "./report-registry";
 
 /**
@@ -18,6 +22,8 @@ export interface KernelRegistrar {
   report: typeof registerReport;
   fileSubject: typeof registerFileSubject;
   job: typeof registerJob;
+  /** Makes an event subscribable by webhooks (K-11): adds its fan-out consumer and catalogue entry. */
+  publicEvent<T>(event: EventDef<T>, module: ModuleKey | "kernel", label?: string): void;
 }
 
 export const kernelRegistrar: KernelRegistrar = {
@@ -27,4 +33,5 @@ export const kernelRegistrar: KernelRegistrar = {
   report: registerReport,
   fileSubject: registerFileSubject,
   job: registerJob,
+  publicEvent: (event, module, label) => addConsumer(registerPublicEvent(event, module, label)),
 };

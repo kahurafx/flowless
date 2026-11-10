@@ -594,3 +594,135 @@ export const supportGrant = kernel.table(
     tenantPolicy(t.organizationId),
   ],
 );
+
+export const WEBHOOK_ENDPOINT_STATUSES = ["active", "paused"] as const;
+export const WEBHOOK_DELIVERY_STATUSES = ["pending", "delivered", "failed"] as const;
+export const WEBHOOK_ATTEMPT_OUTCOMES = ["ok", "http_error", "network_error", "blocked"] as const;
+
+/**
+ * API keys for the public API (K-11). Only a hash of the secret is stored; the token is shown
+ * once. `prefix` is the public, unique part of the token used to find the row (through
+ * `kernel.api_key_organization()`, since the request arrives before a tenant is known).
+ * `permissions` is fixed at creation, a subset of what the creator held. A key is refused
+ * the moment `revoked_at` is set or `expires_at` passes: it is read fresh on every request.
+ */
+export const apiKey = kernel.table(
+  "api_key",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organization.id),
+    name: text("name").notNull(),
+    prefix: text("prefix").notNull(),
+    /** SHA-256 (hex) of the secret part. The secret is 256 random bits, so a fast hash is enough. */
+    secretHash: text("secret_hash").notNull(),
+    permissions: jsonb("permissions").$type<string[]>().notNull(),
+    rateLimitPerMinute: integer("rate_limit_per_minute").notNull().default(60),
+    createdByUserId: uuid("created_by_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedByUserId: uuid("revoked_by_user_id"),
+  },
+  (t) => [
+    uniqueIndex("api_key_prefix_unique").on(t.prefix),
+    check("api_key_name", sql`length(trim(${t.name})) > 0`),
+    check("api_key_rate_limit", sql`${t.rateLimitPerMinute} between 1 and 100000`),
+    index("api_key_org_idx").on(t.organizationId, t.createdAt),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * Where an organization's webhooks go (K-11). The signing secret is kept encrypted
+ * (AES-256-GCM, key from the environment) because signing needs it back; it is shown once.
+ */
+export const webhookEndpoint = kernel.table(
+  "webhook_endpoint",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organization.id),
+    url: text("url").notNull(),
+    description: text("description").notNull().default(""),
+    secretCiphertext: text("secret_ciphertext").notNull(),
+    eventTypes: jsonb("event_types").$type<string[]>().notNull(),
+    status: text("status", { enum: WEBHOOK_ENDPOINT_STATUSES }).notNull().default("active"),
+    /** Why it is paused: "manual", or what the auto-pause saw. */
+    pausedReason: text("paused_reason"),
+    createdByUserId: uuid("created_by_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("webhook_endpoint_status_valid", sql`${t.status} in ('active', 'paused')`),
+    check("webhook_endpoint_events", sql`jsonb_typeof(${t.eventTypes}) = 'array' and jsonb_array_length(${t.eventTypes}) > 0`),
+    unique("webhook_endpoint_org_id_unique").on(t.organizationId, t.id),
+    index("webhook_endpoint_org_idx").on(t.organizationId, t.createdAt),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * One event to be sent to one endpoint. The row carries the state of the delivery (status,
+ * attempt count, next attempt); what happened on each try is in the append-only
+ * `webhook_attempt` log. `event_id` is the outbox event (null for a test ping), unique per
+ * endpoint so a retried outbox event never sends twice; a redelivery is a new row pointing
+ * at the original. `payload` is the envelope as signed and sent.
+ */
+export const webhookDelivery = kernel.table(
+  "webhook_delivery",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organization.id),
+    endpointId: uuid("endpoint_id").notNull(),
+    eventId: uuid("event_id"),
+    eventType: text("event_type").notNull(),
+    payload: jsonb("payload").notNull(),
+    status: text("status", { enum: WEBHOOK_DELIVERY_STATUSES }).notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    lastStatusCode: integer("last_status_code"),
+    lastError: text("last_error"),
+    redeliveryOfId: uuid("redelivery_of_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (t) => [
+    check("webhook_delivery_status_valid", sql`${t.status} in ('pending', 'delivered', 'failed')`),
+    foreignKey({ name: "webhook_delivery_endpoint_fk", columns: [t.organizationId, t.endpointId], foreignColumns: [webhookEndpoint.organizationId, webhookEndpoint.id] }),
+    uniqueIndex("webhook_delivery_event_unique").on(t.endpointId, t.eventId).where(sql`${t.eventId} is not null and ${t.redeliveryOfId} is null`),
+    unique("webhook_delivery_org_id_unique").on(t.organizationId, t.id),
+    index("webhook_delivery_due_idx").on(t.nextAttemptAt).where(sql`${t.status} = 'pending'`),
+    index("webhook_delivery_endpoint_idx").on(t.organizationId, t.endpointId, t.createdAt),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/** Every try to deliver (K-11): insert-only, so the log of what a subscriber answered stays intact. */
+export const webhookAttempt = kernel.table(
+  "webhook_attempt",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organization.id),
+    deliveryId: uuid("delivery_id").notNull(),
+    attemptNo: integer("attempt_no").notNull(),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull().defaultNow(),
+    durationMs: integer("duration_ms").notNull(),
+    outcome: text("outcome", { enum: WEBHOOK_ATTEMPT_OUTCOMES }).notNull(),
+    statusCode: integer("status_code"),
+    error: text("error"),
+  },
+  (t) => [
+    foreignKey({ name: "webhook_attempt_delivery_fk", columns: [t.organizationId, t.deliveryId], foreignColumns: [webhookDelivery.organizationId, webhookDelivery.id] }),
+    unique("webhook_attempt_unique").on(t.deliveryId, t.attemptNo),
+    tenantPolicy(t.organizationId),
+  ],
+);

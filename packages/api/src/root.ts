@@ -9,6 +9,7 @@ import { filesRouter } from "./kernel/files";
 import { reportsRouter } from "./kernel/reports";
 import { notificationsRouter } from "./kernel/notifications";
 import { supportRouter } from "./kernel/support";
+import { integrationsRouter } from "./kernel/integrations";
 import { hierarchyRouter } from "./kernel/hierarchy";
 import { organizationsRouter } from "./kernel/organizations";
 import { accountsRouter } from "./modules/accounts";
@@ -39,6 +40,7 @@ export const appRouter = router({
   notifications: notificationsRouter,
   support: supportRouter,
   reports: reportsRouter,
+  integrations: integrationsRouter,
   // Modules, at the camelCase of their module key (module-matrix.test.ts).
   workOrders: createWorkOrdersRouter(work),
   gis: createGisRouter(work),

@@ -20,13 +20,14 @@ export const EXCEPTION_TYPES = [
   "DATA_QUALITY",
   "CORRECTION_NEEDED",
   "REVENUE_CASE",
+  "WEBHOOK_FAILURE",
 ] as const;
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number];
 
 export const EXCEPTION_STATUSES = ["open", "in_progress", "resolved"] as const;
 export type ExceptionStatus = (typeof EXCEPTION_STATUSES)[number];
 
-export const EXCEPTION_SUBJECT_KINDS = ["account", "payment", "message", "job", "event", "approval", "work_order", "reading", "meter"] as const;
+export const EXCEPTION_SUBJECT_KINDS = ["account", "payment", "message", "job", "event", "approval", "work_order", "reading", "meter", "webhook"] as const;
 export type ExceptionSubjectKind = (typeof EXCEPTION_SUBJECT_KINDS)[number];
 
 export interface ExceptionItem {

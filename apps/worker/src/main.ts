@@ -2,8 +2,8 @@
 // and runs queued jobs until stopped. Runs as the app database role; every consumer and
 // job works inside its organization (RLS). Failures end up in the exception queue, and so
 // do approvals past their SLA (K-05), work orders past their due time (W-02) and accounts stuck in NEW or PENDING_PAYMENT (C-06), checked
-// once a minute; data-quality findings the organization chose to raise (C-12) are swept hourly.
-import { consumers, dispatchOutbox, escalateApprovals, jobs, runJobs, sweepDataQuality, sweepOverdueWorkOrders, sweepStaleAccounts } from "@flowless/api";
+// once a minute; signed webhooks (K-11) are delivered, with retries, on every pass; data-quality findings the organization chose to raise (C-12) are swept hourly.
+import { consumers, deliverDueWebhooks, dispatchOutbox, escalateApprovals, jobs, runJobs, sweepDataQuality, sweepOverdueWorkOrders, sweepStaleAccounts } from "@flowless/api";
 import { createDatabase } from "@flowless/db";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -31,6 +31,8 @@ while (!stop.signal.aborted) {
   try {
     const events = await dispatchOutbox(db, consumers, { batch: BATCH });
     if (events.claimed) log({ msg: "events", ...events });
+    const hooks = await deliverDueWebhooks(db, { batch: BATCH });
+    if (hooks.claimed) log({ msg: "webhooks", ...hooks });
     const ran = await runJobs(db, jobs, { batch: JOB_BATCH, concurrency: JOB_CONCURRENCY });
     if (ran.claimed) log({ msg: "jobs", ...ran });
     if (Date.now() - lastEscalation >= ESCALATE_EVERY_MS) {
@@ -48,7 +50,7 @@ while (!stop.signal.aborted) {
       if (quality) log({ msg: "data-quality exceptions raised", quality });
     }
     // A full batch means more may be waiting: go again without pausing.
-    if (events.claimed < BATCH && ran.claimed < JOB_BATCH) await sleep(IDLE_MS, undefined, { signal: stop.signal }).catch(() => {});
+    if (events.claimed < BATCH && hooks.claimed < BATCH && ran.claimed < JOB_BATCH) await sleep(IDLE_MS, undefined, { signal: stop.signal }).catch(() => {});
   } catch (error) {
     // The database is unreachable or the claim failed: say so and keep trying.
     log({ msg: "worker loop failed", error: error instanceof Error ? error.message : String(error) });

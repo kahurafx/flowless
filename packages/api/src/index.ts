@@ -26,3 +26,7 @@ export { supportSession } from "./kernel/support";
 export { defineReport, reportPublishProblems, type ReportDef } from "./kernel/report-guard";
 export { consumers, fileSubjects, jobs, work } from "./wiring";
 export * from "./kernel/work";
+export { handlePublicApi, type PublicApiRequest, type PublicApiResponse } from "./public-api/handler";
+export { memoryRateLimiter, rateLimiterFromEnv, redisRateLimiter, type RateLimiter } from "./public-api/rate-limit";
+export { deliverDueWebhooks, publicEvents, webhookBackoffSeconds, webhookSetting } from "./kernel/webhooks";
+export { verifyWebhookSignature, signWebhook, SIGNATURE_HEADER } from "./kernel/webhook-crypto";

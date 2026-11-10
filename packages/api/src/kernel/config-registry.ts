@@ -1,5 +1,6 @@
 import type { SettingDef } from "./config-store";
 import { regionalSetting } from "./regional";
+import { webhookSetting } from "./webhooks";
 
 /**
  * Every setting in the configuration store (K-10). A module adds its own from its
@@ -7,7 +8,7 @@ import { regionalSetting } from "./regional";
  * folder; settings come in registration order, then each approval kind's policy
  * (`approvals.<kind>`, added by `registerApproval`). Live: read it only after wiring.
  */
-export const settings: readonly SettingDef[] = [regionalSetting as SettingDef];
+export const settings: readonly SettingDef[] = [regionalSetting as SettingDef, webhookSetting as SettingDef];
 
 const list = settings as SettingDef[];
 const keys = new Set<string>(list.map((s) => s.key));

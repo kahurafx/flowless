@@ -4,6 +4,7 @@ import type { Permission, PermissionResource, RoleKey } from "@flowless/shared-t
 export const resourceLabel: Record<PermissionResource, string> = {
   settings: "Organization settings",
   access: "Team and permissions",
+  integrations: "API keys and webhooks",
   accounts: "Customers and accounts",
   tariffs: "Tariffs",
   meters: "Meters",
@@ -23,6 +24,7 @@ export const resourceLabel: Record<PermissionResource, string> = {
 export const permissionLabel: Record<Permission, string> = {
   "settings:manage": "Change organization settings",
   "access:manage": "Grant and revoke permissions",
+  "integrations:manage": "Manage API keys and webhooks",
   "accounts:read": "View accounts",
   "accounts:create": "Open accounts",
   "accounts:update": "Edit account details",

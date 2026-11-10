@@ -8,6 +8,7 @@
 export const PERMISSION_STATEMENTS = {
   settings: ["manage"],
   access: ["manage"],
+  integrations: ["manage"],
   accounts: ["read", "create", "update", "change_status"],
   tariffs: ["read", "manage"],
   meters: ["read", "manage"],
@@ -47,7 +48,7 @@ const except = (...excluded: Permission[]) => ALL.filter((p) => !excluded.includ
 export const DEFAULT_ROLES = {
   owner: ALL,
   admin: ALL,
-  manager: except("settings:manage", "access:manage"),
+  manager: except("settings:manage", "access:manage", "integrations:manage"),
   accountant: [
     "accounts:read",
     "tariffs:read",

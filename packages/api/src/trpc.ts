@@ -1,8 +1,8 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import type { Caller } from "@flowless/auth";
-import { enqueueEvent, memberPermission, recordAudit, supportGrant, withTenant, type AuditEntry, type AuditSource, type Database } from "@flowless/db";
-import { effectivePermissions, SUPPORT_PERMISSIONS, type ModuleKey, type Permission, type Scope } from "@flowless/shared-types";
-import { and, eq, gt, isNull, lte } from "drizzle-orm";
+import { apiKey, enqueueEvent, memberPermission, recordAudit, supportGrant, withTenant, type AuditEntry, type AuditSource, type Database } from "@flowless/db";
+import { effectivePermissions, isPermission, SUPPORT_PERMISSIONS, type ModuleKey, type Permission, type Scope } from "@flowless/shared-types";
+import { and, eq, gt, isNull, lte, or } from "drizzle-orm";
 import superjson from "superjson";
 import { requestApproval, type ApprovalDef, type RequestApproval } from "./kernel/approval-store";
 import { readSetting, type SettingDef } from "./kernel/config-store";
@@ -27,6 +27,12 @@ export interface Session {
    * and access comes from this grant in the active organization, checked on every call.
    */
   support?: { grantId: string };
+  /**
+   * Set for a call made with an API key (K-11): `member` is null, `user` is the key's creator
+   * (whose scope applies), and the permissions are the key's own, read from its row on every call.
+   * Queries only.
+   */
+  apiKey?: { keyId: string; label: string };
 }
 
 export interface Context {
@@ -72,7 +78,8 @@ export const tenantProcedure = t.procedure.use(({ ctx, next, path, type }) => {
   const organizationId = session.session.activeOrganizationId;
   const member = session.member;
   const support = session.support;
-  if (!organizationId || (!support && member?.organizationId !== organizationId)) {
+  const key = session.apiKey;
+  if (!organizationId || (!support && !key && member?.organizationId !== organizationId)) {
     throw new TRPCError({ code: "FORBIDDEN", message: "No active organization" });
   }
   // A refused support call is recorded in its own transaction, since the call's rolls back.
@@ -92,15 +99,27 @@ export const tenantProcedure = t.procedure.use(({ ctx, next, path, type }) => {
     );
     throw error;
   };
+  if (key && type !== "query") throw new TRPCError({ code: "FORBIDDEN", message: "API keys are read-only" });
   if (support && type !== "query") return refuse(new TRPCError({ code: "FORBIDDEN", message: "Support access is read-only" }));
 
   const run = withTenant(ctx.db, organizationId, async (tx) => {
     let role: string;
     let permissions: ReadonlySet<Permission>;
-    const actor = support
+    const actor = key
+      ? { actorUserId: null, actorLabel: key.label, source: "api" as const }
+      : support
       ? { actorUserId: null, actorLabel: `Flowless support: ${session.user.email}`, source: "support" as const }
       : { actorUserId: session.user.id, actorLabel: session.user.name, source: ctx.source ?? "api" };
-    if (support) {
+    if (key) {
+      const now = new Date();
+      const [row] = await tx
+        .select({ permissions: apiKey.permissions })
+        .from(apiKey)
+        .where(and(eq(apiKey.id, key.keyId), isNull(apiKey.revokedAt), or(isNull(apiKey.expiresAt), gt(apiKey.expiresAt, now))));
+      if (!row) throw new TRPCError({ code: "UNAUTHORIZED", message: "API key is revoked or expired" });
+      role = "api_key";
+      permissions = new Set(row.permissions.filter(isPermission));
+    } else if (support) {
       const now = new Date();
       const [grant] = await tx
         .select({ permissions: supportGrant.permissions })
