@@ -15,7 +15,8 @@ const concurrency = Number(process.env.BENCH_CONCURRENCY ?? 1);
 const { db, close } = createDatabase(url, { max: Math.max(2, concurrency + 1) });
 
 process.stdout.write("READY\n");
-for await (const _line of createInterface({ input: process.stdin })) {
+const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+if (!(await lines.next()).done) {
   let claimed = 0;
   let failed = 0;
   const started = Date.now();
@@ -26,7 +27,6 @@ for await (const _line of createInterface({ input: process.stdin })) {
     if (r.claimed === 0) break;
   }
   process.stdout.write(`${JSON.stringify({ claimed, failed, ms: Date.now() - started })}\n`);
-  break;
 }
 await close();
 process.exit(0);
