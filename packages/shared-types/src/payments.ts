@@ -9,6 +9,10 @@
 export const PAYMENT_CHANNELS = ["mpesa_c2b", "mpesa_stk", "bank", "card", "cash", "cheque", "bulk"] as const;
 export type PaymentChannel = (typeof PAYMENT_CHANNELS)[number];
 
+/** P-09: the channels a cashier may record by hand. */
+export const MANUAL_RECEIPT_CHANNELS = ["cash", "cheque", "bulk"] as const satisfies readonly PaymentChannel[];
+export type ManualReceiptChannel = (typeof MANUAL_RECEIPT_CHANNELS)[number];
+
 /** P-05: every state a payment can be in, all listed in one queue. */
 export const PAYMENT_STATES = ["initiated", "pending", "received", "matched", "unmatched", "allocated", "reconciled", "failed", "reversed", "duplicate"] as const;
 export type PaymentState = (typeof PAYMENT_STATES)[number];

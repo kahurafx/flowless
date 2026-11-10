@@ -108,3 +108,45 @@ export const paymentTransition = payments.table(
     tenantPolicy(t.organizationId),
   ],
 );
+
+/**
+ * Receipts (P-10): one per posted payment, numbered per organization from `receipt_counter`
+ * (the same counter-row technique as Tariffs' invoice numbers: one statement, row lock held to
+ * the end of the transaction, so numbers are unique and a rolled-back one is given back).
+ * Append-only for the app role; a cancelled receipt is a reversed payment, never an edit here.
+ */
+export const receiptCounter = payments.table(
+  "receipt_counter",
+  {
+    organizationId: organizationId().primaryKey(),
+    nextValue: bigint("next_value", { mode: "number" }).notNull(),
+  },
+  (t) => [check("receipt_counter_positive", sql`${t.nextValue} >= 1`), tenantPolicy(t.organizationId)],
+);
+
+export const paymentReceipt = payments.table(
+  "payment_receipt",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    paymentEventId: uuid("payment_event_id").notNull(),
+    /** The number shown to the payer, e.g. "RCT-000001". */
+    number: text("number").notNull(),
+    sequence: bigint("sequence", { mode: "number" }).notNull(),
+    /** The account the payment was posted to, opaque. */
+    accountId: uuid("account_id").notNull(),
+    amount: bigint("amount", { mode: "bigint" }).notNull(),
+    currency: text("currency").notNull(),
+    issuedByUserId: uuid("issued_by_user_id"),
+    issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("payment_receipt_organization_id_id_unique").on(t.organizationId, t.id),
+    unique("payment_receipt_payment_unique").on(t.organizationId, t.paymentEventId),
+    unique("payment_receipt_number_unique").on(t.organizationId, t.number),
+    unique("payment_receipt_sequence_unique").on(t.organizationId, t.sequence),
+    foreignKey({ name: "payment_receipt_event_fk", columns: [t.organizationId, t.paymentEventId], foreignColumns: [paymentEvent.organizationId, paymentEvent.id] }),
+    check("payment_receipt_amount_positive", sql`${t.amount} > 0`),
+    tenantPolicy(t.organizationId),
+  ],
+);

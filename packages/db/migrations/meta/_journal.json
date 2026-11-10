@@ -358,6 +358,20 @@
       "when": 1794349249648,
       "tag": "0050_payments_access",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1794351570863,
+      "tag": "0051_payments_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1794351575669,
+      "tag": "0052_payments_receipts_access",
+      "breakpoints": true
     }
   ]
 }
