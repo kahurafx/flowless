@@ -213,7 +213,8 @@ export const integrationsRouter = router({
             status: z.enum(["pending", "delivered", "failed"]).optional(),
             before: z.date().optional(),
             limit: z.number().int().min(1).max(200).default(50),
-          }),
+          })
+          .default({ limit: 50 }),
         )
         .query(({ ctx, input }) =>
           ctx.tx

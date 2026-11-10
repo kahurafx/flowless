@@ -20,6 +20,8 @@ describe("wiring", () => {
       "metering.close_and_open_on_relocation",
       "payments.record_approved_receipt",
       "payments.cancel_approved_receipt",
+      "kernel.webhooks.fan_out:payments.payment_recorded",
+      "kernel.webhooks.fan_out:payments.payment_state_changed",
     ]);
   });
 

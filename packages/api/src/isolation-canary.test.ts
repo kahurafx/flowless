@@ -35,6 +35,8 @@ interface Canary {
   tariffs: TariffsCanary;
   /** Tenant B's invoice and its account (Phase 4 P4-3). */
   billing: { document: string; account: string; cycle: string; case: string };
+  /** Tenant B's API key, webhook endpoint and a delivery with an attempt (Phase 6 K-11). */
+  integrations: { key: string; endpoint: string; delivery: string };
   /** Tenant B's payments: one allocated and one unmatched (Phase 6 P6-2). */
   payments: { allocated: string; unmatched: string };
   /** Tenant B's meters, installation and readings, through the Metering API (Phase 5 P5-1a). */
@@ -207,6 +209,7 @@ async function seedB(): Promise<Canary> {
   const billing = await seedBillingRows();
   const metering = await seedMetering(asB, accounts.servicePoint, accounts.account, route.id);
   const payments = await seedPayments(billing.account);
+  const integrations = await seedIntegrations(asB);
   const [notification] = await asB.notifications.list();
   return {
     scheme: scheme.id,
@@ -223,8 +226,19 @@ async function seedB(): Promise<Canary> {
     billing,
     metering,
     payments,
+    integrations,
     ...seeded,
   };
+}
+
+/** Tenant B's key, endpoint, a test delivery and one logged attempt (K-11), through the integrations API. */
+async function seedIntegrations(asB: ReturnType<typeof callerFor>): Promise<{ key: string; endpoint: string; delivery: string }> {
+  const { key } = await asB.integrations.apiKeys.create({ name: `${MARK} key`, permissions: ["accounts:read"] });
+  const { endpoint } = await asB.integrations.webhooks.create({ url: "https://example.com/canary-b", description: `${MARK} hook`, eventTypes: ["payments.payment_recorded"] });
+  const { deliveryId } = await asB.integrations.webhooks.test({ id: endpoint.id });
+  await t.admin.execute(sql`insert into kernel.webhook_attempt (organization_id, delivery_id, attempt_no, duration_ms, outcome, status_code, error)
+    values (${tenants.b.id}, ${deliveryId}, 1, 12, 'http_error', 500, ${`${MARK} attempt`})`);
+  return { key: key.id, endpoint: endpoint.id, delivery: deliveryId };
 }
 
 /** Tenant B's payment events with their state logs, written as the owner role. */
@@ -553,6 +567,20 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "notifications.list": () => [undefined],
   "notifications.unreadCount": () => [undefined],
   "notifications.markRead": (b) => [{ ids: [b.notification] }, {}],
+  "integrations.apiKeys.list": () => [undefined],
+  "integrations.apiKeys.create": () => [{ name: "A's key", permissions: ["accounts:read"] }],
+  "integrations.apiKeys.revoke": (b) => [{ id: b.integrations.key }],
+  "integrations.webhooks.eventTypes": () => [undefined],
+  "integrations.webhooks.list": () => [undefined],
+  "integrations.webhooks.create": () => [{ url: "https://example.com/a", eventTypes: ["payments.payment_recorded"] }],
+  "integrations.webhooks.update": (b) => [{ id: b.integrations.endpoint, description: "Renamed by A" }],
+  "integrations.webhooks.pause": (b) => [{ id: b.integrations.endpoint }],
+  "integrations.webhooks.resume": (b) => [{ id: b.integrations.endpoint }],
+  "integrations.webhooks.rotateSecret": (b) => [{ id: b.integrations.endpoint }],
+  "integrations.webhooks.test": (b) => [{ id: b.integrations.endpoint }],
+  "integrations.webhooks.deliveries.list": (b) => [undefined, { endpointId: b.integrations.endpoint }],
+  "integrations.webhooks.deliveries.get": (b) => [{ id: b.integrations.delivery }],
+  "integrations.webhooks.deliveries.redeliver": (b) => [{ id: b.integrations.delivery }],
   "support.list": () => [undefined],
   "support.grant": () => [{ engineerEmail: "canary@flowless.example", reason: "Tenant A's own ticket", hours: 1 }],
   "support.revoke": (b) => [{ id: b.grant }],
@@ -1025,6 +1053,9 @@ describe("isolation canary", () => {
       "exceptions.list",
       "notifications.list",
       "support.list",
+      "integrations.apiKeys.list",
+      "integrations.webhooks.list",
+      "integrations.webhooks.deliveries.list",
       "audit.list",
       "workOrders.list",
       "workOrders.crews.list",
@@ -1058,7 +1089,7 @@ describe("isolation canary", () => {
     }
     expect(seen).toContain(MARK);
     expect(seen).toContain(b.accounts.customer);
-    expect([b.scheme, b.exception, b.notification, b.grant, b.workOrder, b.crew, b.gis.valve.id, b.gis.dma.id, b.gis.conditionLog, b.accounts.customer, b.accounts.account, b.accounts.child, b.accounts.servicePoint, b.accounts.application, b.accounts.relocation, b.tariffs.tariff, b.tariffs.category, b.tariffs.chargeItem, b.tariffs.invoiceType, b.billing.document, b.billing.cycle, b.billing.case, b.metering.meter, b.metering.reading, b.metering.attempt, b.metering.snapshot, b.metering.handover].filter((id) => !seen.has(id))).toEqual([]);
+    expect([b.scheme, b.exception, b.notification, b.grant, b.workOrder, b.crew, b.gis.valve.id, b.gis.dma.id, b.gis.conditionLog, b.accounts.customer, b.accounts.account, b.accounts.child, b.accounts.servicePoint, b.accounts.application, b.accounts.relocation, b.tariffs.tariff, b.tariffs.category, b.tariffs.chargeItem, b.tariffs.invoiceType, b.billing.document, b.billing.cycle, b.billing.case, b.metering.meter, b.metering.reading, b.metering.attempt, b.metering.snapshot, b.metering.handover, b.integrations.key, b.integrations.endpoint, b.integrations.delivery].filter((id) => !seen.has(id))).toEqual([]);
     expect(bIdentifiers.size).toBeGreaterThan(10);
   });
 
