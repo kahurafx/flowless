@@ -380,7 +380,7 @@ Activation gates that depend on later modules work by office checklist until tho
 
 **Done when:**
 
-**Progress:** P6-1 (Billing's `postPayment` / `reversePayment`, `billing.payment_allocation`) and P6-2 (`modules/payments`: immutable `payment_event`, append-only `payment_transition` state log, `ingestPayment`, account-number matching, posting, reversal, queue; migrations 0049 and 0050; see `packages/api/src/modules/payments/CLAUDE.md`) are built on branch `phase-6/p6-2-payments-core`. P6-4 adds provider adapters (M-Pesa, one bank, card), encrypted per-organization credentials, the callback route and the `payments.process_callback` job, and STK push (migrations 0051 and 0052, branch `phase-6/p6-4-provider-adapters`). Still to do: suspense resolution, polling, statement import, manual receipts, reconciliation, claim by code, K-11, web screens.
+**Progress:** P6-1 (Billing's `postPayment` / `reversePayment`, `billing.payment_allocation`) and P6-2 (`modules/payments`: immutable `payment_event`, append-only `payment_transition` state log, `ingestPayment`, account-number matching, posting, reversal, queue; migrations 0049 and 0050; see `packages/api/src/modules/payments/CLAUDE.md`) are built on branch `phase-6/p6-2-payments-core`. P6-4 adds provider adapters (M-Pesa, one bank, card), encrypted per-organization credentials, the callback route and the `payments.process_callback` job, and STK push (migrations 0053 and 0054, branch `phase-6/p6-4-provider-adapters`). Still to do: suspense resolution, polling, statement import, manual receipts, reconciliation, claim by code, K-11, web screens.
 
 - Polling recovers a dropped callback.
 - A webhook subscriber receives a signed payment event, and a revoked API key is refused at once.
