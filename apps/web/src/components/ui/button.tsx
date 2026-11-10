@@ -43,12 +43,17 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  render,
+  nativeButton,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   return (
     <ButtonPrimitive
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
+      render={render}
+      // A `render` element is a link in this app, not a <button>, so Base UI must not expect one.
+      nativeButton={nativeButton ?? (render ? false : undefined)}
       {...props}
     />
   )
