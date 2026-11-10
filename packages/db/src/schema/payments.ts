@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, boolean, check, foreignKey, index, integer, jsonb, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { PAYMENT_CHANNELS, PAYMENT_STATES } from "@flowless/shared-types";
+import { type AnyPgColumn, bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { PAYMENT_CHANNELS, PAYMENT_STATES, RECONCILIATION_KINDS } from "@flowless/shared-types";
 import { tenantPolicy } from "../tenant";
 import { organization } from "./auth";
 
@@ -229,6 +229,96 @@ export const callbackResult = payments.table(
     unique("callback_result_inbox_unique").on(t.organizationId, t.inboxId),
     foreignKey({ name: "callback_result_inbox_fk", columns: [t.organizationId, t.inboxId], foreignColumns: [callbackInbox.organizationId, callbackInbox.id] }),
     check("callback_result_outcome_valid", oneOf(t.outcome, ["processed", "ignored"])),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * Daily reconciliation (P-08, NF-23). A run is one pass over one organization's day. It is
+ * written whole, at the end, so it is insert-only like the rest of the ledger-adjacent history:
+ * re-running a day adds run 2, 3 ... and the newest is current. `provider_total` is null when no
+ * provider report covered any channel. Totals are bigint minor units and tie to the items.
+ */
+export const reconciliationRun = payments.table(
+  "reconciliation_run",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    /** The day reconciled, in the organization's time zone. */
+    day: date("day", { mode: "string" }).notNull(),
+    runNo: integer("run_no").notNull(),
+    trigger: text("trigger", { enum: ["schedule", "manual"] }).notNull(),
+    actorUserId: uuid("actor_user_id"),
+    timeZone: text("time_zone").notNull(),
+    /** Provider report sources used and the channels each covered. */
+    providerSources: jsonb("provider_sources").$type<{ name: string; channels: string[] }[]>().notNull().default([]),
+    providerTotal: bigint("provider_total", { mode: "bigint" }),
+    flowlessTotal: bigint("flowless_total", { mode: "bigint" }).notNull(),
+    ledgerTotal: bigint("ledger_total", { mode: "bigint" }).notNull(),
+    /** Counts per kind and the exception and reconciled figures. */
+    summary: jsonb("summary").$type<Record<string, unknown>>().notNull().default({}),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("reconciliation_run_organization_id_id_unique").on(t.organizationId, t.id),
+    unique("reconciliation_run_day_no_unique").on(t.organizationId, t.day, t.runNo),
+    check("reconciliation_run_no_positive", sql`${t.runNo} >= 1`),
+    check("reconciliation_run_trigger_valid", oneOf(t.trigger, ["schedule", "manual"])),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * One result of a run (append-only). `key` is stable across the runs of a day (kind, channel and
+ * reference or payment id) and is what exceptions and acceptances are keyed on. `difference` is
+ * provider minus Flowless for provider kinds, and ledger minus expected for ledger kinds.
+ */
+export const reconciliationItem = payments.table(
+  "reconciliation_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    runId: uuid("run_id").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    key: text("key").notNull(),
+    kind: text("kind", { enum: RECONCILIATION_KINDS }).notNull(),
+    channel: text("channel", { enum: PAYMENT_CHANNELS }),
+    providerReference: text("provider_reference"),
+    paymentEventId: uuid("payment_event_id"),
+    providerAmount: bigint("provider_amount", { mode: "bigint" }),
+    flowlessAmount: bigint("flowless_amount", { mode: "bigint" }),
+    ledgerAmount: bigint("ledger_amount", { mode: "bigint" }),
+    difference: bigint("difference", { mode: "bigint" }).notNull().default(sql`0`),
+    /** Staff accepted this discrepancy for this day (`reconciliation_resolution`). */
+    accepted: boolean("accepted").notNull().default(false),
+    detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (t) => [
+    unique("reconciliation_item_run_key_unique").on(t.organizationId, t.runId, t.key),
+    foreignKey({ name: "reconciliation_item_run_fk", columns: [t.organizationId, t.runId], foreignColumns: [reconciliationRun.organizationId, reconciliationRun.id] }),
+    index("reconciliation_item_day_idx").on(t.organizationId, t.day, t.kind),
+    check("reconciliation_item_kind_valid", oneOf(t.kind, RECONCILIATION_KINDS)),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/** Staff accepted a discrepancy with a reason (append-only; one per day and item key). The audit log has it too. */
+export const reconciliationResolution = payments.table(
+  "reconciliation_resolution",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    day: date("day", { mode: "string" }).notNull(),
+    itemKey: text("item_key").notNull(),
+    kind: text("kind", { enum: RECONCILIATION_KINDS }).notNull(),
+    reason: text("reason").notNull(),
+    actorUserId: uuid("actor_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("reconciliation_resolution_key_unique").on(t.organizationId, t.day, t.itemKey),
+    check("reconciliation_resolution_reason_present", sql`length(btrim(${t.reason})) > 0`),
     tenantPolicy(t.organizationId),
   ],
 );

@@ -21,6 +21,13 @@ export const EXCEPTION_TYPES = [
   "CORRECTION_NEEDED",
   "REVENUE_CASE",
   "WEBHOOK_FAILURE",
+  // P-08 daily reconciliation (Payments).
+  "MISSED_CALLBACK",
+  "MISSING_AT_PROVIDER",
+  "AMOUNT_MISMATCH",
+  "DUPLICATE_PAYMENT",
+  "PROVIDER_FEES",
+  "LEDGER_PAYMENT_MISMATCH",
 ] as const;
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number];
 

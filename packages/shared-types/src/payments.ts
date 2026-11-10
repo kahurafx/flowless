@@ -40,3 +40,40 @@ export function canMovePayment(from: PaymentState | null, to: PaymentState): boo
 }
 
 export const isFinalPaymentState = (state: PaymentState) => PAYMENT_MOVES[state].length === 0;
+
+/*
+ * P-08: what a daily reconciliation can say about one payment. `matched` and `unverified` are
+ * not problems (`unverified`: nothing from the provider covered this payment's channel that
+ * day, so it stays `allocated`); every other kind is a discrepancy that raises a typed exception
+ * until it clears or staff accept it with a reason. The `ledger_*` kinds are never acceptable:
+ * they are repaired (post again, reverse), not waved through.
+ */
+export const RECONCILIATION_KINDS = [
+  "matched",
+  "unverified",
+  "missed_callback",
+  "missing_at_provider",
+  "amount_mismatch",
+  "duplicate",
+  "fees",
+  "ledger_missing",
+  "ledger_orphan",
+  "ledger_mismatch",
+] as const;
+export type ReconciliationKind = (typeof RECONCILIATION_KINDS)[number];
+
+export const RECONCILIATION_PROBLEM_KINDS = RECONCILIATION_KINDS.filter((k) => k !== "matched" && k !== "unverified");
+/** Kinds staff may accept with a reason; ledger discrepancies must be fixed instead. */
+export const RECONCILIATION_ACCEPTABLE_KINDS = ["missed_callback", "missing_at_provider", "amount_mismatch", "duplicate", "fees"] as const satisfies readonly ReconciliationKind[];
+
+/** The exception type each discrepancy raises. */
+export const RECONCILIATION_EXCEPTION_TYPE = {
+  missed_callback: "MISSED_CALLBACK",
+  missing_at_provider: "MISSING_AT_PROVIDER",
+  amount_mismatch: "AMOUNT_MISMATCH",
+  duplicate: "DUPLICATE_PAYMENT",
+  fees: "PROVIDER_FEES",
+  ledger_missing: "LEDGER_PAYMENT_MISMATCH",
+  ledger_orphan: "LEDGER_PAYMENT_MISMATCH",
+  ledger_mismatch: "LEDGER_PAYMENT_MISMATCH",
+} as const;
