@@ -1,5 +1,6 @@
 import { exceptionsReport } from "./kernel/exception-report";
 import { kernelRegistrar } from "./kernel/registrar";
+import { reports } from "./kernel/report-registry";
 import { WorkRegistry } from "./kernel/work";
 import { register as registerAccounts, registerKernel as registerAccountsKernel } from "./modules/accounts";
 import { register as registerGis, registerKernel as registerGisKernel } from "./modules/gis";
@@ -20,19 +21,33 @@ import { register as registerWorkOrders, registerKernel as registerWorkOrdersKer
  * import. Read the registries (`consumers`, `reports`, ...) from here or from the package
  * index, never from the kernel registry files directly, so they are always fully wired.
  */
-export const work = new WorkRegistry();
+const wired = globalThis as { __flowlessWork?: WorkRegistry };
 
-registerWorkOrders(work);
-registerGis(work);
-registerAccounts(work);
+function wire(): WorkRegistry {
+  const registry = new WorkRegistry();
 
-kernelRegistrar.report(exceptionsReport);
-registerWorkOrdersKernel(kernelRegistrar);
-registerGisKernel(kernelRegistrar);
-registerTariffsKernel(kernelRegistrar);
-registerAccountsKernel(kernelRegistrar);
-registerBillingKernel(kernelRegistrar);
-registerMeteringKernel(kernelRegistrar);
+  registerWorkOrders(registry);
+  registerGis(registry);
+  registerAccounts(registry);
+
+  kernelRegistrar.report(exceptionsReport);
+  registerWorkOrdersKernel(kernelRegistrar);
+  registerGisKernel(kernelRegistrar);
+  registerTariffsKernel(kernelRegistrar);
+  registerAccountsKernel(kernelRegistrar);
+  registerBillingKernel(kernelRegistrar);
+  registerMeteringKernel(kernelRegistrar);
+  return registry;
+}
+
+/**
+ * Wire once per process. Next's dev server (HMR) can evaluate this file again after an edit
+ * while the registry modules keep their contents, and every registry rejects a duplicate, so
+ * a second run would throw "registered twice". The work registry is kept on `globalThis` for
+ * that case. If the registries were reset along with this file (they are empty), wire afresh.
+ */
+export const work: WorkRegistry =
+  wired.__flowlessWork && reports.length > 0 ? wired.__flowlessWork : (wired.__flowlessWork = wire());
 
 export { approvals } from "./kernel/approval-registry";
 export { settings } from "./kernel/config-registry";
