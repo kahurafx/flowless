@@ -193,6 +193,8 @@ export const reading = metering.table(
     index("reading_meter_read_idx").on(t.organizationId, t.meterId, t.readAt, t.recordedAt),
     index("reading_service_point_read_idx").on(t.organizationId, t.servicePointId, t.readAt, t.recordedAt),
     index("reading_account_idx").on(t.organizationId, t.accountId, t.readAt),
+    // The unfiltered readings list (newest first) reads 50 rows from this instead of sorting every reading of the tenant (P5-8: 323 ms to 2 ms at 1.3 million readings).
+    index("reading_org_read_idx").on(t.organizationId, t.readAt.desc(), t.recordedAt.desc()),
     tenantPolicy(t.organizationId),
   ],
 );

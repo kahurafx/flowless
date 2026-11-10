@@ -99,7 +99,7 @@ export interface ReadingQuery {
 /** Readings with their current status, previous reading and units, newest first by default. */
 export async function queryReadings(tx: Transaction, query: ReadingQuery = {}): Promise<ReadingView[]> {
   const where = query.where?.length ? sql`where ${sql.join(query.where, sql` and `)}` : sql``;
-  const direction = query.order === "asc" ? sql`asc` : sql`desc`;
+  const direction = query.order === "asc" ? sql`asc` : sql`desc nulls last`; // matches reading_org_read_idx (P5-8)
   const rows: Raw[] = await tx.execute(sql`
     select r.id, r.meter_id, r.service_point_id, r.account_id, r.value, r.read_at, r.recorded_at, r.source, r.purpose,
            r.reader_user_id, r.photo_file_id, r.latitude, r.longitude, r.quality, r.note, r.flags, r.replaces_reading_id,

@@ -1,0 +1,1 @@
+CREATE INDEX "reading_org_read_idx" ON "metering"."reading" USING btree ("organization_id","read_at" DESC NULLS LAST,"recorded_at" DESC NULLS LAST);

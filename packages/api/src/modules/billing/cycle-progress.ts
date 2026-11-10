@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { sql } from "drizzle-orm";
 import type { UserActionEnv } from "../../kernel/action-env";
 import { BILL_ACCOUNT_JOB, enqueueCycleJobs } from "./cycle-enqueue";
-import { cycleRow } from "./cycles";
+import { latestOutcomes, cycleRow } from "./cycles";
 
 /*
  * Resuming a run and watching it (B-07). `run` queues every expected account without an
@@ -34,10 +34,7 @@ export async function cycleProgress(tx: Transaction, cycleId: string) {
            count(*) filter (where o.outcome is null)::text as none,
            count(*) filter (where o.flagged)::text as flagged
       from billing.cycle_account a
-      left join lateral (
-        select x.outcome, x.flagged from billing.cycle_outcome x
-         where x.organization_id = a.organization_id and x.cycle_id = a.cycle_id and x.account_id = a.account_id
-         order by x.seq desc limit 1) o on true
+      left join ${latestOutcomes(cycleId)} o on o.account_id = a.account_id
      where a.cycle_id = ${cycleId} and a.expected`);
   const jobRows = await tx.execute<{ status: string; n: string }>(sql`
     select status, count(*)::text as n from kernel.job
@@ -48,10 +45,7 @@ export async function cycleProgress(tx: Transaction, cycleId: string) {
   const failures = await tx.execute<{ account_id: string; reason: string | null; exception_id: string | null; at: Date }>(sql`
     select a.account_id, o.reason, o.exception_id, o.created_at as at
       from billing.cycle_account a
-      join lateral (
-        select x.* from billing.cycle_outcome x
-         where x.organization_id = a.organization_id and x.cycle_id = a.cycle_id and x.account_id = a.account_id
-         order by x.seq desc limit 1) o on true
+      join ${latestOutcomes(cycleId)} o on o.account_id = a.account_id
      where a.cycle_id = ${cycleId} and a.expected and o.outcome = 'exception'
      order by o.created_at, a.account_id limit 50`);
   const n = (k: string) => Number(counts?.[k] ?? 0);

@@ -323,6 +323,13 @@
       "when": 1794298327999,
       "tag": "0045_billing_revenue_cases_access",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1794314660661,
+      "tag": "0046_metering_reading_org_read_idx",
+      "breakpoints": true
     }
   ]
 }
