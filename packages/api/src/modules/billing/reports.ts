@@ -1,6 +1,7 @@
 import { DOCUMENT_KINDS, REVENUE_CASE_KINDS } from "@flowless/db/schema/billing";
 import { sql } from "drizzle-orm";
 import { accountScope, dateFilter, defineAggregateReport, defineListReport, enumFilter, intFilter, textFilter, uuidFilter, type FilterDef } from "../../kernel/report-builder";
+import { openDocumentsSql } from "./open-items";
 import { listableAccounts } from "./scope";
 
 /*
@@ -52,31 +53,41 @@ export const billingRegister = defineAggregateReport({
 /* ---------- receivables aging ---------- */
 
 /**
- * What each account owes, split by the age of the charges that make it up. Payments and credits
- * settle the oldest charges first (the usual rule until Payments allocates), so the balance is
- * carried by the newest debits: a debit's outstanding part is what remains of the balance after
- * the newer debits, capped at the debit itself. Accounts in credit owe nothing and are left out.
+ * What each account owes, split by the age of its open items. Items are the open documents
+ * (invoice or debit note, less the payment allocations and credit notes that settle it, see
+ * `open-items.ts`) plus receivable debits no document explains (a transferred balance). The
+ * account's balance caps them, newest first, so money not yet allocated (a payment posted
+ * before allocations existed, an unrelated credit) settles the oldest items. Accounts in
+ * credit owe nothing and are left out.
  */
 const agingFrom = (p: Record<string, unknown>) => {
   const asOf = (p.asOf as string | undefined) ?? null;
+  const at = sql`coalesce(${asOf}::date, current_date)`;
   return sql`(
-    with entries as (
-      select e.id, e.account_id, e.zone_id, e.category_id, t.effective_on, e.side, e.amount
+    with balances as (
+      select e.account_id, sum(case e.side when 'debit' then e.amount else -e.amount end) as balance
         from billing.ledger_entry e
         join billing.ledger_transaction t on t.organization_id = e.organization_id and t.id = e.transaction_id
-       where e.ledger_account = 'receivable' and t.effective_on <= coalesce(${asOf}::date, current_date)
-    ), balances as (
-      select account_id, sum(case side when 'debit' then amount else -amount end) as balance from entries group by account_id
-    ), debits as (
-      select en.*, sum(en.amount) over (partition by en.account_id order by en.effective_on desc, en.id desc rows between unbounded preceding and 1 preceding) as newer
-        from entries en where en.side = 'debit'
+       where e.ledger_account = 'receivable' and t.effective_on <= ${at}
+       group by e.account_id
+    ), items as (
+      select od.document_id::text as item_id, od.account_id, od.zone_id, od.category_id, od.issued_on as on_date, od.open as amount
+        from ${openDocumentsSql(asOf)} where od.open > 0
+      union all
+      select e.id::text, e.account_id, e.zone_id, e.category_id, t.effective_on, e.amount
+        from billing.ledger_entry e
+        join billing.ledger_transaction t on t.organization_id = e.organization_id and t.id = e.transaction_id
+       where e.ledger_account = 'receivable' and e.side = 'debit' and e.document_id is null and t.effective_on <= ${at}
+    ), ranked as (
+      select i.*, sum(i.amount) over (partition by i.account_id order by i.on_date desc, i.item_id desc rows between unbounded preceding and 1 preceding) as newer
+        from items i
     )
-    select d.account_id, d.zone_id, d.category_id,
-           case when coalesce(${asOf}::date, current_date) - d.effective_on <= 30 then '0-30'
-                when coalesce(${asOf}::date, current_date) - d.effective_on <= 60 then '31-60'
-                when coalesce(${asOf}::date, current_date) - d.effective_on <= 90 then '61-90' else '90+' end as bucket,
-           least(d.amount, greatest(b.balance - coalesce(d.newer, 0), 0)) as outstanding
-      from debits d join balances b on b.account_id = d.account_id
+    select r.account_id, r.zone_id, r.category_id,
+           case when ${at} - r.on_date <= 30 then '0-30'
+                when ${at} - r.on_date <= 60 then '31-60'
+                when ${at} - r.on_date <= 90 then '61-90' else '90+' end as bucket,
+           least(r.amount, greatest(b.balance - coalesce(r.newer, 0), 0)) as outstanding
+      from ranked r join balances b on b.account_id = r.account_id
      where b.balance > 0
   ) ag`;
 };

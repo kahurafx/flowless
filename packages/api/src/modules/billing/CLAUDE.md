@@ -33,7 +33,7 @@ All registered in `ports.ts`; the three Accounts ports carry `requires: ["billin
 
 ## Assumptions until Phase 5
 - No Metering: the caller passes the reading history (`readings`, the latest actual before the period is the baseline), the category and the invoice type. Flat-rate tariffs, discounts, quarterly or annual recurrence and late-reading corrections are not priced yet.
-- `recheckActivation` on payment is Phase 6.
+- `recheckActivation` and `recordApplicationPaid` on payment are called by Payments (Phase 6), not by Billing.
 
 ## Tests
 `test/test-support.ts` (`setupBillingEnv`: A with Accounts, Tariffs, Billing; B same; C without Billing; reference tariff effective 2020), `test/billing.test.ts`, `test/mapping.test.ts`, `test/ports.test.ts` (P4-4: every port, final bill, scope, module-off paths); the isolation canary and module matrix cover every procedure.
@@ -129,7 +129,7 @@ Files: `reads.ts` (statement), `simulation.ts` + `simulation-core.ts`, `reports.
 
 ### Gaps
 - No web page for the simulation or the reports yet (API only); the reports pick ids (zone, category, route, account) without names.
-- Aging has no per-invoice open items (Payments' allocation, Phase 6): the balance is attributed to the newest charges; accounts in credit are left out. Zone and category come from the ledger entry's snapshot, which carries only service point and category today (zone empty).
+- Aging uses per-document open items (see Posting payments below); accounts in credit are left out. Zone and category come from the ledger entry's snapshot, which carries only service point and category today (zone empty).
 - Simulation prices consumption only (no standing charge, flat-rate or fees) and ignores spans not billed through `issueUsage`/cycles.
 - Scheduled delivery (X-03) needs a `report_schedule` (see the api CLAUDE.md).
 
@@ -144,3 +144,13 @@ What changed in the job path, and why none of it can serve a stale value:
 - The remaining ceiling is the gapless invoice number: `tariffs.allocateInvoiceNumber` is one upsert on `invoice_type_counter` whose row lock lasts until the bill's transaction commits, so bills of one invoice type in one tenant commit one after another (commit includes the WAL flush). Runners beyond about three add nothing in the benchmark. Options if more is needed: number blocks per runner (gaps), or posting several accounts per transaction with a savepoint each (one flush per group). Neither is built.
 - Interactive reads: `latestOutcomes(cycleId)` (cycles.ts) takes each account's newest outcome in one `distinct on` pass for progress, failures and completeness (100,000 accounts: 130 ms against 270 ms with one lookup per account); `cycles.accounts` skips the outcome join for its total when no outcome or scope filter is given; migration `0046` indexes `metering.reading (organization_id, read_at desc, recorded_at desc)` and `queryReadings` orders `desc nulls last` to match it.
 - Not measured: the outbox consumers that react to the bills' events (`dispatchOutbox`) run in the same worker loop and share the CPU in production.
+
+## Posting payments (P6-1: P-04, B-17, NF-22)
+Files: `payments.ts` (`postPayment`, `reversePayment`), `allocation.ts` (pure `planAllocation`, `explicitAllocation`, setting `billing.payments`), `open-items.ts` (derived open amount per document, used by allocation and aging). Schema: `billing.payment_allocation` (migrations `0047`, `0048`). Published from `index.ts`; no procedure (Payments calls them with its transaction, so the isolation canary and module matrix are unchanged). Billing never reads Payments' tables and does not call Accounts' `recheckActivation` / `recordApplicationPaid`: the caller does.
+- `postPayment(tx, orgId, { accountId, amount, currency, paymentEventId, receivedOn, reference, channel?, allocations?, actorUserId? })`: one sealed `payment` ledger transaction (cash_clearing debit, receivable credit, `source_ref` = event id, key `payment:<eventId>`) and allocation rows. The account is locked; a repeat of the event returns the first posting with `replayed: true`, the same event with another account, amount or currency is CONFLICT. Currency must be the organization's; amount positive.
+- Allocation (P-04): open documents (invoices and debit notes, not reversed; open = total less net allocations less credit notes citing it) in `billing.payments.allocationOrder` order (`oldest_first` default, by issue date then write time; or `newest_first`), then arrears (receivable balance no open document explains, such as a transferred-in balance), then the remainder as `credit` (the receivable simply goes negative; the `credit` allocation row records it). An explicit list settles exactly those documents (each at most its open amount, total at most the payment) and holds the rest as credit; a bad list is BAD_REQUEST.
+- `reversePayment(tx, orgId, { paymentEventId, reason, reversedOn?, actorUserId? })`: a `reversal` ledger transaction mirroring the payment (key `payment:<eventId>:reversal`, `reverses_transaction_id`) and one mirror allocation row per allocation (`reverses_allocation_id`; the trigger `guard_payment_allocation` requires an exact mirror). Idempotent; NOT_FOUND for an event never posted. Whole payments only.
+- Derived: a document's open amount is computed from allocation rows (originals less mirrors) in `open-items.ts`; nothing is stored or updated.
+- Statement: a payment is a `payment` row (key = its transaction id) and its reversal a `reversal` row linked to it, so the pair settles and `collapsePairs` hides it in the customer view; the running balance includes both.
+- Aging (`billing.receivables_aging`): items are the open documents plus receivable debits with no document (transfers); the account's balance still caps them newest first, so money posted without allocations (old data) settles the oldest. `asOf` works on documents, allocations, credit notes and voids.
+- Gaps: a void of an invoice that has allocations leaves the allocation on the voided document (its money is then effectively credit; the open item disappears with the void); partial reversal of a payment is not supported; no events are published (Payments publishes its own).

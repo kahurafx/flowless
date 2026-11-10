@@ -330,6 +330,20 @@
       "when": 1794314660661,
       "tag": "0046_metering_reading_org_read_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1794322453389,
+      "tag": "0047_billing_payment_allocation",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1794322454389,
+      "tag": "0048_billing_payment_allocation_access",
+      "breakpoints": true
     }
   ]
 }
