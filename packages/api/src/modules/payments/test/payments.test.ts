@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { systemEnv } from "../../../kernel/action-env";
 import { setEntitlements } from "../../../kernel/entitlement-store";
 import { activationSetting, applicationSetting, recordApplicationInvoiced } from "../../accounts";
-import { expectCode, setupBillingEnv, type BillingEnv } from "../../billing/test/test-support";
+import { expectCode, setupPaymentsEnv, type PaymentsEnv } from "./test-support";
 import { ingestPayment, type IngestInput, type IngestResult } from "..";
 
 /*
@@ -14,12 +14,12 @@ import { ingestPayment, type IngestInput, type IngestResult } from "..";
  * Billing and Payments; org B the same (the isolation canary covers the rest); org C has none of Payments.
  */
 
-let env: BillingEnv;
+let env: PaymentsEnv;
 let zone: string;
 const MODULES = ["accounts", "tariffs", "billing", "payments"] as const;
 
 beforeAll(async () => {
-  env = await setupBillingEnv();
+  env = await setupPaymentsEnv();
   await setEntitlements(env.t.app, env.orgA, [...MODULES]);
   await setEntitlements(env.t.app, env.orgB, [...MODULES]);
   const scheme = await env.admin.hierarchy.createArea({ level: "scheme", code: "S1", name: "Scheme" });
