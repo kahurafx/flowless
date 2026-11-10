@@ -27,6 +27,10 @@ describe("wiring", () => {
     expect(jobs.map((j) => j.type)).toContain("billing.bill_account");
   });
 
+  it("registers Payments' callback job", () => {
+    expect(jobs.map((j) => j.type)).toContain("payments.process_callback");
+  });
+
   it("registers file subjects, reports and approval kinds", () => {
     expect(fileSubjects.map((s) => s.kind)).toHaveLength(3);
     expect(fileSubjects.map((s) => s.kind)).toContain("reading");

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { maskValue } from "./crypto";
 import type { HttpClient } from "./http";
-import type { CallbackRequest, ParsedCallback, ProviderAdapter, PushRequest, PushResult, StatusResult } from "./types";
+import type { ParsedCallback, ProviderAdapter, PushRequest, PushResult, StatusResult } from "./types";
 import { parseJson, parseMinor, toMsisdn } from "./util";
 
 /*

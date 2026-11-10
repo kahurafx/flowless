@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Transaction } from "./client";
-import { paymentEvent, paymentTransition } from "./schema";
+import { callbackInbox, callbackResult, paymentEvent, paymentTransition, providerCredential } from "./schema";
 import { withTenant } from "./tenant";
 import { startTestDatabase, tenants, type TestDatabase } from "./testing";
 
@@ -105,6 +105,26 @@ describe("payments.payment_transition (P-05)", () => {
     );
     expect(rows).toHaveLength((PAYMENT_STATES.length + 1) * PAYMENT_STATES.length);
     for (const r of rows) expect(r.ok, `${r.from} -> ${r.to}`).toBe(canMovePayment(r.from as never, r.to as never));
+  });
+
+  it("keeps provider credentials, the callback inbox and its results insert-only, per tenant, one row per dedupe key (P6-4)", async () => {
+    const org = tenants.a.id;
+    const credential = { organizationId: org, provider: "bank" as const, version: 1, ciphertext: "v1.a.b.c.d", masked: { apiKey: "••••1234" } };
+    const inbox = { organizationId: org, provider: "mpesa" as const, kind: "confirmation", dedupeKey: `c2b:${randomUUID()}`, rawBody: "{}" };
+    const [c] = await asA((tx) => tx.insert(providerCredential).values(credential).returning());
+    const [i] = await asA((tx) => tx.insert(callbackInbox).values(inbox).returning());
+    await asA((tx) => tx.insert(callbackResult).values({ organizationId: org, inboxId: i!.id, outcome: "ignored" }));
+
+    await expect(asA((tx) => tx.insert(providerCredential).values(credential))).rejects.toMatchObject(pgError(/duplicate key/));
+    await expect(asA((tx) => tx.insert(callbackInbox).values(inbox))).rejects.toMatchObject(pgError(/duplicate key/));
+    await expect(asA((tx) => tx.insert(callbackResult).values({ organizationId: org, inboxId: i!.id, outcome: "processed" }))).rejects.toMatchObject(pgError(/duplicate key/));
+    for (const table of ["provider_credential", "callback_inbox", "callback_result"]) {
+      await expect(asA((tx) => tx.execute(sql`update ${sql.raw(`payments.${table}`)} set organization_id = organization_id`))).rejects.toMatchObject(pgError(/permission denied/));
+      await expect(asA((tx) => tx.execute(sql`delete from ${sql.raw(`payments.${table}`)}`))).rejects.toMatchObject(pgError(/permission denied/));
+    }
+    expect(await asB((tx) => tx.select().from(providerCredential).where(sql`id = ${c!.id}`))).toHaveLength(0);
+    expect(await asB((tx) => tx.select().from(callbackInbox).where(sql`id = ${i!.id}`))).toHaveLength(0);
+    await expect(asB((tx) => tx.insert(callbackResult).values({ organizationId: tenants.b.id, inboxId: i!.id, outcome: "ignored" }))).rejects.toMatchObject(pgError(/foreign key/));
   });
 
   it("is invisible across tenants (RLS)", async () => {

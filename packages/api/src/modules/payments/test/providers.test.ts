@@ -8,7 +8,8 @@ import { runJobs } from "../../../kernel/jobs";
 import { jobs } from "../../../wiring";
 import { activationSetting } from "../../accounts";
 import { loadCredentials } from "../credentials";
-import { receiveCallback, setHttp, type HttpRequest } from "..";
+import { receiveCallback, setHttp } from "..";
+import type { HttpRequest } from "../providers/http";
 import { hmacHex } from "../providers/util";
 import { expectCode, setupPaymentsEnv, type PaymentsEnv } from "./test-support";
 
@@ -65,7 +66,7 @@ async function account() {
 
 const post = (provider: string, token: string, kind: string, body: unknown, headers: Record<string, string> = {}) =>
   receiveCallback(env.t.app, { provider, token, kind, rawBody: typeof body === "string" ? body : JSON.stringify(body), headers });
-const inbox = (organizationId = env.orgA) => env.rows<{ id: string; kind: string; dedupe_key: string }>(sql`select id, kind, dedupe_key from payments.callback_inbox where organization_id = ${organizationId} order by received_at`);
+const inbox = (organizationId: string = env.orgA) => env.rows<{ id: string; kind: string; dedupe_key: string }>(sql`select id, kind, dedupe_key from payments.callback_inbox where organization_id = ${organizationId} order by received_at`);
 const queued = () => env.rows<{ status: string }>(sql`select status from kernel.job where type = 'payments.process_callback' and organization_id = ${env.orgA}`);
 const runAll = async () => {
   for (let i = 0; i < 10; i += 1) {

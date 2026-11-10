@@ -246,6 +246,13 @@ async function seedPayments(accountId: string): Promise<{ allocated: string; unm
   // P6-3: B's receipt and its counter.
   await t.admin.execute(sql`insert into payments.receipt_counter (organization_id, next_value) values (${org}, 2)`);
   await t.admin.execute(sql`insert into payments.payment_receipt (organization_id, payment_event_id, number, sequence, account_id, amount, currency) values (${org}, ${allocated}, 'RCT-000001', 1, ${accountId}, 100, 'KES')`);
+  // P6-4: B's provider credentials (a sealed blob A could never open, masks naming the mark), a stored callback and its result.
+  const inboxId = randomUUID();
+  await t.admin.execute(sql`insert into payments.provider_credential (organization_id, provider, version, ciphertext, masked, reason)
+    values (${org}, 'mpesa', 1, 'v1.00000000.AAAA.AAAA.AAAA', ${JSON.stringify({ shortcode: `${MARK}-paybill` })}::jsonb, ${`${MARK} credentials`})`);
+  await t.admin.execute(sql`insert into payments.callback_inbox (id, organization_id, provider, kind, dedupe_key, raw_body)
+    values (${inboxId}, ${org}, 'mpesa', 'confirmation', ${`${MARK}-c2b`}, ${JSON.stringify({ mark: MARK })})`);
+  await t.admin.execute(sql`insert into payments.callback_result (organization_id, inbox_id, outcome, payment_event_id) values (${org}, ${inboxId}, 'processed', ${allocated})`);
   return { allocated, unmatched };
 }
 
@@ -914,6 +921,12 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "payments.counts": () => [undefined],
   "payments.get": (b) => [{ paymentEventId: b.payments.allocated }, { paymentEventId: b.payments.unmatched }],
   "payments.retryPosting": (b) => [{ paymentEventId: b.payments.allocated }, { paymentEventId: b.payments.unmatched }],
+  "payments.credentials.list": () => [undefined],
+  "payments.credentials.history": () => [{ provider: "mpesa" }],
+  "payments.credentials.set": () => [{ provider: "mpesa", credentials: { shortcode: "not valid" }, expectedVersion: 1, reason: "A tries" }],
+  "payments.credentials.setEnabled": () => [{ provider: "mpesa", enabled: false, reason: "A tries" }],
+  "payments.credentials.rotateCallbackSecret": () => [{ provider: "mpesa", reason: "A tries" }],
+  "payments.initiateStk": (b) => [{ accountReference: b.accounts.account, phone: "254708374149", amount: 10_000n }],
   "payments.reverse": (b) => [{ paymentEventId: b.payments.allocated, reason: "A reverses B's payment" }],
   "payments.suspense.list": () => [{}],
   "payments.suspense.assign": (b) => [{ paymentEventId: b.payments.unmatched, accountId: b.billing.account, reason: "A assigns B's payment" }],
@@ -982,7 +995,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering and payments table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(70);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(73);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {
