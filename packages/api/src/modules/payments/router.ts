@@ -9,10 +9,21 @@ import { paymentCounts, paymentDetail, listPayments, queueInputSchema } from "./
 import { postMatched } from "./post";
 import { cancelInputSchema, manualReceiptInputSchema, recordManualReceipt, requestReceiptCancellation } from "./manual";
 import { assignInputSchema, assignSuspense, listSuspense, rejectInputSchema, rejectSuspense } from "./suspense";
+import { acceptDiscrepancy, acceptInput, dailySummary, listRuns, runDetail, runDetailInput, runsInput, summaryInput } from "./reconciliation";
+import { dayInput, reconcileDay } from "./reconcile";
+import { todayIn } from "@flowless/shared-types";
+import { TRPCError } from "@trpc/server";
+import { readSetting } from "../../kernel/config-store";
+import { regionalSetting } from "../../kernel/regional";
 import { reverseInputSchema, reversePaymentEvent } from "./reverse";
 
 const idInput = z.object({ paymentEventId: z.uuid() });
 const provider = z.enum(PAYMENT_PROVIDERS);
+/** Reconciliation is an organization-wide finance view: a member limited by area or route sees none of it. */
+function wholeOrganization(viewer: { scope: { kind: string } }) {
+  if (viewer.scope.kind !== "all") throw new TRPCError({ code: "FORBIDDEN", message: "Reconciliation needs access to the whole organization" });
+}
+
 const reason = z.string().trim().max(500).default("");
 
 /** P-11: provider credentials. Procedures return masks only; the callback token is returned once, when it is created or rotated. */
@@ -64,6 +75,24 @@ export const paymentsRouter = router({
       await paymentDetail(ctx.tx, ctx.viewer, input.paymentEventId);
       return rejectSuspense(procedureEnv(ctx), input);
     }),
+  }),
+  /** Daily three-way reconciliation (P-08): provider, Flowless and ledger. */
+  reconciliation: router({
+    /** Runs a day now (default yesterday); safe to repeat, adds a run. Staff who may reverse payments. */
+    run: p.reverse.input(z.object({ day: dayInput.optional() }).default({})).mutation(async ({ ctx, input }) => {
+      wholeOrganization(ctx.viewer);
+      const timeZone = (await readSetting(ctx.tx, regionalSetting)).value.timeZone;
+      return reconcileDay(procedureEnv(ctx), { day: input.day ?? todayIn(timeZone, new Date(Date.now() - 86_400_000)), trigger: "manual" });
+    }),
+    runs: p.read.input(runsInput.default({ limit: 50 })).query(({ ctx, input }) => (wholeOrganization(ctx.viewer), listRuns(ctx.tx, input))),
+    get: p.read.input(runDetailInput).query(({ ctx, input }) => (wholeOrganization(ctx.viewer), runDetail(ctx.tx, input))),
+    summary: p.read.input(summaryInput.default({})).query(async ({ ctx, input }) => {
+      wholeOrganization(ctx.viewer);
+      const timeZone = (await readSetting(ctx.tx, regionalSetting)).value.timeZone;
+      return dailySummary(ctx.tx, input, todayIn(timeZone));
+    }),
+    /** Accepts a discrepancy with a reason (audited). */
+    accept: p.reverse.input(acceptInput).mutation(({ ctx, input }) => (wholeOrganization(ctx.viewer), acceptDiscrepancy(procedureEnv(ctx), input))),
   }),
   receipts: router({
     /** P-09: a cashier records cash, cheque or bulk with channel and reference. Large ones wait for approval. */

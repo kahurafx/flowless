@@ -2,6 +2,9 @@ import { cancelApprovedReceipt, manualReceiptApproval, receiptCancellationApprov
 import { receiptSetting } from "./receipts";
 import type { KernelRegistrar } from "../../kernel/registrar";
 import { processCallbackJob } from "./process-callback";
+import { reconcileDayJob } from "./reconciliation";
+import { reconciliationSetting } from "./reconcile";
+import { paymentsReports } from "./reports";
 
 /*
  * The Payments module's published interface (NF-30): what `root.ts` and the kernel registries
@@ -20,7 +23,7 @@ export { assignSuspense, rejectSuspense, listSuspense } from "./suspense";
 export { recordManualReceipt, requestReceiptCancellation, manualReceiptApproval, receiptCancellationApproval, MANUAL_RECEIPT_KIND, RECEIPT_CANCELLATION_KIND } from "./manual";
 export { allocateReceiptNumber, issueReceipt, receiptSetting } from "./receipts";
 
-/** Payments' settings, approval kinds, outcome consumers and the callback job (P6-4); called in `wiring.ts`. Polling and reconciliation jobs come later in Phase 6. */
+/** Payments' settings, approval kinds, outcome consumers the callback job (P6-4), the daily reconciliation job and its setting and reports (P6-6); called in `wiring.ts`. */
 export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(receiptSetting);
   kernel.approval(manualReceiptApproval);
@@ -28,9 +31,19 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.consumer(recordApprovedReceipt);
   kernel.consumer(cancelApprovedReceipt);
   kernel.job(processCallbackJob);
+  kernel.job(reconcileDayJob);
+  kernel.setting(reconciliationSetting);
+  for (const report of paymentsReports) kernel.report(report);
 }
 
 // Provider adapters, callbacks and credentials (P6-4): the web route handlers call `receiveCallback`.
 export { receiveCallback, type CallbackInput, type CallbackResponse } from "./callbacks";
 export { adapterFor, adapters, getHttp, setHttp, type HttpClient, type ProviderAdapter } from "./providers";
 export { initiateStkPush } from "./stk";
+
+// P-08 reconciliation (P6-6): the pure core, the day's pass, the scheduler, and the provider-report source P6-5 feeds.
+export { reconcileCore, feeOf, type CoreInput, type CoreResult, type Item as ReconciliationItemResult } from "./reconcile-core";
+export { reconcileDay, reconciliationSetting, type ReconcileSummary } from "./reconcile";
+export { reconcileDayJob, scheduleReconciliation, acceptDiscrepancy } from "./reconciliation";
+export { registerProviderReportSource, setProviderReportSources, providerReportSources, type ProviderReport, type ProviderReportSource, type ProviderReportContext } from "./provider-report";
+export { paymentsReports, reconciliationSummary, reconciliationItems } from "./reports";
