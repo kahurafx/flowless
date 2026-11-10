@@ -279,7 +279,7 @@ describe("webhooks (K-11, NF-24)", () => {
   let endpointId: string;
   let secret: string;
 
-  const publish = (providerReference = `REF-${randomUUID().slice(0, 8)}`, org = tenants.a.id) =>
+  const publish = (providerReference = `REF-${randomUUID().slice(0, 8)}`, org: string = tenants.a.id) =>
     withTenant(t.app, org, (tx) =>
       systemEnv(tx, org).publish(paymentRecorded, {
         paymentEventId: randomUUID(),
