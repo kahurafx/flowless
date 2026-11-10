@@ -529,3 +529,49 @@ export const revenueCase = billing.table(
     tenantPolicy(t.organizationId),
   ],
 );
+
+/* ---------- payment allocations (P-04, B-17) ---------- */
+
+export const PAYMENT_ALLOCATION_KINDS = ["invoice", "arrears", "credit"] as const;
+export type PaymentAllocationKind = (typeof PAYMENT_ALLOCATION_KINDS)[number];
+
+/**
+ * Where a payment's money went (P-04): to an open document (`invoice`), to arrears that no
+ * document explains, such as a transferred balance (`arrears`), or held as customer credit
+ * (`credit`). Append-only: reversing a payment adds one mirror row per allocation
+ * (`reverses_allocation_id`), nothing is updated. A document's open amount is derived
+ * (total less net allocations less its credit notes), never stored. `payment_event_id` is
+ * the id of the raw payment event, opaque (Payments owns it); `transaction_id` is the
+ * ledger transaction that posted (or reversed) the payment.
+ */
+export const paymentAllocation = billing.table(
+  "payment_allocation",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    paymentEventId: uuid("payment_event_id").notNull(),
+    transactionId: uuid("transaction_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    kind: text("kind", { enum: PAYMENT_ALLOCATION_KINDS }).notNull(),
+    documentId: uuid("document_id"),
+    currency: currency(),
+    amount: money("amount").notNull(),
+    reversesAllocationId: uuid("reverses_allocation_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("payment_allocation_organization_id_id_unique").on(t.organizationId, t.id),
+    uniqueIndex("payment_allocation_reverses_unique").on(t.organizationId, t.reversesAllocationId).where(sql`${t.reversesAllocationId} is not null`),
+    foreignKey({ name: "payment_allocation_transaction_fk", columns: [t.organizationId, t.transactionId], foreignColumns: [ledgerTransaction.organizationId, ledgerTransaction.id] }),
+    foreignKey({ name: "payment_allocation_document_fk", columns: [t.organizationId, t.documentId], foreignColumns: [document.organizationId, document.id] }),
+    foreignKey({ name: "payment_allocation_reverses_fk", columns: [t.organizationId, t.reversesAllocationId], foreignColumns: [t.organizationId, t.id] }),
+    index("payment_allocation_event_idx").on(t.organizationId, t.paymentEventId),
+    index("payment_allocation_document_idx").on(t.organizationId, t.documentId).where(sql`${t.documentId} is not null`),
+    index("payment_allocation_account_idx").on(t.organizationId, t.accountId),
+    currencyCheck("payment_allocation_currency_valid", t.currency),
+    check("payment_allocation_kind_valid", oneOf(t.kind, PAYMENT_ALLOCATION_KINDS)),
+    check("payment_allocation_amount_positive", sql`${t.amount} > 0`),
+    check("payment_allocation_document_kind", sql`coalesce((${t.kind} = 'invoice') = (${t.documentId} is not null), false)`),
+    tenantPolicy(t.organizationId),
+  ],
+);
