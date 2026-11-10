@@ -12,13 +12,15 @@ if (!url) throw new Error("DATABASE_URL must be set (see .env.example)");
 
 const BATCH = Number(process.env.WORKER_BATCH ?? 50);
 const JOB_BATCH = Number(process.env.WORKER_JOB_BATCH ?? 5);
+// Jobs of one claimed batch run this many at a time (P5-8); raise both for a billing run.
+const JOB_CONCURRENCY = Number(process.env.WORKER_JOB_CONCURRENCY ?? 1);
 const IDLE_MS = Number(process.env.WORKER_IDLE_MS ?? 1000);
 const ESCALATE_EVERY_MS = 60_000;
 const DATA_QUALITY_EVERY_MS = Number(process.env.WORKER_DATA_QUALITY_EVERY_MS ?? 3_600_000);
 let lastEscalation = 0;
 let lastDataQuality = 0;
 
-const { db, close } = createDatabase(url, { max: 4 });
+const { db, close } = createDatabase(url, { max: Math.max(4, JOB_CONCURRENCY + 2) });
 const stop = new AbortController();
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => stop.abort());
 
@@ -29,7 +31,7 @@ while (!stop.signal.aborted) {
   try {
     const events = await dispatchOutbox(db, consumers, { batch: BATCH });
     if (events.claimed) log({ msg: "events", ...events });
-    const ran = await runJobs(db, jobs, { batch: JOB_BATCH });
+    const ran = await runJobs(db, jobs, { batch: JOB_BATCH, concurrency: JOB_CONCURRENCY });
     if (ran.claimed) log({ msg: "jobs", ...ran });
     if (Date.now() - lastEscalation >= ESCALATE_EVERY_MS) {
       lastEscalation = Date.now();

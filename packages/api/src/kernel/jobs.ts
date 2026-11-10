@@ -145,12 +145,23 @@ const message = (error: unknown) => {
 export async function runJobs(
   db: Database,
   jobs: readonly JobDef[],
-  { batch = 5, leaseSeconds = 900 }: { batch?: number; leaseSeconds?: number } = {},
+  { batch = 5, leaseSeconds = 900, concurrency = 1 }: { batch?: number; leaseSeconds?: number; /** Jobs of the claimed batch run at once (P5-8): each has its own transaction, so they overlap database waits. */ concurrency?: number } = {},
 ): Promise<JobRunResult> {
   const claimed = await db.execute<ClaimedJob>(sql`select * from kernel.claim_jobs(${batch}, ${leaseSeconds})`);
   const result: JobRunResult = { claimed: claimed.length, done: 0, skipped: 0, retrying: 0, failed: 0 };
+  // P5-8: one licence read per organization per claimed batch (a licence change applies from the
+  // next batch, seconds later), and finished jobs are marked done together at the end of the
+  // batch instead of one transaction each. A crash before that leaves them leased; they run again
+  // after the lease, and jobs are safe to run again.
+  const licences = new Map<string, Promise<string[]>>();
+  const licensed = (organizationId: string) => {
+    let hit = licences.get(organizationId);
+    if (!hit) licences.set(organizationId, (hit = withTenant(db, organizationId, loadEntitlements)));
+    return hit;
+  };
+  const finished: { id: string; organizationId: string; output: unknown }[] = [];
 
-  for (const row of claimed) {
+  const handle = async (row: ClaimedJob): Promise<void> => {
     const organizationId = row.organization_id;
     const inTenant = <R>(fn: (tx: Transaction) => Promise<R>) => withTenant(db, organizationId, fn);
     const def = jobs.find((j) => j.type === row.type);
@@ -158,10 +169,10 @@ export async function runJobs(
 
     try {
       if (!def) throw new Error(`No handler is registered for job type ${row.type}`);
-      if (def.module !== "kernel" && !(await inTenant(loadEntitlements)).includes(def.module)) {
+      if (def.module !== "kernel" && !(await licensed(organizationId)).includes(def.module)) {
         await finish({ status: "done", finishedAt: new Date(), result: { skipped: `${def.module} is not licensed` } });
         result.skipped += 1;
-        continue;
+        return;
       }
       const output = await def.run(
         {
@@ -175,13 +186,7 @@ export async function runJobs(
         },
         def.schema.parse(row.payload),
       );
-      await inTenant(async (tx) => {
-        await tx
-          .update(job)
-          .set({ status: "done", finishedAt: new Date(), lastError: null, result: (output ?? null) as object | null })
-          .where(eq(job.id, row.id));
-        await resolveByDedupeKey(tx, `job:${row.id}`, "Succeeded on retry");
-      });
+      finished.push({ id: row.id, organizationId, output });
       result.done += 1;
     } catch (error) {
       const lastError = message(error);
@@ -214,6 +219,27 @@ export async function runJobs(
         result.retrying += 1;
       }
     }
+  };
+  // A small pool over the claimed rows: `concurrency` workers each take the next row.
+  let nextRow = 0;
+  await Promise.all(
+    Array.from({ length: Math.max(1, Math.min(concurrency, claimed.length)) }, async () => {
+      while (nextRow < claimed.length) await handle(claimed[nextRow++]!);
+    }),
+  );
+  const byOrganization = new Map<string, typeof finished>();
+  for (const f of finished) byOrganization.set(f.organizationId, [...(byOrganization.get(f.organizationId) ?? []), f]);
+  for (const [organizationId, list] of byOrganization) {
+    await withTenant(db, organizationId, async (tx) => {
+      // Pipelined: the whole batch waits one round trip. The exception close is unconditional
+      // because `exceptions.retry` resets `attempts`, so a first attempt can follow a failure.
+      await Promise.all(
+        list.flatMap((f) => [
+          tx.update(job).set({ status: "done", finishedAt: new Date(), lastError: null, result: (f.output ?? null) as object | null }).where(eq(job.id, f.id)),
+          resolveByDedupeKey(tx, `job:${f.id}`, "Succeeded on retry"),
+        ]),
+      );
+    });
   }
   return result;
 }

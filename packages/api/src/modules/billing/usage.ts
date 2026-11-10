@@ -8,7 +8,8 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { ActionEnv } from "../../kernel/action-env";
-import { readSetting } from "../../kernel/config-store";
+import { readSetting, type SettingDef } from "../../kernel/config-store";
+import { memoInTx } from "../../kernel/tx-memo";
 import { raiseException } from "../../kernel/exception-store";
 import { regionalSetting } from "../../kernel/regional";
 import { chargesApplyingTo } from "../accounts";
@@ -80,14 +81,19 @@ export type Prepared =
   | { kind: "held"; code: string; message: string; period: string }
   | { kind: "none"; outcome: "baseline" | "duplicate" | "none" };
 
-export async function organizationCurrency(tx: Transaction): Promise<string> {
-  const [row] = await tx.select({ currency: organizationSettings.currency }).from(organizationSettings);
-  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Organization settings not found" });
-  return row.currency;
+/** A setting read once per transaction (P5-8): a billing job asks for the same few settings from several helpers. */
+export const settingOnce = <T>(tx: Transaction, def: SettingDef<T>) => memoInTx(tx, `setting:${def.key}`, () => readSetting(tx, def));
+
+export function organizationCurrency(tx: Transaction): Promise<string> {
+  return memoInTx(tx, "currency", async () => {
+    const [row] = await tx.select({ currency: organizationSettings.currency }).from(organizationSettings);
+    if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Organization settings not found" });
+    return row.currency;
+  });
 }
 
 export async function todayOf(tx: Transaction): Promise<string> {
-  return todayIn((await readSetting(tx, regionalSetting)).value.timeZone);
+  return todayIn((await settingOnce(tx, regionalSetting)).value.timeZone);
 }
 
 export const dimensionsOf = (i: { servicePointId?: string | undefined; schemeId?: string | undefined; zoneId?: string | undefined; categoryId?: string | undefined }): Dimensions => ({
@@ -160,7 +166,7 @@ export interface FinalOptions {
 
 export async function prepareUsage(env: ActionEnv, input: UsageInput, excluded: ReadonlySet<string> = new Set(), final?: FinalOptions): Promise<Prepared> {
   const { tx } = env;
-  const policy = (await readSetting(tx, billingPolicySetting)).value;
+  const policy = (await settingOnce(tx, billingPolicySetting)).value;
   const p = periodIndex(input.period);
   const readings: Reading[] = input.readings.map((r, i) => ({
     id: i + 1,
@@ -313,5 +319,6 @@ export async function issueUsage(env: ActionEnv, input: UsageInput, options: { q
   if (prepared.kind === "none") return { outcome: prepared.outcome };
   const posted = await postDraft(env, prepared.draft);
   await announceIssued(env, posted);
-  return { outcome: "issued", replayed: false, document: await presentPosted(env.tx, posted.document), ...(prepared.flags.length ? { flags: prepared.flags } : {}), ...(prepared.estimate ? { estimate: true } : {}) };
+  // The rows postDraft just returned are the document; no need to read them back (P5-8).
+  return { outcome: "issued", replayed: false, document: { ...toDocumentDto(posted.document), lines: posted.lines.map(toLineDto) }, ...(prepared.flags.length ? { flags: prepared.flags } : {}), ...(prepared.estimate ? { estimate: true } : {}) };
 }

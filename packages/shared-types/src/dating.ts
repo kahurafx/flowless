@@ -34,7 +34,22 @@ export const addDays = (d: IsoDate, days: number): IsoDate => toIsoDate(new Date
 /** Today's calendar date in an IANA time zone (the organization's, NF-33). */
 export function todayIn(timeZone: string, now: Date = new Date()): IsoDate {
   // en-CA formats as YYYY-MM-DD.
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  return dayFormatter(timeZone).format(now);
+}
+
+/**
+ * Building an Intl.DateTimeFormat costs far more than formatting with one (a billing job calls
+ * `todayIn` for every reading of an account: 23% of the job's CPU before this cache, P5-8).
+ * A formatter holds no clock, only the zone, so reusing it is exact. An invalid zone still throws.
+ */
+const dayFormatters = new Map<string, Intl.DateTimeFormat>();
+function dayFormatter(timeZone: string): Intl.DateTimeFormat {
+  let f = dayFormatters.get(timeZone);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    dayFormatters.set(timeZone, f);
+  }
+  return f;
 }
 
 /**

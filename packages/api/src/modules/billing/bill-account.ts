@@ -3,8 +3,8 @@ import { cycleAccount, cycleOutcome, document, documentLine } from "@flowless/db
 import type { CycleOutcomeKind } from "@flowless/db/schema/billing";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { ActionEnv } from "../../kernel/action-env";
-import { readSetting } from "../../kernel/config-store";
 import { loadEntitlements } from "../../kernel/entitlement-store";
+import { memoInTx } from "../../kernel/tx-memo";
 import { raiseException } from "../../kernel/exception-store";
 import { regionalSetting } from "../../kernel/regional";
 import { chargesApplyingTo } from "../accounts";
@@ -17,7 +17,7 @@ import { monthEnd } from "./mapping";
 import { lockAccount } from "./post";
 import { analyseReadings, type RunReading } from "./run-input";
 import { billingPolicySetting } from "./settings";
-import { issueUsage, usageInputSchema, type UsageInput } from "./usage";
+import { issueUsage, settingOnce, usageInputSchema, type UsageInput } from "./usage";
 
 /*
  * One account of one cycle (B-07), run by the job `billing.bill_account` (`bill-job.ts`) and by
@@ -62,7 +62,7 @@ export async function billAccount(env: ActionEnv, payload: BillAccountPayload): 
   if (latest && TERMINAL.includes(latest.outcome)) return { outcome: "already_done" };
 
   const record = async (outcome: CycleOutcomeKind, extra: { reason?: string; documentId?: string; flagged?: boolean } = {}) => {
-    const saved = await recordOutcome(env, { cycleId, accountId, outcome, flagged: extra.flagged ?? false, ...(extra.reason ? { reason: extra.reason.slice(0, 1000) } : {}), ...(extra.documentId ? { documentId: extra.documentId } : {}) }, owner);
+    const saved = await recordOutcome(env, { cycleId, accountId, outcome, flagged: extra.flagged ?? false, ...(extra.reason ? { reason: extra.reason.slice(0, 1000) } : {}), ...(extra.documentId ? { documentId: extra.documentId } : {}) }, owner, { mayHaveException: !!latest });
     return saved;
   };
   const fail = async (reason: string, held?: { code: string; period: string }): Promise<BillAccountResult> => {
@@ -77,14 +77,14 @@ export async function billAccount(env: ActionEnv, payload: BillAccountPayload): 
   const facts = await chargesApplyingTo(tx, accountId);
   if (!facts) return fail("The account does not exist");
   if (!facts.categoryId) return fail("The account has no tariff category");
-  const policy = (await readSetting(tx, billingPolicySetting)).value;
+  const policy = (await settingOnce(tx, billingPolicySetting)).value;
   const invoiceTypeId = await invoiceTypeIdByCode(tx, env.organizationId, policy.usageInvoiceTypeCode);
   if (!invoiceTypeId) return fail(`No invoice type with code "${policy.usageInvoiceTypeCode}" (billing.policy usageInvoiceTypeCode)`);
-  if (!(await loadEntitlements(tx)).includes("metering") || !member.servicePointId) {
+  if (!(await memoInTx(tx, "entitlements", () => loadEntitlements(tx))).includes("metering") || !member.servicePointId) {
     return fail("Metering is not licensed, so there are no readings to bill from; issue the bill by hand (invoices.issueUsage) and record the outcome");
   }
 
-  const tz = (await readSetting(tx, regionalSetting)).value.timeZone;
+  const tz = (await settingOnce(tx, regionalSetting)).value.timeZone;
   const views = await readingsFor(tx, { servicePointId: member.servicePointId, validOnly: true, actualOnly: true, limit: 200 });
   const readings: RunReading[] = views.map((v) => ({ id: v.id, meterId: v.meterId, value: v.value, readAt: v.readAt, recordedAt: v.recordedAt, purpose: v.purpose, kind: v.kind, status: v.status, cleared: v.cleared, rolloverConfirmed: v.rolloverConfirmed, replacesReadingId: v.replacesReadingId, dialDigits: v.dialDigits }));
   const { history, current } = analyseReadings(readings, row.period, tz);

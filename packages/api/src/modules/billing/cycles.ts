@@ -289,6 +289,8 @@ export async function recordOutcome(
   input: z.infer<typeof outcomeInputSchema>,
   /** Who owns the queue item an exception outcome raises (NF-24); defaults to the actor, a run passes whoever started it. */
   owner: string | null = env.actor.userId,
+  /** The billing job knows the account had no earlier outcome, so there is no queue item to close (P5-8). */
+  options: { mayHaveException?: boolean } = {},
 ): Promise<{ id: string; replayed: boolean; exceptionId: string | null }> {
   const { tx } = env;
   const row = await cycleRow(tx, input.cycleId, "share");
@@ -334,7 +336,7 @@ export async function recordOutcome(
         dedupeKey: key,
       })
     ).id;
-  } else {
+  } else if (options.mayHaveException !== false) {
     await resolveByDedupeKey(tx, key, `Outcome recorded: ${input.outcome}`);
   }
   const [saved] = await tx

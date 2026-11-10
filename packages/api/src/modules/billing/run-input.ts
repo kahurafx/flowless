@@ -53,7 +53,13 @@ export function analyseReadings(all: readonly RunReading[], period: string, time
   const valid = all.filter((r) => r.status === "valid" && r.kind === "actual").sort(order);
   const routine = valid.filter((r) => r.purpose === "routine");
   const p = periodIndex(period);
-  const periodOf = (r: RunReading) => periodOfInstant(r.readAt, timeZone);
+  // Each reading's month is asked for several times below; work it out once (P5-8).
+  const periods = new Map<RunReading, string>();
+  const periodOf = (r: RunReading) => {
+    let v = periods.get(r);
+    if (v === undefined) periods.set(r, (v = periodOfInstant(r.readAt, timeZone)));
+    return v;
+  };
 
   // History: cleared routine readings before the period, the latest of each month.
   const byPeriod = new Map<string, RunReading>();
