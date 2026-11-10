@@ -1,0 +1,110 @@
+import { sql } from "drizzle-orm";
+import { type AnyPgColumn, bigint, check, foreignKey, index, integer, jsonb, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { PAYMENT_CHANNELS, PAYMENT_STATES } from "@flowless/shared-types";
+import { tenantPolicy } from "../tenant";
+import { organization } from "./auth";
+
+/**
+ * The Payments module's raw events and their state log (P-02, P-03, P-05, NF-22).
+ *
+ * - `payment_event` is the immutable record of what a provider (or a cashier) told us: the raw
+ *   payload, channel, provider reference, amount in bigint minor units and currency. The app
+ *   role has no UPDATE or DELETE. A reference is unique per organization and channel among
+ *   originals; a repeat is stored as its own row with `duplicate_of_event_id` set and is never
+ *   posted.
+ * - `payment_transition` is the append-only state log (P-05). A payment's state is its newest
+ *   row, never an editable field. `step` numbers the rows per payment from 1; a trigger
+ *   (`payments.guard_payment_transition`) requires each row to start where the previous ended
+ *   and to be a move `payments.is_valid_move` allows. `account_id` (the matched Accounts id)
+ *   and `transaction_id` (Billing's ledger transaction) are carried forward, opaque ids with no
+ *   foreign key.
+ */
+export const payments = pgSchema("payments");
+
+const organizationId = () =>
+  uuid("organization_id")
+    .notNull()
+    .references(() => organization.id);
+
+const oneOf = (column: AnyPgColumn, values: readonly string[]) =>
+  sql`${column} in (${sql.raw(values.map((v) => `'${v}'`).join(", "))})`;
+
+/** How a step reached the system, as the audit log names it. */
+export const PAYMENT_SOURCES = ["web", "mobile", "api", "import", "system", "support"] as const;
+
+export const paymentEvent = payments.table(
+  "payment_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    channel: text("channel", { enum: PAYMENT_CHANNELS }).notNull(),
+    /** The provider's own reference (M-Pesa code, bank reference, receipt number), trimmed. */
+    providerReference: text("provider_reference").notNull(),
+    amount: bigint("amount", { mode: "bigint" }).notNull(),
+    currency: text("currency").notNull(),
+    /** What the payer typed as the account (M-Pesa BillRefNumber): the only thing a payment is matched on (P-03). */
+    accountReference: text("account_reference"),
+    payerPhone: text("payer_phone"),
+    payerName: text("payer_name"),
+    /** An Accounts application this payment is for (new-connection invoice), opaque; set by the adapter, not guessed. */
+    applicationId: uuid("application_id"),
+    /** The raw payload exactly as the provider sent it. */
+    payload: jsonb("payload").$type<unknown>().notNull(),
+    /** When the provider says it happened. */
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set on a repeat of a reference already recorded: the original it repeats. */
+    duplicateOfEventId: uuid("duplicate_of_event_id"),
+  },
+  (t) => [
+    unique("payment_event_organization_id_id_unique").on(t.organizationId, t.id),
+    foreignKey({ name: "payment_event_duplicate_of_fk", columns: [t.organizationId, t.duplicateOfEventId], foreignColumns: [t.organizationId, t.id] }),
+    uniqueIndex("payment_event_reference_unique")
+      .on(t.organizationId, t.channel, t.providerReference)
+      .where(sql`${t.duplicateOfEventId} is null`),
+    index("payment_event_reference_idx").on(t.organizationId, t.channel, t.providerReference),
+    index("payment_event_queue_idx").on(t.organizationId, t.occurredAt.desc(), t.id.desc()),
+    check("payment_event_channel_valid", oneOf(t.channel, PAYMENT_CHANNELS)),
+    check("payment_event_amount_positive", sql`${t.amount} > 0`),
+    check("payment_event_currency_valid", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check("payment_event_reference_present", sql`length(btrim(${t.providerReference})) > 0 and ${t.providerReference} = btrim(${t.providerReference})`),
+    check("payment_event_duplicate_not_self", sql`${t.duplicateOfEventId} is distinct from ${t.id}`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+export const paymentTransition = payments.table(
+  "payment_transition",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    paymentEventId: uuid("payment_event_id").notNull(),
+    /** 1, 2, 3 ... per payment. */
+    step: integer("step").notNull(),
+    fromState: text("from_state", { enum: PAYMENT_STATES }),
+    toState: text("to_state", { enum: PAYMENT_STATES }).notNull(),
+    /** The Accounts account the payment is matched to, carried forward once set. */
+    accountId: uuid("account_id"),
+    /** Billing's ledger transaction that posted the payment, carried forward once set. */
+    transactionId: uuid("transaction_id"),
+    reason: text("reason").notNull().default(""),
+    detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
+    actorUserId: uuid("actor_user_id"),
+    source: text("source", { enum: PAYMENT_SOURCES }).notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("payment_transition_step_unique").on(t.organizationId, t.paymentEventId, t.step),
+    foreignKey({ name: "payment_transition_event_fk", columns: [t.organizationId, t.paymentEventId], foreignColumns: [paymentEvent.organizationId, paymentEvent.id] }),
+    index("payment_transition_state_idx").on(t.organizationId, t.toState, t.occurredAt.desc()),
+    index("payment_transition_account_idx").on(t.organizationId, t.accountId).where(sql`${t.accountId} is not null`),
+    check("payment_transition_step_positive", sql`${t.step} >= 1`),
+    check("payment_transition_first_has_no_from", sql`(${t.step} = 1) = (${t.fromState} is null)`),
+    check("payment_transition_from_valid", sql`${t.fromState} is null or ${oneOf(t.fromState!, PAYMENT_STATES)}`),
+    check("payment_transition_to_valid", oneOf(t.toState, PAYMENT_STATES)),
+    check("payment_transition_source_valid", oneOf(t.source, PAYMENT_SOURCES)),
+    check("payment_transition_allocated_has_transaction", sql`${t.toState} <> 'allocated' or ${t.transactionId} is not null`),
+    check("payment_transition_matched_has_account", sql`${t.toState} not in ('matched', 'allocated') or ${t.accountId} is not null`),
+    tenantPolicy(t.organizationId),
+  ],
+);

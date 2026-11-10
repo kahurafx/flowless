@@ -24,3 +24,4 @@ export * from "./support";
 export * from "./work";
 export * from "./gis";
 export * from "./reading-entry";
+export * from "./payments";

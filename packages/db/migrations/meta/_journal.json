@@ -344,6 +344,20 @@
       "when": 1794322454389,
       "tag": "0048_billing_payment_allocation_access",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1794349238975,
+      "tag": "0049_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1794349249648,
+      "tag": "0050_payments_access",
+      "breakpoints": true
     }
   ]
 }
