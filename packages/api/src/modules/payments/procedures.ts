@@ -5,7 +5,8 @@ import { moduleProcedure } from "../../trpc";
  * `ctx.viewer` carries the member's scope (K-03) for the queue.
  * - `read` (`payments:read`): the queue, one payment's detail and history, counts per state.
  * - `allocate` (`payments:allocate`): run posting again for a matched payment.
- * - `reverse` (`payments:reverse`): reverse a payment.
+ * - `reverse` (`payments:reverse`): reverse a payment, reject a suspense item.
+ * - `receipt` (`payments:receipt`): record a manual receipt, ask to cancel a receipt.
  * No procedure ingests a payment: provider adapters call `ingestPayment` in-process.
  */
 function withViewer<T extends ReturnType<typeof moduleProcedure>>(procedure: T) {
@@ -16,4 +17,5 @@ export const paymentsProcedures = {
   read: withViewer(moduleProcedure("payments", "payments:read")),
   allocate: withViewer(moduleProcedure("payments", "payments:read", "payments:allocate")),
   reverse: withViewer(moduleProcedure("payments", "payments:read", "payments:reverse")),
+  receipt: withViewer(moduleProcedure("payments", "payments:read", "payments:receipt")),
 };

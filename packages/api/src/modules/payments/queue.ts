@@ -5,6 +5,7 @@ import { TRPCError } from "@trpc/server";
 import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { accountCandidates, accountRefsById, visibleAccountIds, type AccountCandidate, type Viewer } from "../accounts";
+import { receiptOf } from "./receipts";
 import { eventById, latestTransition, transitionsOf, type TransitionRow } from "./store";
 
 /*
@@ -146,6 +147,8 @@ export interface PaymentDetail {
   history: TransitionRow[];
   /** Phone and name candidates for staff; shown, never applied (P-03). */
   candidates: AccountCandidate[];
+  /** The receipt issued when it was posted (P-10); a cancelled receipt is a `reversed` payment. */
+  receipt: { id: string; number: string; issuedAt: Date } | null;
 }
 
 export async function paymentDetail(tx: Transaction, viewer: Viewer, eventId: string): Promise<PaymentDetail> {
@@ -177,5 +180,6 @@ export async function paymentDetail(tx: Transaction, viewer: Viewer, eventId: st
     transactionId: last.transactionId,
   };
   const candidates = last.accountId ? [] : await accountCandidates(tx, { phone: event.payerPhone, name: event.payerName });
-  return { payment, payload: event.payload, history: await transitionsOf(tx, eventId), candidates };
+  const receipt = await receiptOf(tx, eventId);
+  return { payment, payload: event.payload, history: await transitionsOf(tx, eventId), candidates, receipt: receipt ? { id: receipt.id, number: receipt.number, issuedAt: receipt.issuedAt } : null };
 }

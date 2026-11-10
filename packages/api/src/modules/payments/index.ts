@@ -1,3 +1,5 @@
+import { cancelApprovedReceipt, manualReceiptApproval, receiptCancellationApproval, recordApprovedReceipt } from "./manual";
+import { receiptSetting } from "./receipts";
 import type { KernelRegistrar } from "../../kernel/registrar";
 
 /*
@@ -12,9 +14,16 @@ export { postMatched, postFailureKey, type PostOutcome } from "./post";
 export { reversePaymentEvent } from "./reverse";
 export { listPayments, paymentCounts, paymentDetail, queueInputSchema, type PaymentDetail, type QueueItem } from "./queue";
 export { moveTo, latestTransition } from "./store";
-export { paymentRecorded, paymentStateChanged } from "./events";
+export { paymentRecorded, paymentStateChanged, receiptIssued } from "./events";
+export { assignSuspense, rejectSuspense, listSuspense } from "./suspense";
+export { recordManualReceipt, requestReceiptCancellation, manualReceiptApproval, receiptCancellationApproval, MANUAL_RECEIPT_KIND, RECEIPT_CANCELLATION_KIND } from "./manual";
+export { allocateReceiptNumber, issueReceipt, receiptSetting } from "./receipts";
 
-/** Payments adds nothing to the kernel's registries yet (adapters, polling and reconciliation jobs come later in Phase 6); called in `wiring.ts`. */
+/** Payments' settings, approval kinds and their outcome consumers; called in `wiring.ts`. Adapters, polling and reconciliation jobs come later in Phase 6. */
 export function registerKernel(kernel: KernelRegistrar) {
-  void kernel;
+  kernel.setting(receiptSetting);
+  kernel.approval(manualReceiptApproval);
+  kernel.approval(receiptCancellationApproval);
+  kernel.consumer(recordApprovedReceipt);
+  kernel.consumer(cancelApprovedReceipt);
 }

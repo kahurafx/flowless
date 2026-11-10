@@ -36,3 +36,18 @@ export const paymentStateChanged = defineEvent(
     reason: z.string(),
   }),
 );
+
+/** A receipt was issued for a posted payment (P-10); Communications and webhooks consume it. */
+export const receiptIssued = defineEvent(
+  "payments.receipt_issued",
+  z.object({
+    paymentEventId: z.uuid(),
+    receiptId: z.uuid(),
+    number: z.string(),
+    accountId: z.uuid(),
+    channel: z.enum(PAYMENT_CHANNELS),
+    providerReference: z.string(),
+    amount: minor,
+    currency: z.string(),
+  }),
+);

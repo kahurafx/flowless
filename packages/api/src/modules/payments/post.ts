@@ -7,6 +7,7 @@ import { raiseException, resolveByDedupeKey } from "../../kernel/exception-store
 import { regionalSetting } from "../../kernel/regional";
 import { recheckActivation, recordApplicationPaid } from "../accounts";
 import { postPayment } from "../billing";
+import { clearReceiptFailure, issueReceipt } from "./receipts";
 import { eventById, latestTransition, lockPayment, moveTo } from "./store";
 
 /*
@@ -43,7 +44,10 @@ export async function postMatched(env: ActionEnv, eventId: string): Promise<Post
   const event = await eventById(tx, eventId);
   if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "Payment not found" });
   const last = await latestTransition(tx, eventId);
-  if (last?.toState === "allocated" && last.transactionId) return { posted: true, eventId, transactionId: last.transactionId, replayed: true };
+  if (last?.toState === "allocated" && last.transactionId) {
+    if (last.accountId && (await issueReceipt(env, event, last.accountId))) await clearReceiptFailure(tx, eventId);
+    return { posted: true, eventId, transactionId: last.transactionId, replayed: true };
+  }
   if (last?.toState !== "matched" || !last.accountId) {
     throw new TRPCError({ code: "CONFLICT", message: `Only a matched payment can be posted; this one is ${last?.toState ?? "new"}` });
   }
@@ -98,5 +102,7 @@ export async function postMatched(env: ActionEnv, eventId: string): Promise<Post
   }
   await moveTo(env, event, "allocated", { transactionId: posted.transactionId, reason: "Posted to the ledger", detail });
   await resolveByDedupeKey(tx, postFailureKey(eventId), "The payment was posted");
+  // P-10: the receipt and its notification; a failure is an exception and never undoes the posting.
+  if (await issueReceipt(env, event, accountId)) await clearReceiptFailure(tx, eventId);
   return { posted: true, eventId, transactionId: posted.transactionId, replayed: posted.replayed };
 }

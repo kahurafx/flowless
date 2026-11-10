@@ -7,6 +7,7 @@ import type { ActionEnv } from "../../kernel/action-env";
 import { accountByNumber, accountCandidates, type AccountCandidate } from "../accounts";
 import { paymentRecorded } from "./events";
 import { postMatched, type PostOutcome } from "./post";
+import { raiseUnmatched } from "./suspense";
 import { latestTransition, lockPayment, moveTo, type EventRow } from "./store";
 
 /*
@@ -57,6 +58,7 @@ async function matchAndPost(env: ActionEnv, event: EventRow, accountReference: s
       reason: accountReference ? `No account has the number ${accountReference}` : "The payment carries no account number",
       detail: { accountReference: accountReference ?? null },
     });
+    await raiseUnmatched(env, event, accountReference ? `No account has the number ${accountReference}` : "The payment carries no account number");
     const candidates = await accountCandidates(env.tx, { phone: event.payerPhone, name: event.payerName });
     return { eventId: event.id, state: "unmatched", accountId: null, posting: null, candidates };
   }

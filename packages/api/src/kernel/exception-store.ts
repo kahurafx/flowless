@@ -1,6 +1,6 @@
 import { exception, type Transaction } from "@flowless/db";
 import type { ExceptionSubjectKind, ExceptionType, ModuleKey } from "@flowless/shared-types";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { isForeignKeyViolation } from "./pg-errors";
 
 export interface RaiseException {
@@ -59,6 +59,19 @@ export async function raiseException(tx: Transaction, organizationId: string, in
     if (input.ownerUserId && isForeignKeyViolation(error)) return insert(null);
     throw error;
   }
+}
+
+/** Owner, status and raise time of the open exceptions with these dedupe keys (NF-24: age and owner), by key. */
+export async function openExceptionsByKey(
+  tx: Transaction,
+  keys: readonly string[],
+): Promise<Map<string, { id: string; ownerUserId: string | null; status: string; raisedAt: Date }>> {
+  if (keys.length === 0) return new Map();
+  const rows = await tx
+    .select({ key: exception.dedupeKey, id: exception.id, ownerUserId: exception.ownerUserId, status: exception.status, raisedAt: exception.raisedAt })
+    .from(exception)
+    .where(and(ne(exception.status, "resolved"), inArray(exception.dedupeKey, [...keys])));
+  return new Map(rows.flatMap((r) => (r.key ? [[r.key, { id: r.id, ownerUserId: r.ownerUserId, status: r.status, raisedAt: r.raisedAt }] as const] : [])));
 }
 
 /** Resolves the open exception for `dedupeKey`, if any: the problem went away by itself. */
