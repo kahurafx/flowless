@@ -18,6 +18,8 @@ describe("wiring", () => {
       "billing.correction_needed_on_void",
       "billing.bill_on_reading",
       "metering.close_and_open_on_relocation",
+      "payments.record_approved_receipt",
+      "payments.cancel_approved_receipt",
     ]);
   });
 
@@ -45,7 +47,7 @@ describe("wiring", () => {
       "metering.readings_by_outcome",
       "metering.read_streaks",
     ]);
-    expect(approvals.map((a) => a.key)).toEqual(["accounts.write_off", "accounts.connection_survey", "billing.adjustment", "billing.correction"]);
+    expect(approvals.map((a) => a.key)).toEqual(["accounts.write_off", "accounts.connection_survey", "billing.adjustment", "billing.correction", "payments.manual_receipt", "payments.receipt_cancellation"]);
   });
 
   it("lists the kernel and module settings first, then each approval's policy", () => {

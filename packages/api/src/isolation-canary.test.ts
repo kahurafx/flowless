@@ -243,6 +243,9 @@ async function seedPayments(accountId: string): Promise<{ allocated: string; unm
     (${org}, ${allocated}, 3, 'matched', 'allocated', ${accountId}, ${txId}, 'system'),
     (${org}, ${unmatched}, 1, null, 'received', null, null, 'system'),
     (${org}, ${unmatched}, 2, 'received', 'unmatched', null, null, 'system')`);
+  // P6-3: B's receipt and its counter.
+  await t.admin.execute(sql`insert into payments.receipt_counter (organization_id, next_value) values (${org}, 2)`);
+  await t.admin.execute(sql`insert into payments.payment_receipt (organization_id, payment_event_id, number, sequence, account_id, amount, currency) values (${org}, ${allocated}, 'RCT-000001', 1, ${accountId}, 100, 'KES')`);
   return { allocated, unmatched };
 }
 
@@ -912,6 +915,11 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "payments.get": (b) => [{ paymentEventId: b.payments.allocated }, { paymentEventId: b.payments.unmatched }],
   "payments.retryPosting": (b) => [{ paymentEventId: b.payments.allocated }, { paymentEventId: b.payments.unmatched }],
   "payments.reverse": (b) => [{ paymentEventId: b.payments.allocated, reason: "A reverses B's payment" }],
+  "payments.suspense.list": () => [{}],
+  "payments.suspense.assign": (b) => [{ paymentEventId: b.payments.unmatched, accountId: b.billing.account, reason: "A assigns B's payment" }],
+  "payments.suspense.reject": (b) => [{ paymentEventId: b.payments.unmatched, reason: "A rejects B's payment" }],
+  "payments.receipts.record": () => [{ id: "00000000-0000-4000-8000-000000000001", channel: "cash", reference: "CANARY-1", amount: 100n, currency: "KES", accountNumber: "NOSUCH" }],
+  "payments.receipts.requestCancellation": (b) => [{ paymentEventId: b.payments.allocated, reasonCode: "OTHER", note: "A cancels B's receipt" }],
   "billing.disconnections.disconnect": (b) => [{ id: "00000000-0000-4000-8000-0000000000a1", accountId: b.accounts.account, dial: 10, reason: "A disconnects B's account" }],
   "billing.disconnections.reconnect": (b) => [{ id: "00000000-0000-4000-8000-0000000000a2", accountId: b.accounts.account, dial: 10, reason: "A reconnects B's account" }],
   "billing.corrections.preview": (b) => [{ accountId: b.accounts.account, period: "2026-01" }],
@@ -974,7 +982,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering and payments table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(68);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(70);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {
