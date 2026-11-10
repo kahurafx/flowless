@@ -1,7 +1,8 @@
 import type { Transaction } from "@flowless/db";
 import { ledgerEntry, ledgerTransaction, paymentAllocation, type PaymentAllocationKind } from "@flowless/db/schema/billing";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { readSetting } from "../../kernel/config-store";
 import { explicitAllocation, paymentPolicySetting, planAllocation, type PlannedAllocation } from "./allocation";
 import { openDocuments } from "./open-items";
@@ -208,4 +209,55 @@ export async function reversePayment(tx: Transaction, organizationId: string, in
     );
   }
   return { transactionId: header!.id, reversesTransactionId: original, accountId: receivable.accountId, amount: receivable.amount, replayed: false };
+}
+
+/** One posted payment as the ledger holds it (P-08 reads it to reconcile; derived from ledger entries, nothing stored). */
+export interface PaymentPosting {
+  paymentEventId: string;
+  transactionId: string;
+  accountId: string;
+  amount: bigint;
+  currency: string;
+  /** YYYY-MM-DD the payment counts for. */
+  effectiveOn: string;
+  /** A mirror reversal entry exists. */
+  reversed: boolean;
+}
+
+/**
+ * Payment postings, by the day they count for and/or by payment event id (either or both;
+ * with both, a posting matching either is returned). Read-only, from `payment` ledger
+ * transactions and their receivable entry; the reversal is the transaction that reverses it.
+ */
+export async function paymentPostings(tx: Transaction, filter: { effectiveOn?: string; paymentEventIds?: readonly string[] }): Promise<PaymentPosting[]> {
+  const ids = filter.paymentEventIds ?? [];
+  if (!filter.effectiveOn && ids.length === 0) return [];
+  const reversal = alias(ledgerTransaction, "reversal");
+  const rows: PaymentPosting[] = [];
+  const base = () =>
+    tx
+      .select({
+        paymentEventId: ledgerTransaction.sourceRef,
+        transactionId: ledgerTransaction.id,
+        accountId: ledgerEntry.accountId,
+        amount: ledgerEntry.amount,
+        currency: ledgerEntry.currency,
+        effectiveOn: ledgerTransaction.effectiveOn,
+        reversalId: reversal.id,
+      })
+      .from(ledgerTransaction)
+      .innerJoin(ledgerEntry, and(eq(ledgerEntry.organizationId, ledgerTransaction.organizationId), eq(ledgerEntry.transactionId, ledgerTransaction.id), eq(ledgerEntry.ledgerAccount, "receivable")))
+      .leftJoin(reversal, and(eq(reversal.organizationId, ledgerTransaction.organizationId), eq(reversal.reversesTransactionId, ledgerTransaction.id)));
+  const wheres = [];
+  if (filter.effectiveOn) wheres.push(and(eq(ledgerTransaction.entryType, "payment"), sql`${ledgerTransaction.effectiveOn} = ${filter.effectiveOn}::date`));
+  for (let i = 0; i < ids.length; i += 1000) wheres.push(and(eq(ledgerTransaction.entryType, "payment"), inArray(ledgerTransaction.sourceRef, ids.slice(i, i + 1000) as string[])));
+  const seen = new Set<string>();
+  for (const where of wheres) {
+    for (const r of await base().where(where)) {
+      if (!r.paymentEventId || seen.has(r.transactionId)) continue;
+      seen.add(r.transactionId);
+      rows.push({ paymentEventId: r.paymentEventId, transactionId: r.transactionId, accountId: r.accountId!, amount: r.amount, currency: r.currency, effectiveOn: String(r.effectiveOn), reversed: r.reversalId !== null });
+    }
+  }
+  return rows;
 }

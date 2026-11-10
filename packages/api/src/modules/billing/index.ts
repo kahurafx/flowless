@@ -44,7 +44,7 @@ export { billHeld, documentIssued, documentReversed } from "./events";
 export { accountBalance, accountStatement } from "./reads";
 
 // P-04, B-17: posting a payment against the receivable with its allocations, and its mirror reversal (Payments calls these).
-export { postPayment, reversePayment, type PostPaymentInput, type PostedPayment, type ReversePaymentInput, type ReversedPayment } from "./payments";
+export { postPayment, reversePayment, paymentPostings, type PaymentPosting, type PostPaymentInput, type PostedPayment, type ReversePaymentInput, type ReversedPayment } from "./payments";
 export { paymentPolicySchema, paymentPolicySetting, planAllocation, explicitAllocation } from "./allocation";
 export { openDocuments } from "./open-items";
 
