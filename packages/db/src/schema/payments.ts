@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, check, foreignKey, index, integer, jsonb, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, check, foreignKey, index, integer, jsonb, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { PAYMENT_CHANNELS, PAYMENT_STATES } from "@flowless/shared-types";
 import { tenantPolicy } from "../tenant";
 import { organization } from "./auth";
@@ -147,6 +147,88 @@ export const paymentReceipt = payments.table(
     unique("payment_receipt_sequence_unique").on(t.organizationId, t.sequence),
     foreignKey({ name: "payment_receipt_event_fk", columns: [t.organizationId, t.paymentEventId], foreignColumns: [paymentEvent.organizationId, paymentEvent.id] }),
     check("payment_receipt_amount_positive", sql`${t.amount} > 0`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/** The providers an organization can configure (P-01, P-11); each has one adapter in `modules/payments/providers`. */
+export const PAYMENT_PROVIDERS = ["mpesa", "bank", "card"] as const;
+export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
+
+/**
+ * A provider's credentials for one organization (P-11, NF-04), one row per version, append-only.
+ * `ciphertext` is the whole credential object (paybill or till, keys, secrets, callback secret)
+ * sealed with AES-256-GCM, bound to the organization and provider; it is never selected by a
+ * list or detail query and never returned by a procedure. `masked` is what staff may see
+ * (last characters only), computed when the version is written. The newest version is in
+ * force; disabling is a new version with `enabled = false`.
+ */
+export const providerCredential = payments.table(
+  "provider_credential",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    provider: text("provider", { enum: PAYMENT_PROVIDERS }).notNull(),
+    version: integer("version").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    ciphertext: text("ciphertext").notNull(),
+    masked: jsonb("masked").$type<Record<string, string>>().notNull().default({}),
+    reason: text("reason").notNull().default(""),
+    createdByUserId: uuid("created_by_user_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("provider_credential_version_unique").on(t.organizationId, t.provider, t.version),
+    check("provider_credential_provider_valid", oneOf(t.provider, PAYMENT_PROVIDERS)),
+    check("provider_credential_version_positive", sql`${t.version} >= 1`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * Provider callbacks exactly as received (NF-20): the HTTP route handler verifies the callback,
+ * inserts the raw body here and queues a job, nothing else. Insert-only; one row per
+ * (organization, provider, dedupe key) so a provider that retries is stored once.
+ */
+export const callbackInbox = payments.table(
+  "callback_inbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    provider: text("provider", { enum: PAYMENT_PROVIDERS }).notNull(),
+    /** Which of the provider's callbacks this is (for M-Pesa: confirmation or stk). */
+    kind: text("kind").notNull(),
+    /** The provider's own id for the callback when it has one, else a hash of the body. */
+    dedupeKey: text("dedupe_key").notNull(),
+    /** The body byte for byte (a signature is checked against it). */
+    rawBody: text("raw_body").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("callback_inbox_organization_id_id_unique").on(t.organizationId, t.id),
+    unique("callback_inbox_dedupe_unique").on(t.organizationId, t.provider, t.dedupeKey),
+    check("callback_inbox_provider_valid", oneOf(t.provider, PAYMENT_PROVIDERS)),
+    index("callback_inbox_received_idx").on(t.organizationId, t.receivedAt.desc()),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/** What the worker did with an inbox row (insert-only, one per row): the processed payment, or why it was ignored. */
+export const callbackResult = payments.table(
+  "callback_result",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    inboxId: uuid("inbox_id").notNull(),
+    outcome: text("outcome", { enum: ["processed", "ignored"] }).notNull(),
+    paymentEventId: uuid("payment_event_id"),
+    detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
+    processedAt: timestamp("processed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("callback_result_inbox_unique").on(t.organizationId, t.inboxId),
+    foreignKey({ name: "callback_result_inbox_fk", columns: [t.organizationId, t.inboxId], foreignColumns: [callbackInbox.organizationId, callbackInbox.id] }),
+    check("callback_result_outcome_valid", oneOf(t.outcome, ["processed", "ignored"])),
     tenantPolicy(t.organizationId),
   ],
 );

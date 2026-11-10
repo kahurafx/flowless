@@ -1,6 +1,9 @@
+import { PAYMENT_PROVIDERS } from "@flowless/db/schema/payments";
 import { z } from "zod";
 import { procedureEnv } from "../../kernel/action-env";
 import { router } from "../../trpc";
+import { credentialHistory, listCredentials, rotateCallbackSecret, setCredentials, setEnabled } from "./credentials";
+import { initiateStkPush, stkInputSchema } from "./stk";
 import { paymentsProcedures as p } from "./procedures";
 import { paymentCounts, paymentDetail, listPayments, queueInputSchema } from "./queue";
 import { postMatched } from "./post";
@@ -9,6 +12,23 @@ import { assignInputSchema, assignSuspense, listSuspense, rejectInputSchema, rej
 import { reverseInputSchema, reversePaymentEvent } from "./reverse";
 
 const idInput = z.object({ paymentEventId: z.uuid() });
+const provider = z.enum(PAYMENT_PROVIDERS);
+const reason = z.string().trim().max(500).default("");
+
+/** P-11: provider credentials. Procedures return masks only; the callback token is returned once, when it is created or rotated. */
+const credentialsRouter = router({
+  list: p.configure.query(({ ctx }) => listCredentials(ctx.tx)),
+  history: p.configure.input(z.object({ provider })).query(({ ctx, input }) => credentialHistory(ctx.tx, input.provider)),
+  set: p.configure
+    .input(z.object({ provider, credentials: z.unknown(), expectedVersion: z.number().int().min(0), reason }))
+    .mutation(({ ctx, input }) => setCredentials(procedureEnv(ctx), input.provider, input.credentials, input.reason, input.expectedVersion)),
+  setEnabled: p.configure
+    .input(z.object({ provider, enabled: z.boolean(), reason }))
+    .mutation(({ ctx, input }) => setEnabled(procedureEnv(ctx), input.provider, input.enabled, input.reason)),
+  rotateCallbackSecret: p.configure
+    .input(z.object({ provider, reason }))
+    .mutation(({ ctx, input }) => rotateCallbackSecret(procedureEnv(ctx), input.provider, input.reason)),
+});
 
 /**
  * The Payments router (P-02, P-03, P-05), mounted at `payments`: the queue of every payment in
@@ -16,6 +36,9 @@ const idInput = z.object({ paymentEventId: z.uuid() });
  * counts per state, posting again, and reversal.
  */
 export const paymentsRouter = router({
+  credentials: credentialsRouter,
+  /** Starts an M-Pesa STK push; the payment is recorded as pending and the callback completes it. */
+  initiateStk: p.receipt.input(stkInputSchema).mutation(({ ctx, input }) => initiateStkPush(procedureEnv(ctx), input)),
   queue: p.read.input(queueInputSchema.default({ limit: 50 })).query(({ ctx, input }) => listPayments(ctx.tx, ctx.viewer, input)),
   counts: p.read.query(({ ctx }) => paymentCounts(ctx.tx, ctx.viewer)),
   get: p.read.input(idInput).query(({ ctx, input }) => paymentDetail(ctx.tx, ctx.viewer, input.paymentEventId)),

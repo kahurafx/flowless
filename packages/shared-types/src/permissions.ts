@@ -13,7 +13,7 @@ export const PERMISSION_STATEMENTS = {
   meters: ["read", "manage"],
   readings: ["read", "capture", "approve"],
   billing: ["read", "run", "approve", "adjust"],
-  payments: ["read", "receipt", "allocate", "reverse"],
+  payments: ["read", "receipt", "allocate", "reverse", "configure"],
   collections: ["read", "manage", "approve_rebate"],
   work_orders: ["read", "assign", "execute", "review", "cancel"],
   gis: ["read", "edit", "delete", "post", "configure"],

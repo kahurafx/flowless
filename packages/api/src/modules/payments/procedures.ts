@@ -18,4 +18,6 @@ export const paymentsProcedures = {
   allocate: withViewer(moduleProcedure("payments", "payments:read", "payments:allocate")),
   reverse: withViewer(moduleProcedure("payments", "payments:read", "payments:reverse")),
   receipt: withViewer(moduleProcedure("payments", "payments:read", "payments:receipt")),
+  /** Provider credentials (P-11): `payments:configure` only. */
+  configure: moduleProcedure("payments", "payments:configure"),
 };

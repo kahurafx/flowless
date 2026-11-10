@@ -42,6 +42,7 @@ export const permissionLabel: Record<Permission, string> = {
   "payments:receipt": "Record receipts",
   "payments:allocate": "Allocate payments",
   "payments:reverse": "Reverse payments",
+  "payments:configure": "Configure payment providers",
   "collections:read": "View collections",
   "collections:manage": "Manage commitments and disconnection lists",
   "collections:approve_rebate": "Approve rebates",
