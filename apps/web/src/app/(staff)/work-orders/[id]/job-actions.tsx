@@ -14,7 +14,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { JobPage } from "@/data/work-orders";
-import { formatPosition, usePosition } from "@/lib/use-position";
+import { formatPosition } from "@/lib/position-format";
+import { usePosition } from "@/lib/use-position";
 import { assignJob, cancelJob, finalizeJob, openJobBranch, reviewJob, scheduleJob, transitionJob } from "../actions";
 import { captureValue, CaptureForm, type CaptureSchema } from "./capture-form";
 

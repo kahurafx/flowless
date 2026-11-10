@@ -32,4 +32,3 @@ export function usePosition() {
   return { position, status, request };
 }
 
-export const formatPosition = (p: { latitude: number; longitude: number }) => `${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)}`;

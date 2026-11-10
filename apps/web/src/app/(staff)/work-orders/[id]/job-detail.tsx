@@ -4,7 +4,7 @@ import { OverdueBadge, outcomeLabel, PriorityBadge, WorkStatusBadge } from "@/co
 import { Badge } from "@/components/ui/badge";
 import type { JobPage } from "@/data/work-orders";
 import { formatWhen } from "@/lib/dates";
-import { formatPosition } from "@/lib/use-position";
+import { formatPosition } from "@/lib/position-format";
 import { JobActions } from "./job-actions";
 import { JobPhotos } from "./job-photos";
 import { JobComments, JobHistory } from "./job-timeline";

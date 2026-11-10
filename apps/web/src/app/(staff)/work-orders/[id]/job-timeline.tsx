@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { JobPage } from "@/data/work-orders";
 import { formatWhen } from "@/lib/dates";
-import { formatPosition } from "@/lib/use-position";
+import { formatPosition } from "@/lib/position-format";
 import { commentOnJob } from "../actions";
 
 const eventLabel: Record<string, string> = {

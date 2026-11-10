@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { JobFile } from "@/data/work-orders";
 import { formatWhen } from "@/lib/dates";
-import { formatPosition } from "@/lib/use-position";
+import { formatPosition } from "@/lib/position-format";
 import { announceFile, confirmFile, removeFile } from "../actions";
 
 const isMime = (type: string): type is FileMimeType => (FILE_MIME_TYPES as readonly string[]).includes(type);
