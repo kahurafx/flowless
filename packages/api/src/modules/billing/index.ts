@@ -7,6 +7,7 @@ import { billAccountJob, billOnReading } from "./bill-job";
 import { registerPorts } from "./ports";
 import { billingReports } from "./reports";
 import { billingCycleSetting, billingReviewSetting } from "./cycle-settings";
+import { paymentPolicySetting } from "./allocation";
 import { billingPolicySetting as policy } from "./settings";
 
 /*
@@ -42,12 +43,18 @@ export { billHeld, documentIssued, documentReversed } from "./events";
 // Derived reads for other modules (Collections, Payments, the portal): always from ledger entries, with the caller's transaction.
 export { accountBalance, accountStatement } from "./reads";
 
+// P-04, B-17: posting a payment against the receivable with its allocations, and its mirror reversal (Payments calls these).
+export { postPayment, reversePayment, type PostPaymentInput, type PostedPayment, type ReversePaymentInput, type ReversedPayment } from "./payments";
+export { paymentPolicySchema, paymentPolicySetting, planAllocation, explicitAllocation } from "./allocation";
+export { openDocuments } from "./open-items";
+
 // The ports Billing fills (P4-4), for tests that reset and restore them.
 export { balanceTransfer, closedPeriodSource, connectionPosition, paymentThresholdSource, registerPorts, terminationCheck } from "./ports";
 
 /** Adds Billing's setting and approval kind to the kernel's registries; called in `wiring.ts`. */
 export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(policy);
+  kernel.setting(paymentPolicySetting);
   kernel.setting(billingCycleSetting);
   kernel.setting(billingReviewSetting);
   kernel.setting(correctionSettings);

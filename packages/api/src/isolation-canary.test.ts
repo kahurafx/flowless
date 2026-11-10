@@ -264,6 +264,14 @@ async function seedBillingRows(): Promise<{ document: string; account: string; c
       values (${txId}, ${org}, 'charge', 'KES', 2, '2026-10-31', ${doc}, ${`${MARK}-tx`})`);
     await tx.execute(sql`insert into billing.ledger_entry (organization_id, transaction_id, line_no, currency, side, amount, ledger_account, account_id)
       values (${org}, ${txId}, 0, 'KES', 'debit', 645, 'receivable', ${account}), (${org}, ${txId}, 1, 'KES', 'credit', 645, 'revenue', ${account})`);
+    // A payment (Phase 6 P6-1): its ledger transaction and one allocation to the invoice.
+    const payTx = randomUUID();
+    await tx.execute(sql`insert into billing.ledger_transaction (id, organization_id, entry_type, currency, entry_count, effective_on, idempotency_key)
+      values (${payTx}, ${org}, 'payment', 'KES', 2, '2026-10-31', ${`${MARK}-pay`})`);
+    await tx.execute(sql`insert into billing.ledger_entry (organization_id, transaction_id, line_no, currency, side, amount, ledger_account, account_id)
+      values (${org}, ${payTx}, 0, 'KES', 'debit', 100, 'cash_clearing', ${account}), (${org}, ${payTx}, 1, 'KES', 'credit', 100, 'receivable', ${account})`);
+    await tx.execute(sql`insert into billing.payment_allocation (organization_id, payment_event_id, transaction_id, account_id, kind, document_id, currency, amount)
+      values (${org}, ${randomUUID()}, ${payTx}, ${account}, 'invoice', ${doc}, 'KES', 100)`);
     // A billing cycle (Phase 5 P5-3) with its log, one account, an outcome and a review.
     await tx.execute(sql`insert into billing.cycle (id, organization_id, period, cycle_date, route_id) values (${cycle}, ${org}, '2026-10', '2026-10-31', ${randomUUID()})`);
     await tx.execute(sql`insert into billing.cycle_event (organization_id, cycle_id, seq, from_state, to_state, kind) values (${org}, ${cycle}, 1, null, 'open', 'open')`);
@@ -938,7 +946,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(65);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(66);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {
