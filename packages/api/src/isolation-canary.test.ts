@@ -310,6 +310,8 @@ async function seedCommunications(): Promise<{ message: string; campaign: string
   await t.admin.execute(sql`insert into communications.wallet_ledger (organization_id, kind, amount, currency, reference, note) values (${org}, 'top_up', 5000, 'KES', ${`${MARK}-topup`}, ${`${MARK} top-up`})`);
   await t.admin.execute(sql`insert into communications.fallback_queue (id, organization_id, subject_type, subject_ref, purpose, reason, route, detail) values (${fallback}, ${org}, 'account', ${`${MARK}-fb`}, 'campaign', 'no_phone', 'print', ${`${MARK} fallback`})`);
   await t.admin.execute(sql`insert into communications.opt_out (organization_id, channel, address, reason) values (${org}, 'sms', '254700000002', ${`${MARK} opt-out`})`);
+  await t.admin.execute(sql`insert into communications.provider_credential (organization_id, provider, version, ciphertext, masked) values (${org}, 'fake', 1, ${`${MARK}-sealed`}, ${JSON.stringify({ mark: MARK })}::jsonb)`);
+  await t.admin.execute(sql`insert into communications.callback_inbox (organization_id, provider, kind, dedupe_key, raw_body) values (${org}, 'fake', 'delivery', ${`${MARK}-cb`}, ${`${MARK} body`})`);
   return { message, campaign, fallback };
 }
 
@@ -990,6 +992,10 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "metering.bulk.schedule": () => [{}],
   "communications.messages.list": (b) => [undefined, { campaignId: b.communications.campaign }, { statuses: ["queued"], channels: ["sms"], limit: 5 }],
   "communications.wallet.balance": () => [undefined],
+  "communications.providers.list": () => [undefined],
+  "communications.providers.set": () => [{ provider: "fake", credentials: { unitCost: 1 }, expectedVersion: 1, reason: "A tries" }],
+  "communications.providers.setEnabled": () => [{ provider: "fake", enabled: false, reason: "A tries" }],
+  "communications.providers.rotateCallbackSecret": () => [{ provider: "fake", reason: "A tries" }],
   "communications.fallback.list": () => [undefined, { limit: 5 }],
   "payments.queue": (b) => [{}, { states: ["unmatched"] }, { accountId: b.billing.account }, { search: "REF" }, { channels: ["bank"], limit: 5 }],
   "payments.counts": () => [undefined],
@@ -1083,7 +1089,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering, payments and communications table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(90);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(92);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {

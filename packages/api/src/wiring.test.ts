@@ -20,6 +20,7 @@ describe("wiring", () => {
       "metering.close_and_open_on_relocation",
       "payments.record_approved_receipt",
       "payments.cancel_approved_receipt",
+      "communications.deliver_notification",
       "kernel.webhooks.fan_out:payments.payment_recorded",
       "kernel.webhooks.fan_out:payments.payment_state_changed",
     ]);
@@ -77,6 +78,11 @@ describe("wiring", () => {
     const policies = approvals.map((a) => `approvals.${a.key}`);
     expect(keys.slice(-policies.length)).toEqual(policies);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("registers Communications' delivery: the consumer, both jobs and the delivery setting", () => {
+    expect(jobs.map((j) => j.type)).toEqual(expect.arrayContaining(["communications.deliver", "communications.process_receipt"]));
+    expect(settings.map((s) => s.key)).toContain("communications.delivery");
   });
 
   it("refuses a name, key or type registered twice", () => {
