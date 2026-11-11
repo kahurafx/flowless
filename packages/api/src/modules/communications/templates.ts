@@ -30,7 +30,20 @@ export const BILL_TEMPLATE = "billing.invoice_issued";
 export const RECEIPT_TEMPLATE = "payments.receipt";
 export const READING_REMINDER_TEMPLATE = "metering.reading_reminder";
 
+/** The customer portal's one-time sign-in code (Phase 9). Sent by the portal through `notify()`; Communications only renders and delivers it. */
+export const PORTAL_OTP_TEMPLATE = "portal.otp";
+
 export const CATALOG: readonly CatalogEntry[] = [
+  {
+    key: PORTAL_OTP_TEMPLATE,
+    label: "Portal sign-in code",
+    purpose: "alert",
+    placeholders: { code: "482913", minutes: "10" },
+    defaults: {
+      en: "Your water portal code is {{code}}. It expires in {{minutes}} minutes. Do not share it.",
+      sw: "Nambari yako ya kuingia ni {{code}}. Inaisha baada ya dakika {{minutes}}. Usimpe mtu.",
+    },
+  },
   {
     key: BILL_TEMPLATE,
     label: "Bill ready",

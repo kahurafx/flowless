@@ -81,6 +81,9 @@ export { ACCOUNTS_WORK_KINDS, accountsAssetResolver, applySurveyOutcome, connect
 export { membershipFor, type MembershipView } from "./memberships";
 export { membershipConfigSchema, type MembershipConfig } from "./membership";
 
+// The customer portal (Phase 9 P2): customer-scoped reads; each takes the viewer's customer ids and returns nothing of anyone else's.
+export { customersByPhone, customerPhoneState, heldPeriods, portalAccounts, portalCustomers, type HeldPeriod, type PortalAccount, type PortalCustomer } from "./portal-reads";
+
 // Succession and change of name (C-08, C-10): who held an account when (`holderAt`, for Billing's split), and the Ledger and Metering ports.
 export { holderAt, holdersOf, type HolderPeriod } from "./holders";
 export {

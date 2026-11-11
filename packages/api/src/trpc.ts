@@ -1,6 +1,6 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import type { Caller } from "@flowless/auth";
-import { apiKey, enqueueEvent, memberPermission, recordAudit, supportGrant, withTenant, type AuditEntry, type AuditSource, type Database } from "@flowless/db";
+import { apiKey, enqueueEvent, memberPermission, recordAudit, supportGrant, withTenant, type AuditEntry, type AuditSource, type Database, type Transaction } from "@flowless/db";
 import { effectivePermissions, isPermission, SUPPORT_PERMISSIONS, type ModuleKey, type Permission, type Scope } from "@flowless/shared-types";
 import { and, eq, gt, isNull, lte, or } from "drizzle-orm";
 import superjson from "superjson";
@@ -42,6 +42,14 @@ export interface Context {
   source?: AuditSource;
   /** Object storage for the file service (K-08). Defaults to the environment's. */
   storage?: Storage;
+  /**
+   * The customer portal's session token (U-01), from the portal cookie or a bearer header. It is
+   * never a `Session`: a customer has no staff session, membership or permission, and
+   * `customerProcedure` is the only thing that reads it.
+   */
+  customerToken?: string | null;
+  /** The client's network address as the edge reports it, for the portal's rate limits. */
+  clientIp?: string | null;
 }
 
 /** What a procedure says about a change; the kernel adds tenant, actor and source. */
@@ -228,6 +236,90 @@ export function moduleProcedure(modules: ModuleKey | readonly [ModuleKey, ...Mod
     }
     assertPermissions(ctx.permissions, required);
     return next({ ctx: { modules: list } });
+  });
+}
+
+/**
+ * Customer-side access (U-01, K-04): what the portal module supplies so the kernel can open the
+ * customer's tenant and trust the identity without importing the module. `organizationOf` reads the
+ * organization out of the token without touching the database; `resolve` checks the token inside that
+ * organization's transaction (RLS applies from there) and returns who the customer is, or null.
+ */
+export interface CustomerSessionResolver<C extends { identityId: string }> {
+  organizationOf(token: string): string | null;
+  resolve(tx: Transaction, token: string): Promise<C | null>;
+}
+
+/** What a portal procedure may use: the tenant transaction and helpers, and nothing of the staff side. */
+function customerBase(tx: Transaction, organizationId: string, identityId: string | null, entitlements?: () => Promise<ModuleKey[]>) {
+  let loaded: Promise<ModuleKey[]> | undefined;
+  const actor = { actorUserId: null, actorLabel: identityId ? `Portal identity ${identityId}` : "Portal visitor", source: "api" as const };
+  return {
+    organizationId,
+    tx,
+    entitlements: entitlements ?? (() => (loaded ??= loadEntitlements(tx))),
+    audit: (note: AuditNote) => recordAudit(tx, { ...note, organizationId, ...actor }),
+    publish: <T>(event: EventDef<T>, payload: T, options: { id?: string } = {}) =>
+      enqueueEvent(tx, { organizationId, type: event.type, version: event.version, payload: event.schema.parse(payload), id: options.id }),
+    notify: (input: Notify) => notify(tx, organizationId, input),
+    config: <T>(def: SettingDef<T>, at?: Date) => readSetting(tx, def, at).then((v) => v.value),
+  };
+}
+
+/**
+ * The builder for a portal customer's procedures (U-01). Only the portal module's router may use it
+ * (`flowless/module-boundaries`). It reads `ctx.customerToken`, never `ctx.session`: a staff session
+ * is not a customer, and a customer has no staff session. The token names the organization; the
+ * procedure runs inside `withTenant` for it, the module must be licensed (NOT_FOUND otherwise, K-04),
+ * and the resolver must accept the token. `ctx.customer` is whatever the resolver returned (the
+ * identity and the customers it speaks for). Errors roll back, as in `tenantProcedure`.
+ */
+export function customerProcedure<C extends { identityId: string }>(module: ModuleKey, resolver: CustomerSessionResolver<C>) {
+  return t.procedure.use(({ ctx, next }) => {
+    const token = ctx.customerToken;
+    const organizationId = token ? resolver.organizationOf(token) : null;
+    if (!token || !organizationId) throw new TRPCError({ code: "UNAUTHORIZED", message: "Sign in to continue" });
+    return withTenant(ctx.db, organizationId, async (tx) => {
+      const base = customerBase(tx, organizationId, null);
+      if (!(await base.entitlements()).includes(module)) throw new TRPCError({ code: "NOT_FOUND", message: `${module} is not licensed for this organization` });
+      const customer = await resolver.resolve(tx, token);
+      if (!customer) throw new TRPCError({ code: "UNAUTHORIZED", message: "Sign in to continue" });
+      const own = customerBase(tx, organizationId, customer.identityId, base.entitlements);
+      const result = await next({ ctx: { ...own, customer, clientIp: ctx.clientIp ?? null } });
+      if (!result.ok) throw result.error;
+      return result;
+    });
+  });
+}
+
+/**
+ * The builder for the portal's calls made before anyone is signed in (the login page, the one-time
+ * code, a claim code). The input must carry `orgCode`; `lookup` is the controlled cross-tenant
+ * lookup (a SECURITY DEFINER function that returns an id and a name for an organization licensed for
+ * the portal only). An unknown code and an unlicensed module answer the same NOT_FOUND. `before` runs
+ * ahead of any database work (the per-address limit). Everything after runs inside `withTenant`.
+ * Only the portal module's router may use it.
+ */
+export function customerGatewayProcedure(
+  module: ModuleKey,
+  options: {
+    lookup: (db: Database, orgCode: string) => Promise<{ id: string; name: string } | null>;
+    before?: (ctx: { clientIp: string | null }) => void;
+  },
+) {
+  return t.procedure.use(async ({ ctx, getRawInput, next }) => {
+    options.before?.({ clientIp: ctx.clientIp ?? null });
+    const raw = (await getRawInput()) as { orgCode?: unknown } | null | undefined;
+    const code = raw && typeof raw.orgCode === "string" ? raw.orgCode.slice(0, 64) : "";
+    const found = code ? await options.lookup(ctx.db, code) : null;
+    if (!found) throw new TRPCError({ code: "NOT_FOUND", message: "That organization was not found" });
+    return withTenant(ctx.db, found.id, async (tx) => {
+      const base = customerBase(tx, found.id, null);
+      if (!(await base.entitlements()).includes(module)) throw new TRPCError({ code: "NOT_FOUND", message: "That organization was not found" });
+      const result = await next({ ctx: { ...base, organizationName: found.name, clientIp: ctx.clientIp ?? null } });
+      if (!result.ok) throw result.error;
+      return result;
+    });
   });
 }
 

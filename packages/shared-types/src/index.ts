@@ -27,3 +27,4 @@ export * from "./reading-entry";
 export * from "./communications";
 export * from "./payments";
 export * from "./migration";
+export * from "./portal";

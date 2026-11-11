@@ -22,8 +22,30 @@ export function createTrpcHandler(options: {
         db: options.getDb(),
         session: await options.getSession(req.headers),
         source: sourceOf(req.headers),
+        customerToken: customerTokenOf(req.headers),
+        clientIp: clientIpOf(req.headers),
       }),
     });
+}
+
+/** The cookie that carries a portal customer's session token (U-01). The web app sets it: HttpOnly, Secure, SameSite=Lax. */
+export const PORTAL_COOKIE = "flowless_portal";
+
+/** The portal session token: the portal cookie, else `Authorization: Bearer pls_...`. Never a staff credential. */
+export function customerTokenOf(headers: Headers): string | null {
+  const bearer = headers.get("authorization")?.match(/^Bearer (pls_\S+)$/)?.[1];
+  if (bearer) return bearer;
+  for (const part of (headers.get("cookie") ?? "").split(";")) {
+    const [name, ...value] = part.trim().split("=");
+    if (name === PORTAL_COOKIE && value.length) return decodeURIComponent(value.join("="));
+  }
+  return null;
+}
+
+/** The client address the edge reports (the first `x-forwarded-for`, else `x-real-ip`). Trustworthy only behind a proxy that sets it. */
+export function clientIpOf(headers: Headers): string | null {
+  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded || headers.get("x-real-ip")?.trim() || null;
 }
 
 /** Clients name themselves in `x-flowless-client`; anything else is a direct API call. */

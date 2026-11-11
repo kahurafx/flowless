@@ -7,6 +7,8 @@ import path from "node:path";
 const MODULES = /\/packages\/api\/src\/modules\/([^/]+)(\/.*)?$/;
 const KERNEL = /\/packages\/api\/src\/kernel\//;
 const BUILDERS = new Set(["tenantProcedure", "permittedProcedure", "publicProcedure"]);
+/** Customer-side builders (Phase 9): the portal module only. A customer has no staff session, so no other module may mint a customer context. */
+const CUSTOMER_BUILDERS = new Set(["customerProcedure", "customerGatewayProcedure"]);
 
 const posix = (p) => p.split(path.sep).join("/");
 const isIndex = (rest) => !rest || /^\/index(\.ts)?$/.test(rest);
@@ -20,7 +22,8 @@ const moduleBoundaries = {
       authSchema: "Only packages/auth may import @flowless/db/auth-schema. Learn about organizations through events.",
       otherModule: "Import the {{target}} module through its index.ts (its published interface), or use an event.",
       otherSchema: "A module touches only its own @flowless/db schema; {{target}} belongs to another module.",
-      builder: "Module routers build procedures only from moduleProcedure(module), which checks the licence (K-04).",
+      builder: "Module routers build procedures only from moduleProcedure(module), which checks the licence (K-04); the portal module may also use customerProcedure.",
+      customerBuilder: "Only the portal module may build customer-side procedures (customerProcedure, customerGatewayProcedure).",
       mobileRuntime: "apps/mobile may only `import type` from @flowless/api.",
     },
     schema: [],
@@ -56,9 +59,9 @@ const moduleBoundaries = {
       }
       if (own && /\/packages\/api\/src\/trpc(\.ts)?$/.test(resolved) && !typeOnly) {
         for (const s of specifiers) {
-          if (s.type === "ImportSpecifier" && BUILDERS.has(s.imported.name ?? s.imported.value)) {
-            context.report({ node: s, messageId: "builder" });
-          }
+          const name = s.type === "ImportSpecifier" ? (s.imported.name ?? s.imported.value) : null;
+          if (name && BUILDERS.has(name)) context.report({ node: s, messageId: "builder" });
+          else if (name && CUSTOMER_BUILDERS.has(name) && own !== "portal") context.report({ node: s, messageId: "customerBuilder" });
         }
       }
     }

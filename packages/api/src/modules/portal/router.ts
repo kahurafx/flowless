@@ -1,0 +1,82 @@
+import { customerIdentity, portalSession } from "@flowless/db/schema/portal";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { procedureEnv } from "../../kernel/action-env";
+import { router } from "../../trpc";
+import { portalAccounts, portalCustomers } from "../accounts";
+import { CLAIM_REASONS, issueClaim, listClaims, revokeClaim } from "./claims";
+import { codeInput, normalizePhone, phoneInput, requestOtp, smsAvailable, startClaim, verifyOtp } from "./otp";
+import { portalProcedures as p } from "./procedures";
+import { revokeSessions } from "./session";
+import { brandingInput, brandingOf, identitiesOf, setBranding, setIdentityStatus, unlinkIdentity } from "./staff";
+
+const orgCode = z.string().trim().min(1).max(64);
+const customerId = z.object({ customerId: z.uuid() });
+const reason = z.string().trim().min(3).max(300);
+
+/** A phone for display: the last three digits only. */
+const mask = (phone: string) => `${phone.slice(0, 3)}${"•".repeat(Math.max(0, phone.length - 6))}${phone.slice(-3)}`;
+
+/**
+ * The Portal router (U-01, U-04), mounted at `portal`. `public.*` is what the login page calls before anyone
+ * is signed in (organization code in the input); `me` and `signOut` are for a signed-in customer; `branding`,
+ * `claims` and `identities` are staff (`portal:manage`). Customers have no staff session, membership or
+ * permission, and staff have no customer session: the two sets cannot call each other's procedures.
+ */
+export const portalRouter = router({
+  public: router({
+    /** The login page: branding only, plus which sign-in methods the organization offers. */
+    branding: p.gateway.input(z.object({ orgCode })).query(async ({ ctx }) => ({
+      ...(await brandingOf(ctx.tx, ctx.organizationName)),
+      smsSignIn: await smsAvailable(ctx),
+    })),
+    /** A one-time code to the phone (same answer for a known and an unknown number). */
+    otpRequest: p.gateway.input(z.object({ orgCode, phone: phoneInput })).mutation(async ({ ctx, input }) =>
+      requestOtp(ctx, { phone: await normalizePhone(ctx, input.phone), ip: ctx.clientIp }),
+    ),
+    /** Checks the code. `{ ok: false }` for every refusal; on success the session token (shown once; the web app puts it in a cookie). */
+    otpVerify: p.gateway
+      .input(z.object({ orgCode, challengeId: z.uuid(), code: codeInput }))
+      .mutation(({ ctx, input }) => verifyOtp(ctx, { challengeId: input.challengeId, code: input.code, ip: ctx.clientIp })),
+    /** A customer without a reachable phone redeems the code staff gave them. */
+    claimStart: p.gateway
+      .input(z.object({ orgCode, code: codeInput, phone: phoneInput }))
+      .mutation(({ ctx, input }) => startClaim(ctx, { code: input.code, phoneTyped: input.phone, ip: ctx.clientIp })),
+  }),
+
+  /** Who is signed in, the customers they speak for and the accounts those customers hold or held. */
+  me: p.customer.query(async ({ ctx }) => {
+    const [identity] = await ctx.tx.select({ id: customerIdentity.id, phone: customerIdentity.phone, lastSignInAt: customerIdentity.lastSignInAt }).from(customerIdentity).where(eq(customerIdentity.id, ctx.customer.identityId));
+    return {
+      identity: { id: ctx.customer.identityId, phone: mask(identity?.phone ?? ctx.customer.phone), lastSignInAt: identity?.lastSignInAt ?? null },
+      customers: await portalCustomers(ctx.tx, ctx.customer.customerIds),
+      accounts: await portalAccounts(ctx.tx, ctx.customer.customerIds),
+    };
+  }),
+  /** Ends this session (or every session of the identity). */
+  signOut: p.customer.input(z.object({ everywhere: z.boolean().default(false) }).optional()).mutation(async ({ ctx, input }) => {
+    if (input?.everywhere) await revokeSessions(ctx.tx, ctx.customer.identityId);
+    else await ctx.tx.update(portalSession).set({ revokedAt: new Date() }).where(and(eq(portalSession.id, ctx.customer.sessionId)));
+    await ctx.audit({ action: "portal.sign_out", subjectType: "portal_identity", subjectId: ctx.customer.identityId, after: { everywhere: input?.everywhere ?? false } });
+    return { signedOut: true };
+  }),
+
+  branding: router({
+    get: p.staffRead.query(({ ctx }) => brandingOf(ctx.tx, "")),
+    set: p.staffManage.input(brandingInput).mutation(({ ctx, input }) => setBranding(procedureEnv(ctx), input)),
+  }),
+  claims: router({
+    /** The code is in the answer once; only its hash is kept. */
+    issue: p.staffManage
+      .input(z.object({ customerId: z.uuid(), reason: z.enum(CLAIM_REASONS).default("no_phone"), ttlHours: z.number().int().min(1).max(720).optional() }))
+      .mutation(({ ctx, input }) => issueClaim(procedureEnv(ctx), input)),
+    list: p.staffManage.input(customerId).query(({ ctx, input }) => listClaims(ctx, input.customerId)),
+    revoke: p.staffManage.input(z.object({ claimId: z.uuid() })).mutation(({ ctx, input }) => revokeClaim(procedureEnv(ctx), input.claimId)),
+  }),
+  identities: router({
+    list: p.staffManage.input(customerId).query(({ ctx, input }) => identitiesOf(ctx.tx, input.customerId)),
+    unlink: p.staffManage.input(z.object({ identityId: z.uuid(), customerId: z.uuid(), reason })).mutation(({ ctx, input }) => unlinkIdentity(procedureEnv(ctx), input)),
+    setStatus: p.staffManage.input(z.object({ identityId: z.uuid(), status: z.enum(["active", "disabled"]), reason })).mutation(({ ctx, input }) => setIdentityStatus(procedureEnv(ctx), input)),
+  }),
+});
+

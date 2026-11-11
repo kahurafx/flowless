@@ -540,6 +540,20 @@
       "when": 1794403095526,
       "tag": "0076_route_sequence",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1794411699428,
+      "tag": "0077_portal_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1794411709106,
+      "tag": "0078_portal_access",
+      "breakpoints": true
     }
   ]
 }
