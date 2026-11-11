@@ -1,0 +1,45 @@
+/*
+ * Communications vocabulary shared by the API, the database checks and the screens (N-01 to
+ * N-07). A message's state moves forward only, and the database refuses any other move
+ * (`communications.is_valid_message_move`); a test keeps the two in step.
+ */
+
+/** The channels Communications delivers on (K-07). In-app stays in the kernel. */
+export const MESSAGE_CHANNELS = ["sms", "email", "push", "whatsapp"] as const;
+export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
+
+/** N-01: where a message is in its delivery. `delivered` is final; `failed` may be queued again for a retry (N-03). */
+export const MESSAGE_STATES = ["queued", "submitted", "delivered", "failed"] as const;
+export type MessageState = (typeof MESSAGE_STATES)[number];
+
+export const MESSAGE_MOVES: Readonly<Record<MessageState, readonly MessageState[]>> = {
+  queued: ["submitted", "failed"],
+  submitted: ["delivered", "failed", "queued"],
+  delivered: [],
+  failed: ["queued"],
+};
+
+export const canMoveMessage = (from: MessageState, to: MessageState): boolean => MESSAGE_MOVES[from].includes(to);
+
+/** N-05: what a wallet entry is. Amounts are signed minor units: credits positive, debits negative. */
+export const WALLET_ENTRY_KINDS = ["top_up", "charge", "refund", "adjustment"] as const;
+export type WalletEntryKind = (typeof WALLET_ENTRY_KINDS)[number];
+
+export const CAMPAIGN_STATUSES = ["draft", "running", "completed", "cancelled"] as const;
+export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
+
+/** N-04: why an account got no message. */
+export const FALLBACK_REASONS = ["no_phone", "placeholder_phone", "no_email", "opted_out", "wallet_empty", "delivery_failed", "no_template", "provider_unavailable"] as const;
+export type FallbackReason = (typeof FALLBACK_REASONS)[number];
+
+/** N-04: where the notice goes instead. */
+export const FALLBACK_ROUTES = ["portal", "email", "print", "technician"] as const;
+export type FallbackRoute = (typeof FALLBACK_ROUTES)[number];
+
+/** What a message is for: deduplication is per subject, channel and purpose. */
+export const MESSAGE_PURPOSES = ["invoice", "receipt", "reminder", "disconnection_notice", "reading_request", "campaign", "alert", "other"] as const;
+export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number];
+
+/** Languages templates are written in. */
+export const TEMPLATE_LANGUAGES = ["en", "sw"] as const;
+export type TemplateLanguage = (typeof TEMPLATE_LANGUAGES)[number];
