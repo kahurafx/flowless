@@ -5,6 +5,7 @@ import { WorkRegistry } from "./kernel/work";
 import { register as registerAccounts, registerKernel as registerAccountsKernel } from "./modules/accounts";
 import { register as registerGis, registerKernel as registerGisKernel } from "./modules/gis";
 import { registerKernel as registerBillingKernel } from "./modules/billing";
+import { registerKernel as registerCommunicationsKernel } from "./modules/communications";
 import { registerKernel as registerMeteringKernel } from "./modules/metering";
 import { paymentRecorded, paymentStateChanged, registerKernel as registerPaymentsKernel } from "./modules/payments";
 import { registerKernel as registerTariffsKernel } from "./modules/tariffs";
@@ -39,6 +40,7 @@ function wire(): WorkRegistry {
   registerBillingKernel(kernelRegistrar);
   registerMeteringKernel(kernelRegistrar);
   registerPaymentsKernel(kernelRegistrar);
+  registerCommunicationsKernel(kernelRegistrar);
   // Webhooks (K-11): the events organizations may subscribe to. Payments publishes them; it knows nothing of webhooks.
   kernelRegistrar.publicEvent(paymentRecorded, "payments", "Payment recorded");
   kernelRegistrar.publicEvent(paymentStateChanged, "payments", "Payment state changed");

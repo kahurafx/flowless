@@ -39,6 +39,8 @@ interface Canary {
   integrations: { key: string; endpoint: string; delivery: string };
   /** Tenant B's payments: one allocated and one unmatched (Phase 6 P6-2). */
   payments: { allocated: string; unmatched: string; run: string; claim: string; statement: string };
+  /** Tenant B's message, campaign, template, wallet entry, fallback entry and opt-out (Phase 7 C1). */
+  communications: { message: string; campaign: string; fallback: string };
   /** Tenant B's meters, installation and readings, through the Metering API (Phase 5 P5-1a). */
   metering: { meter: string; spare: string; servicePoint: string; installation: string; reading: string; flagged: string; attempt: string; snapshot: string; route: string; handover: string };
 }
@@ -110,7 +112,7 @@ let bIdentifiers: Set<string>;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 /** Schemas holding tenant tables: the kernel and every module schema. */
-const TENANT_SCHEMAS = ["kernel", "gis", "work_orders", "accounts", "tariffs", "billing", "metering", "payments"];
+const TENANT_SCHEMAS = ["kernel", "gis", "work_orders", "accounts", "tariffs", "billing", "metering", "payments", "communications"];
 
 async function tenantTables(): Promise<{ schema: string; table: string }[]> {
   const rows = await t.admin.execute<{ table_schema: string; table_name: string }>(sql`
@@ -210,6 +212,7 @@ async function seedB(): Promise<Canary> {
   const metering = await seedMetering(asB, accounts.servicePoint, accounts.account, route.id);
   const payments = await seedPayments(billing.account);
   const integrations = await seedIntegrations(asB);
+  const communications = await seedCommunications();
   const [notification] = await asB.notifications.list();
   return {
     scheme: scheme.id,
@@ -226,6 +229,7 @@ async function seedB(): Promise<Canary> {
     billing,
     metering,
     payments,
+    communications,
     integrations,
     ...seeded,
   };
@@ -290,6 +294,23 @@ async function seedPayments(accountId: string): Promise<{ allocated: string; unm
     values (${claim}, ${org}, ${`${MARK}-REF2`}, '1001', ${accountId}, 'web', ${`${MARK} claim`}), (${closedClaim}, ${org}, ${`${MARK}-OLD`}, '1001', ${accountId}, 'web', '')`);
   await t.admin.execute(sql`insert into payments.payment_claim_resolution (organization_id, claim_id, outcome, reason) values (${org}, ${closedClaim}, 'rejected', ${`${MARK} closed`})`);
   return { allocated, unmatched, run: runId, claim, statement };
+}
+
+/** Tenant B's Communications rows: one of every table (Phase 7 C1). */
+async function seedCommunications(): Promise<{ message: string; campaign: string; fallback: string }> {
+  const org = tenants.b.id;
+  const message = randomUUID();
+  const campaign = randomUUID();
+  const fallback = randomUUID();
+  await t.admin.execute(sql`insert into communications.template (organization_id, key, language, channel, body) values (${org}, 'canary.hello', 'en', 'sms', ${`${MARK} template`})`);
+  await t.admin.execute(sql`insert into communications.campaign (id, organization_id, name, template_key, channel) values (${campaign}, ${org}, ${`${MARK} campaign`}, 'canary.hello', 'sms')`);
+  await t.admin.execute(sql`insert into communications.message (id, organization_id, channel, purpose, subject_type, subject_ref, campaign_id, recipient, template_key, language, body)
+    values (${message}, ${org}, 'sms', 'campaign', 'account', ${`${MARK}-subject`}, ${campaign}, '254700000001', 'canary.hello', 'en', ${`${MARK} body`})`);
+  await t.admin.execute(sql`insert into communications.provider_receipt (organization_id, message_id, provider, outcome, payload, dedupe_key) values (${org}, ${message}, 'canary', 'accepted', ${JSON.stringify({ mark: MARK })}::jsonb, ${`${MARK}-r1`})`);
+  await t.admin.execute(sql`insert into communications.wallet_ledger (organization_id, kind, amount, currency, reference, note) values (${org}, 'top_up', 5000, 'KES', ${`${MARK}-topup`}, ${`${MARK} top-up`})`);
+  await t.admin.execute(sql`insert into communications.fallback_queue (id, organization_id, subject_type, subject_ref, purpose, reason, route, detail) values (${fallback}, ${org}, 'account', ${`${MARK}-fb`}, 'campaign', 'no_phone', 'print', ${`${MARK} fallback`})`);
+  await t.admin.execute(sql`insert into communications.opt_out (organization_id, channel, address, reason) values (${org}, 'sms', '254700000002', ${`${MARK} opt-out`})`);
+  return { message, campaign, fallback };
 }
 
 /** Tenant B's meters, an installation and readings (one flagged, so it also holds an exception), through the Metering API. */
@@ -967,6 +988,9 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "metering.handovers.list": () => [{}, { pending: true }],
   "metering.handovers.linkClosing": (b) => [{ handoverId: b.metering.handover, readingId: b.metering.reading }],
   "metering.bulk.schedule": () => [{}],
+  "communications.messages.list": (b) => [undefined, { campaignId: b.communications.campaign }, { statuses: ["queued"], channels: ["sms"], limit: 5 }],
+  "communications.wallet.balance": () => [undefined],
+  "communications.fallback.list": () => [undefined, { limit: 5 }],
   "payments.queue": (b) => [{}, { states: ["unmatched"] }, { accountId: b.billing.account }, { search: "REF" }, { channels: ["bank"], limit: 5 }],
   "payments.counts": () => [undefined],
   "payments.get": (b) => [{ paymentEventId: b.payments.allocated }, { paymentEventId: b.payments.unmatched }],
@@ -1058,8 +1082,8 @@ describe("isolation canary", () => {
     const empty = Object.entries(await snapshotB()).filter(([, rows]) => rows.length === 0).map(([table]) => table);
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
-    // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering and payments table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(83);
+    // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering, payments and communications table is covered ("the canary covers every table").
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(90);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {
@@ -1116,6 +1140,8 @@ describe("isolation canary", () => {
       "metering.snapshots.list",
       "metering.handovers.list",
       "payments.queue",
+      "communications.messages.list",
+      "communications.fallback.list",
     ]) {
       for (const id of leaks(JSON.stringify(superjson.serialize(await callPath(caller, path, undefined)).json), null)) seen.add(id);
     }
@@ -1125,7 +1151,7 @@ describe("isolation canary", () => {
     }
     expect(seen).toContain(MARK);
     expect(seen).toContain(b.accounts.customer);
-    expect([b.scheme, b.exception, b.notification, b.grant, b.workOrder, b.crew, b.gis.valve.id, b.gis.dma.id, b.gis.conditionLog, b.accounts.customer, b.accounts.account, b.accounts.child, b.accounts.servicePoint, b.accounts.application, b.accounts.relocation, b.tariffs.tariff, b.tariffs.category, b.tariffs.chargeItem, b.tariffs.invoiceType, b.billing.document, b.billing.cycle, b.billing.case, b.metering.meter, b.metering.reading, b.metering.attempt, b.metering.snapshot, b.metering.handover, b.integrations.key, b.integrations.endpoint, b.integrations.delivery].filter((id) => !seen.has(id))).toEqual([]);
+    expect([b.scheme, b.exception, b.notification, b.grant, b.workOrder, b.crew, b.gis.valve.id, b.gis.dma.id, b.gis.conditionLog, b.accounts.customer, b.accounts.account, b.accounts.child, b.accounts.servicePoint, b.accounts.application, b.accounts.relocation, b.tariffs.tariff, b.tariffs.category, b.tariffs.chargeItem, b.tariffs.invoiceType, b.billing.document, b.billing.cycle, b.billing.case, b.metering.meter, b.metering.reading, b.metering.attempt, b.metering.snapshot, b.metering.handover, b.communications.message, b.communications.fallback, b.integrations.key, b.integrations.endpoint, b.integrations.delivery].filter((id) => !seen.has(id))).toEqual([]);
     expect(bIdentifiers.size).toBeGreaterThan(10);
   });
 
