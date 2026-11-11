@@ -238,6 +238,19 @@ export function rateLimitFrom(text: string): number | null {
   return Number.isInteger(n) && n >= 1 && n <= 10_000 ? n : null;
 }
 
+/** A stored detail object as one line: its `reason`/`message` when it has one, else its short key: value pairs. */
+export function detailText(detail: Record<string, unknown> | null | undefined): string {
+  if (!detail) return "";
+  for (const k of ["reason", "message", "error"]) {
+    const v = detail[k];
+    if (typeof v === "string" && v) return v;
+  }
+  return Object.entries(detail)
+    .filter(([, v]) => typeof v === "string" || typeof v === "number" || typeof v === "boolean")
+    .map(([k, v]) => `${k}: ${String(v)}`)
+    .join(", ");
+}
+
 /** A status line for a delivery that has not finished: attempts and next try. */
 export function deliveryLine(d: { status: "pending" | "delivered" | "failed"; attempts: number; lastStatusCode: number | null; lastError: string | null }): string {
   const tries = `${d.attempts} ${d.attempts === 1 ? "attempt" : "attempts"}`;

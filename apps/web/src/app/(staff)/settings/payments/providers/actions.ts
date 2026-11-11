@@ -17,9 +17,9 @@ const publicBase = () => (process.env.PAYMENTS_CALLBACK_BASE_URL ?? process.env.
 
 export async function saveCredentialsAction(input: { provider: string; form: Record<string, string>; expectedVersion: number; reason: string }) {
   const provider = providerOf(input.provider);
-  if (!provider) return { error: "Unknown provider" } as const;
+  if (!provider) return { error: "Unknown provider" } as { error: string; data?: undefined };
   const built = credentialsFromForm(provider, input.form);
-  if (!built.ok) return { error: built.problems.join(". ") } as const;
+  if (!built.ok) return { error: built.problems.join(". ") } as { error: string; data?: undefined };
   return runAction((api) =>
     api.payments.credentials.set({ provider, credentials: built.value, expectedVersion: input.expectedVersion, reason: input.reason.trim() }).then((r) => ({
       urls: r.callbackToken ? callbackUrls(provider, publicBase(), r.callbackToken) : null,
@@ -29,12 +29,12 @@ export async function saveCredentialsAction(input: { provider: string; form: Rec
 
 export async function setProviderEnabledAction(input: { provider: string; enabled: boolean }) {
   const provider = providerOf(input.provider);
-  if (!provider) return { error: "Unknown provider" } as const;
+  if (!provider) return { error: "Unknown provider" } as { error: string; data?: undefined };
   return runAction((api) => api.payments.credentials.setEnabled({ provider, enabled: input.enabled, reason: "" }).then(() => null));
 }
 
 export async function rotateCallbackAction(provider: string) {
   const p = providerOf(provider);
-  if (!p) return { error: "Unknown provider" } as const;
+  if (!p) return { error: "Unknown provider" } as { error: string; data?: undefined };
   return runAction((api) => api.payments.credentials.rotateCallbackSecret({ provider: p, reason: "Rotated from the settings page" }).then((r) => ({ urls: callbackUrls(p, publicBase(), r.callbackToken) })));
 }

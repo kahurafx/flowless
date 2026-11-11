@@ -116,3 +116,45 @@ describe("navigation for Tariffs and the Accounts settings (F5b)", () => {
     expect(hrefs(["billing"], ["billing:read"])).not.toContain("/reports");
   });
 });
+
+describe("navigation for Payments and Integrations (P6-8)", () => {
+  const reads = ["/payments", "/payments/suspense", "/payments/claims", "/payments/reconciliation"];
+
+  it("shows the Payments reading screens only with Payments licensed and payments:read", () => {
+    expect(hrefs(["payments", "accounts"], ["payments:read"])).toEqual(expect.arrayContaining(reads));
+    for (const href of reads) {
+      expect(hrefs(["accounts"], ["payments:read"])).not.toContain(href);
+      expect(hrefs(["payments"], ["accounts:read"])).not.toContain(href);
+    }
+  });
+
+  it("gates the acting screens by their own permission", () => {
+    expect(hrefs(["payments"], ["payments:read"])).not.toContain("/payments/receipts");
+    expect(hrefs(["payments"], ["payments:receipt"])).toContain("/payments/receipts");
+    expect(hrefs(["payments"], ["payments:read"])).not.toContain("/payments/statements");
+    expect(hrefs(["payments"], ["payments:reverse"])).toContain("/payments/statements");
+    expect(hrefs(["accounts"], ["payments:reverse", "payments:receipt"])).not.toContain("/payments/statements");
+  });
+
+  it("shows Payments settings to settings:manage and providers to payments:configure, with the module", () => {
+    expect(hrefs(["payments"], ["settings:manage"])).toContain("/settings/payments");
+    expect(hrefs(["payments"], ["settings:manage"])).not.toContain("/settings/payments/providers");
+    expect(hrefs(["payments"], ["payments:configure"])).toContain("/settings/payments/providers");
+    expect(hrefs(["accounts"], ["settings:manage", "payments:configure"])).not.toContain("/settings/payments");
+    expect(hrefs(["accounts"], ["settings:manage", "payments:configure"])).not.toContain("/settings/payments/providers");
+  });
+
+  it("shows Integrations to integrations:manage whatever is licensed (a kernel screen)", () => {
+    expect(hrefs([], ["integrations:manage"])).toEqual(expect.arrayContaining(["/integrations/api-keys", "/integrations/webhooks"]));
+    expect(hrefs(["payments"], ["payments:read"])).not.toContain("/integrations/api-keys");
+  });
+
+  it("marks the most specific Payments item as current", () => {
+    const items = navFor(["payments"], ["payments:read", "payments:configure", "settings:manage", "payments:reverse", "payments:receipt"]);
+    expect(currentHref("/payments/abc", items)).toBe("/payments");
+    expect(currentHref("/payments/suspense", items)).toBe("/payments/suspense");
+    expect(currentHref("/payments/statements/xyz", items)).toBe("/payments/statements");
+    expect(currentHref("/payments/reconciliation/run", items)).toBe("/payments/reconciliation");
+    expect(currentHref("/settings/payments/providers", items)).toBe("/settings/payments/providers");
+  });
+});
