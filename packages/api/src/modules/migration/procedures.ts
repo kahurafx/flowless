@@ -19,4 +19,6 @@ export const migrationProcedures = {
   read: wholeOrganization(moduleProcedure("migration", "migration:read")),
   run: wholeOrganization(moduleProcedure("migration", "migration:read", "migration:run")),
   rollback: wholeOrganization(moduleProcedure("migration", "migration:read", "migration:rollback")),
+  /** `migration:accept_variance`: accept (or reverse) a legacy-variance line at cutover (Q-06). Not in the manager role. */
+  acceptVariance: wholeOrganization(moduleProcedure("migration", "migration:read", "migration:accept_variance")),
 };

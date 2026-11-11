@@ -3,7 +3,9 @@ import { procedureEnv } from "../../kernel/action-env";
 import { router } from "../../trpc";
 import { createBatch, createInput, downloadTemplate, errorListInput, errorReport, errorReportInput, listBatches, listErrors, listInput, listTemplates, mappingInput, requestStage, requestValidate, setMapping, stageInput } from "./batches";
 import { commitInput, requestCommit } from "./commit";
+import { scanNoBaseline } from "./baseline";
 import { migrationProcedures as p } from "./procedures";
+import { acceptInput, acceptVariance, readiness, reconciliationReport, reverseInput, reverseVariance, scopeInput, signOffAccounts, signOffInput } from "./reconciliation";
 import { rollbackBatch } from "./rollback";
 import { batchView } from "./store";
 import { dryRun } from "./validate";
@@ -39,6 +41,23 @@ export const migrationRouter = router({
     commit: p.run.input(commitInput).mutation(({ ctx, input }) => requestCommit(procedureEnv(ctx), input)),
     /** Q-02: removes only what the batch created, or refuses with the reason. */
     rollback: p.rollback.input(batchId.extend({ reason: z.string().trim().min(1).max(500) })).mutation(({ ctx, input }) => rollbackBatch(procedureEnv(ctx), input.batchId, input.reason)),
+  }),
+  /** Q-06: the per-account gate between the imported ledger and the legacy closing balance. */
+  reconciliation: router({
+    /** Per account: computed closing, legacy closing, difference, status, who accepted what and why. Derived; writes nothing. */
+    report: p.read.input(scopeInput.optional()).query(({ ctx, input }) => reconciliationReport(ctx.tx, input ?? {})),
+    /** Accepts the difference as an explicit legacy-variance line (reason required, audited). */
+    accept: p.acceptVariance.input(acceptInput).mutation(({ ctx, input }) => acceptVariance(procedureEnv(ctx), input)),
+    /** Undoes an accepted variance by a reversal entry. */
+    reverse: p.acceptVariance.input(reverseInput).mutation(({ ctx, input }) => reverseVariance(procedureEnv(ctx), input)),
+    /** Go-live sign-off; refused for any account that is not reconciled or carrying an accepted variance. */
+    signOff: p.run.input(signOffInput).mutation(({ ctx, input }) => signOffAccounts(procedureEnv(ctx), input)),
+    /** Q-06 to Q-08: counts for the cutover and the CSV of every account. */
+    readiness: p.read.input(scopeInput.optional()).query(({ ctx, input }) => readiness(ctx.tx, input ?? {})),
+  }),
+  baseline: router({
+    /** Q-08: holds active metered accounts with no trusted last reading as NO_BASELINE exceptions; resolves the ones that now have one. */
+    scan: p.run.mutation(({ ctx }) => scanNoBaseline(procedureEnv(ctx))),
   }),
   errors: router({
     list: p.read.input(errorListInput).query(({ ctx, input }) => listErrors(ctx.tx, input)),
