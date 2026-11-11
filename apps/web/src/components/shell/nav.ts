@@ -7,6 +7,10 @@ import {
   KeyRoundIcon,
   WebhookIcon,
   ScaleIcon,
+  DatabaseBackupIcon,
+  RadarIcon,
+  GitCompareIcon,
+  ImportIcon,
   FileSpreadsheetIcon,
   MessageSquareWarningIcon,
   MessageSquareIcon,
@@ -106,6 +110,11 @@ const NAV: readonly NavItem[] = [
   { href: "/communications/fallback", label: "Fallback queue", icon: PrinterIcon, module: "communications", permission: "communications:read" },
   { href: "/communications/templates", label: "Message templates", icon: FileEditIcon, module: "communications", permission: "communications:read" },
   { href: "/communications/opt-outs", label: "Opt-outs", icon: BellOffIcon, module: "communications", permission: "communications:read" },
+  // The Migration group (Phase 8): batches, cutover reconciliation, the no-baseline holds and the parallel run.
+  { href: "/migration", label: "Data import", icon: ImportIcon, module: "migration", permission: "migration:read" },
+  { href: "/migration/reconciliation", label: "Cutover reconciliation", icon: DatabaseBackupIcon, module: "migration", permission: "migration:read" },
+  { href: "/migration/baseline", label: "No baseline", icon: RadarIcon, module: "migration", permission: "migration:read" },
+  { href: "/migration/parallel-run", label: "Parallel run", icon: GitCompareIcon, module: "migration", permission: "migration:read" },
   // Integrations are a kernel screen (K-11): API keys and webhooks.
   { href: "/integrations/api-keys", label: "API keys", icon: KeyRoundIcon, permission: "integrations:manage" },
   { href: "/integrations/webhooks", label: "Webhooks", icon: WebhookIcon, permission: "integrations:manage" },

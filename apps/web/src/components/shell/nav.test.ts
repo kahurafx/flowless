@@ -111,6 +111,21 @@ describe("navigation for Tariffs and the Accounts settings (F5b)", () => {
     expect(hrefs(["billing"], [])).not.toContain("/settings/billing");
   });
 
+  it("shows the Migration group only with the module and migration:read", () => {
+    const all = ["/migration", "/migration/reconciliation", "/migration/baseline", "/migration/parallel-run"];
+    expect(hrefs(["migration"], ["migration:read"])).toEqual(expect.arrayContaining(all));
+    for (const href of all) {
+      expect(hrefs(["accounts", "billing"], ["migration:read"])).not.toContain(href);
+      expect(hrefs(["migration"], ["migration:run", "accounts:read"])).not.toContain(href);
+    }
+  });
+
+  it("marks the most specific Migration item as current", () => {
+    const items = navFor(["migration"], ["migration:read"]);
+    expect(currentHref("/migration/reconciliation", items)).toBe("/migration/reconciliation");
+    expect(currentHref("/migration/3f2c", items)).toBe("/migration");
+  });
+
   it("shows Reports to reports:read whatever is licensed", () => {
     expect(hrefs([], ["reports:read"])).toContain("/reports");
     expect(hrefs(["billing"], ["billing:read"])).not.toContain("/reports");
