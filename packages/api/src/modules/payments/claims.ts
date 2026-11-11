@@ -78,8 +78,8 @@ export async function claimPayment(env: ActionEnv, rawInput: ClaimInput): Promis
   const accountNumber = input.accountNumber.trim().toUpperCase();
   await lockClaims(tx, code);
 
-  // The same person claiming the same code for the same account again gets the first claim back.
-  const same = (await openClaimsForCode(tx, code)).find((c) => c.accountNumber === accountNumber && c.claimedByUserId === env.actor.userId);
+  // The same person claiming the same code for the same account again gets the first claim back (a portal customer has no user: the note names the identity).
+  const same = (await openClaimsForCode(tx, code)).find((c) => c.accountNumber === accountNumber && c.claimedByUserId === env.actor.userId && (env.actor.userId !== null || c.note === input.note));
   if (same) return { claimId: same.id, status: "pending_review", replayed: true };
 
   const account = await accountByNumber(tx, accountNumber);

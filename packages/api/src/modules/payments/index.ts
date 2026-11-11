@@ -28,11 +28,16 @@ export { assignSuspense, rejectSuspense, listSuspense } from "./suspense";
 export { recordManualReceipt, requestReceiptCancellation, manualReceiptApproval, receiptCancellationApproval, MANUAL_RECEIPT_KIND, RECEIPT_CANCELLATION_KIND } from "./manual";
 export { allocateReceiptNumber, issueReceipt, receiptSetting } from "./receipts";
 
+import { portalPaySetting } from "./portal-reads";
 import { paymentsImportLoaders } from "./import";
+
+// U-04: the customer portal's reads and its pay setting.
+export { customerPayment, customerPaymentStatus, customerPayments, portalPaySchema, portalPaySetting, PORTAL_PAYMENT_STATUSES, PORTAL_PAYMENT_LABELS, type PortalPayment, type PortalPaymentDetail, type PortalPaymentScope, type PortalPaymentStatus, type PortalPaySetting } from "./portal-reads";
 
 /** Payments' settings, approval kinds, outcome consumers the callback job (P6-4), the daily reconciliation job and its setting and reports (P6-6); called in `wiring.ts`. */
 export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(receiptSetting);
+  kernel.setting(portalPaySetting);
   kernel.approval(manualReceiptApproval);
   kernel.approval(receiptCancellationApproval);
   kernel.consumer(recordApprovedReceipt);

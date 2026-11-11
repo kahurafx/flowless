@@ -64,3 +64,6 @@ The suspense and receipt screens and all other web screens (P6-8). `registerKern
 
 ## Import (Phase 8 M4)
 `import.ts` registers the `payment_history` loader (module `payments`): the raw event and transitions as `ingestPayment` writes them but without matching, suspense, receipt, notification, activation recheck or application payment; posted through Billing's `postPayment` with `source: "migration"` and the original date. See `modules/migration/CLAUDE.md`. Reconciliation (P-08) treats these payments like any other allocated one (`unverified` unless a provider source covers the day).
+
+## Customer portal reads (Phase 9 P3, U-04, P-01, P-07)
+`portal-reads.ts` (published): `customerPayments`, `customerPayment`, `customerPaymentStatus` (scoped to the viewer's accounts and held periods, customer-safe states and labels, receipt data) and the setting `payments.portal_pay` (min/max amount in minor units, hourly pushes per customer and account). The portal calls `initiateStkPush` and `claimPayment` with a customer env (`actor.userId` null); `claimPayment`'s repeat check matches by note when there is no user. Details: `modules/portal/CLAUDE.md`.
