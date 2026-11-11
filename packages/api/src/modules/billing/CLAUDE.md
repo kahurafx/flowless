@@ -157,3 +157,6 @@ Files: `payments.ts` (`postPayment`, `reversePayment`), `allocation.ts` (pure `p
 
 ## Import (Phase 8 M4)
 `import.ts` registers `opening_balances`, `invoice_history` and `adjustment_history` (module `billing`; see `modules/migration/CLAUDE.md`), `legacy.ts` holds the shared pieces and the published reads `legacyLedgerSummary`, `legacyWindowOf`, `legacyAdjustments`, `assertInLegacyWindow`. Schema (migration `0073`): ledger entry type `opening_balance`, ledger account `opening_clearing`, `document_line.legacy` (citation checks off for imported lines), `legacy_balance` and `legacy_adjustment` (insert-only). `Draft.source` and `PostPaymentInput.source` mark imported postings `migration`; `postReversal` carries `legacy`; `rebill` refuses a migration invoice. Imported invoices count toward `closedPeriodSource` only through the service period the file gave.
+
+## Legacy variance (Phase 8 M5, Q-06)
+`legacy-variance.ts`: `acceptLegacyVariance`, `reverseLegacyVariance`, `legacyVariances` (published). One `legacy_variance` ledger transaction of exactly the difference between the legacy closing and the computed closing, with a `billing.legacy_variance` row (who, why, figures). `legacyLedgerSummary` includes `variances` in `computedClosing`. Reversal only by a mirror transaction. No procedure here: Migration owns the permission and the gate.

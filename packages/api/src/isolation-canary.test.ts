@@ -34,7 +34,7 @@ interface Canary {
   /** Tenant B's category, tariff, charge items and invoice type, built through the Tariffs API (Phase 3 F2). */
   tariffs: TariffsCanary;
   /** Tenant B's invoice and its account (Phase 4 P4-3). */
-  billing: { document: string; account: string; cycle: string; case: string };
+  billing: { document: string; account: string; cycle: string; case: string; variance: string };
   /** Tenant B's API key, webhook endpoint and a delivery with an attempt (Phase 6 K-11). */
   integrations: { key: string; endpoint: string; delivery: string };
   /** Tenant B's payments: one allocated and one unmatched (Phase 6 P6-2). */
@@ -333,6 +333,7 @@ async function seedMigration(): Promise<{ batch: string }> {
   await t.admin.execute(sql`insert into migration.staged_row (id, organization_id, batch_id, import_file_id, entity, row_number, source_row, legacy_id, raw, status, flowless_id) values (${row}, ${org}, ${batch}, ${file}, 'customers', 1, 2, ${`${MARK}-legacy`}, ${JSON.stringify({ mark: MARK })}::jsonb, 'committed', ${randomUUID()})`);
   await t.admin.execute(sql`insert into migration.import_error (organization_id, batch_id, entity, staged_row_id, row_number, source_row, legacy_id, message, run, stage) values (${org}, ${batch}, 'customers', ${row}, 1, 2, ${`${MARK}-legacy`}, ${`${MARK} problem`}, 0, 'validate')`);
   await t.admin.execute(sql`insert into migration.legacy_map (organization_id, entity, legacy_id, flowless_id, batch_id) values (${org}, 'customers', ${`${MARK}-legacy`}, ${randomUUID()}, ${batch})`);
+  await t.admin.execute(sql`insert into migration.account_signoff (organization_id, account_id, batch_id, status, computed_closing, legacy_closing, signed_off_by_user_id) values (${org}, ${randomUUID()}, ${batch}, 'reconciled', 70, 70, ${randomUUID()})`);
   return { batch };
 }
 
@@ -358,9 +359,10 @@ async function seedMetering(asB: ReturnType<typeof callerFor>, servicePointId: s
  * rows are written directly (as the owner role); the canary then proves A never sees or
  * changes them. Replace with API calls when `modules/billing` lands.
  */
-async function seedBillingRows(): Promise<{ document: string; account: string; cycle: string; case: string }> {
+async function seedBillingRows(): Promise<{ document: string; account: string; cycle: string; case: string; variance: string }> {
   const org = tenants.b.id;
   const doc = randomUUID();
+  const variance = randomUUID();
   const txId = randomUUID();
   const account = randomUUID();
   const cycle = randomUUID();
@@ -395,6 +397,8 @@ async function seedBillingRows(): Promise<{ document: string; account: string; c
       values (${org}, ${account}, ${openTx}, 'KES', 70, '2023-12-31', '2024-06-30', ${`${MARK}-ob`}, ${randomUUID()})`);
     await tx.execute(sql`insert into billing.legacy_adjustment (organization_id, account_id, transaction_id, adjustment_type, reason_source, currency, amount, effective_on, legacy_id, batch_id)
       values (${org}, ${account}, ${openTx}, 'write_off', 'unknown', 'KES', -70, '2024-04-02', ${`${MARK}-adj`}, ${randomUUID()})`);
+    await tx.execute(sql`insert into billing.legacy_variance (id, organization_id, account_id, transaction_id, currency, amount, computed_before, legacy_closing, cutover_date, reason, accepted_by_user_id)
+      values (${variance}, ${org}, ${account}, ${openTx}, 'KES', 5, 65, 70, '2024-06-30', ${`${MARK} variance reason`}, ${randomUUID()})`);
     // A billing cycle (Phase 5 P5-3) with its log, one account, an outcome and a review.
     await tx.execute(sql`insert into billing.cycle (id, organization_id, period, cycle_date, route_id) values (${cycle}, ${org}, '2026-10', '2026-10-31', ${randomUUID()})`);
     await tx.execute(sql`insert into billing.cycle_event (organization_id, cycle_id, seq, from_state, to_state, kind) values (${org}, ${cycle}, 1, null, 'open', 'open')`);
@@ -405,7 +409,7 @@ async function seedBillingRows(): Promise<{ document: string; account: string; c
     await tx.execute(sql`insert into billing.revenue_case (id, organization_id, case_id, event, kind, account_id, title, detail) values (${revenueCase}, ${org}, ${revenueCase}, 'opened', 'illegal_consumption', ${account}, ${`${MARK} case`}, ${`${MARK} detail`})`);
     await tx.execute(sql`insert into billing.revenue_case (organization_id, case_id, event, kind, account_id, detail) values (${org}, ${revenueCase}, 'evidence', 'illegal_consumption', ${account}, ${`${MARK} evidence`})`);
   });
-  return { document: doc, account, cycle, case: revenueCase };
+  return { document: doc, account, cycle, case: revenueCase, variance };
 }
 
 /**
@@ -1062,6 +1066,12 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "migration.batches.dryRun": (b) => [{ batchId: b.migration.batch }],
   "migration.batches.commit": (b) => [{ batchId: b.migration.batch }, { batchId: b.migration.batch, allowErrors: true }],
   "migration.batches.rollback": (b) => [{ batchId: b.migration.batch, reason: "A rolls back B's batch" }],
+  "migration.reconciliation.report": (b) => [undefined, { batchId: b.migration.batch }, { accountIds: [b.billing.account] }],
+  "migration.reconciliation.accept": (b) => [{ idempotencyKey: "canary-a-variance-1", accountId: b.billing.account, reason: "A accepts B's difference", expectedDifference: "5" }],
+  "migration.reconciliation.reverse": (b) => [{ varianceId: b.billing.variance, reason: "A reverses B's variance" }],
+  "migration.reconciliation.signOff": (b) => [{ accountIds: [b.billing.account], batchId: b.migration.batch }],
+  "migration.reconciliation.readiness": (b) => [undefined, { batchId: b.migration.batch }, { accountIds: [b.billing.account] }],
+  "migration.baseline.scan": () => [undefined],
   "migration.errors.list": (b) => [{ batchId: b.migration.batch }],
   "migration.errors.report": (b) => [{ batchId: b.migration.batch }],
   "payments.queue": (b) => [{}, { states: ["unmatched"] }, { accountId: b.billing.account }, { search: "REF" }, { channels: ["bank"], limit: 5 }],
@@ -1156,7 +1166,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering, payments communications and migration table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(102);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(104);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {

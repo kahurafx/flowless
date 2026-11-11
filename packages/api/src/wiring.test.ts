@@ -24,6 +24,7 @@ describe("wiring", () => {
       "communications.deliver_notification",
       "communications.bill_ready",
       "communications.self_read_reminder",
+      "migration.release_no_baseline",
       "kernel.webhooks.fan_out:payments.payment_recorded",
       "kernel.webhooks.fan_out:payments.payment_state_changed",
     ]);
