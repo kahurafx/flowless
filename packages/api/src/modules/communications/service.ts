@@ -1,6 +1,7 @@
 import type { Transaction } from "@flowless/db";
-import { message, walletLedger } from "@flowless/db/schema/communications";
-import { MESSAGE_CHANNELS, MESSAGE_STATES } from "@flowless/shared-types";
+import { message, providerReceipt, walletLedger } from "@flowless/db/schema/communications";
+import { MESSAGE_CHANNELS, MESSAGE_PURPOSES, MESSAGE_STATES } from "@flowless/shared-types";
+import { TRPCError } from "@trpc/server";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -9,6 +10,7 @@ import { z } from "zod";
 export const listMessagesInput = z.object({
   statuses: z.array(z.enum(MESSAGE_STATES)).optional(),
   channels: z.array(z.enum(MESSAGE_CHANNELS)).optional(),
+  purposes: z.array(z.enum(MESSAGE_PURPOSES)).optional(),
   campaignId: z.uuid().optional(),
   limit: z.number().int().min(1).max(200).default(50),
 });
@@ -42,6 +44,7 @@ export async function listMessages(tx: Transaction, input: z.infer<typeof listMe
       and(
         input.statuses?.length ? inArray(message.status, input.statuses) : undefined,
         input.channels?.length ? inArray(message.channel, input.channels) : undefined,
+        input.purposes?.length ? inArray(message.purpose, input.purposes) : undefined,
         input.campaignId ? eq(message.campaignId, input.campaignId) : undefined,
       ),
     )
@@ -57,4 +60,16 @@ export async function walletBalance(tx: Transaction): Promise<{ currency: string
     .groupBy(walletLedger.currency)
     .orderBy(walletLedger.currency);
   return rows.map((r) => ({ currency: r.currency, balance: BigInt(r.balance) }));
+}
+
+/** One message with its rendered body and every provider receipt, oldest first (N-01). */
+export async function getMessage(tx: Transaction, messageId: string) {
+  const [row] = await tx.select().from(message).where(eq(message.id, messageId));
+  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Message not found" });
+  const receipts = await tx
+    .select({ id: providerReceipt.id, provider: providerReceipt.provider, providerReference: providerReceipt.providerReference, outcome: providerReceipt.outcome, detail: providerReceipt.detail, receivedAt: providerReceipt.receivedAt })
+    .from(providerReceipt)
+    .where(eq(providerReceipt.messageId, messageId))
+    .orderBy(providerReceipt.receivedAt, providerReceipt.id);
+  return { message: row, receipts };
 }

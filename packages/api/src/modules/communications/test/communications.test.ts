@@ -38,6 +38,12 @@ describe("communications router (C1)", () => {
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({ status: "queued", channel: "sms", subjectRef: "inv-1" });
     expect(await caller.communications.messages.list({ statuses: ["delivered"] })).toEqual([]);
+    expect(await caller.communications.messages.list({ purposes: ["receipt"] })).toEqual([]);
+    expect(await caller.communications.messages.list({ purposes: ["invoice"] })).toHaveLength(1);
+    const detail = await caller.communications.messages.get({ messageId: messages[0]!.id });
+    expect(detail.message).toMatchObject({ body: "hello", status: "queued" });
+    expect(detail.receipts).toEqual([]);
+    await expect(callerFor(t, ownerB).communications.messages.get({ messageId: messages[0]!.id })).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(await caller.communications.fallback.list()).toMatchObject([{ reason: "no_phone", route: "print" }]);
     await expect(callerFor(t, ownerB).communications.messages.list()).rejects.toMatchObject({ code: "NOT_FOUND" });
   });

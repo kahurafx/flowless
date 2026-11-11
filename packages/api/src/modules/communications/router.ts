@@ -8,7 +8,7 @@ import { enqueueJob } from "../../kernel/jobs";
 import { readingRemindersInput, readingRemindersJob } from "./triggers";
 import { campaignInput, campaignListInput, campaignView, campaignViewInput, cancelCampaign, createCampaign, listCampaigns, requestRun } from "./campaigns";
 import { ledgerInput, listLedger, reconcileWallet, topUp, topUpInput } from "./wallet";
-import { listMessages, listMessagesInput, walletBalance } from "./service";
+import { getMessage, listMessages, listMessagesInput, walletBalance } from "./service";
 import { CATALOG, listTemplates, previewTemplate, saveTemplate, saveTemplateInput, seedDefaultTemplates, templateVersions } from "./templates";
 import { addOptOut, fallbackListInput, liftOptOut, listFallbackEntries, listOptOuts, normalizeAddress, optOutInput, optOutListInput, printList, resendBill, resolveFallback, resolveFallbackInput, retryMessage } from "./worklists";
 
@@ -34,6 +34,8 @@ export const communicationsRouter = router({
     retry: p.send.input(z.object({ messageId: z.uuid() })).mutation(({ ctx, input }) => retryMessage(procedureEnv(ctx), input.messageId)),
     /** N-01: sends a bill message again at the customer's request. */
     resend: p.send.input(z.object({ messageId: z.uuid(), phone: z.string().trim().max(30).optional() })).mutation(({ ctx, input }) => resendBill(procedureEnv(ctx), input)),
+    /** N-01: one message with its body and provider receipts. */
+    get: p.read.input(z.object({ messageId: z.uuid() })).query(({ ctx, input }) => getMessage(ctx.tx, input.messageId)),
     list: p.read.input(listMessagesInput.optional()).query(({ ctx, input }) => listMessages(ctx.tx, input ?? listMessagesInput.parse({}))),
   }),
   wallet: router({
