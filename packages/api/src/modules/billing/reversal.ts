@@ -62,6 +62,7 @@ async function postReversal(env: UserActionEnv, original: DocumentRow, reason: s
     chargeItemId: l.chargeItemId,
     chargeItemAmountId: l.chargeItemAmountId,
     chargeType: l.chargeType,
+    legacy: l.legacy,
     calculation: { ...((l.calculation as Record<string, unknown> | null) ?? {}), reversalOf: original.id },
   }));
   const posted = await postDraft(env, {

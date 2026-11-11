@@ -2,6 +2,7 @@ import { organizationSettings } from "@flowless/db";
 import { paymentEvent } from "@flowless/db/schema/payments";
 import { PAYMENT_CHANNELS, type PaymentChannel } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
+import { like } from "drizzle-orm";
 import type { ActionEnv } from "../../kernel/action-env";
 import { loadEntitlements } from "../../kernel/entitlement-store";
 import { defineImportLoader, type CommitResult, type EntityLoader } from "../../kernel/import-loader-registry";
@@ -88,7 +89,22 @@ export const paymentHistoryLoader = defineImportLoader({
           await lockPayment(nested, `${ctx.organizationId}:${m.channel}:${m.reference}`);
           const amount = BigInt(m.amount);
           const earlier = await originalByReference(nested, m.reference);
+          // A payment this import posted and a rollback reversed keeps its code (events are immutable), so importing it
+          // again records a new event under a numbered reference; any other reversed payment with the code is a conflict.
+          let reference = m.reference;
+          let adopt = earlier;
           if (earlier) {
+            const state = (await latestTransition(nested, earlier.id))?.toState;
+            if (state === "reversed") {
+              const ours = (earlier.payload as { import?: unknown } | null)?.import;
+              if (!ours) throw new TRPCError({ code: "CONFLICT", message: `Transaction code ${m.reference} exists as a payment that was reversed, so it cannot be imported again` });
+              const reused = await nested.select({ id: paymentEvent.id }).from(paymentEvent).where(like(paymentEvent.providerReference, `${m.reference}#r%`));
+              reference = `${m.reference}#r${reused.length + 1}`;
+              adopt = undefined;
+            }
+          }
+          if (adopt) {
+            const earlier = adopt;
             const last = await latestTransition(nested, earlier.id);
             if (earlier.amount !== amount || (last?.accountId && last.accountId !== accountId)) {
               throw new TRPCError({ code: "CONFLICT", message: `Transaction code ${m.reference} already exists as a different payment (amount ${earlier.amount}${last?.accountId && last.accountId !== accountId ? ", another account" : ""})` });
@@ -101,11 +117,11 @@ export const paymentHistoryLoader = defineImportLoader({
           const currency = settings!.currency;
           const [event] = await nested
             .insert(paymentEvent)
-            .values({ organizationId: ctx.organizationId, channel: m.channel, providerReference: m.reference, amount, currency, accountReference: null, payload: { [MARK]: { batchId: ctx.batchId, legacyId: row.legacyId, paidOn: m.paid_at } }, occurredAt })
+            .values({ organizationId: ctx.organizationId, channel: m.channel, providerReference: reference, amount, currency, accountReference: null, payload: { [MARK]: { batchId: ctx.batchId, legacyId: row.legacyId, paidOn: m.paid_at, code: m.reference } }, occurredAt })
             .returning();
           await moveTo(env, event!, "received", { reason: "Imported from the legacy system" });
           await moveTo(env, event!, "matched", { accountId, reason: "Account from the import file" });
-          const posted = await postPayment(nested, ctx.organizationId, { accountId, amount, currency, paymentEventId: event!.id, receivedOn: m.paid_at, reference: m.reference, channel: m.channel, actorUserId: ctx.actorUserId, source: "migration" });
+          const posted = await postPayment(nested, ctx.organizationId, { accountId, amount, currency, paymentEventId: event!.id, receivedOn: m.paid_at, reference, channel: m.channel, actorUserId: ctx.actorUserId, source: "migration" });
           await moveTo(env, event!, "allocated", { transactionId: posted.transactionId, reason: "Posted to the ledger by the import", detail: { allocations: posted.allocations.map((a) => ({ kind: a.kind, documentId: a.documentId, amount: a.amount.toString() })), import: true } });
           return event!.id;
         });

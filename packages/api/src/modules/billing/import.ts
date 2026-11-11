@@ -139,8 +139,8 @@ export const openingBalancesLoader = defineImportLoader({
       const live = await tx.execute<{ n: number }>(sql`
         select count(distinct t.id)::int as n
           from billing.ledger_entry e join billing.ledger_transaction t on t.organization_id = e.organization_id and t.id = e.transaction_id
-         where e.account_id = ${bal.accountId} and e.ledger_account = 'receivable' and t.source = 'live'
-           and not exists (select 1 from billing.ledger_transaction o where o.id = t.reverses_transaction_id and o.source = 'migration')`);
+         where e.account_id = ${bal.accountId} and e.ledger_account = 'receivable' and t.source = 'live' and t.entry_type <> 'reversal'
+           and not exists (select 1 from billing.ledger_transaction r where r.reverses_transaction_id = t.id)`);
       if ((live[0]?.n ?? 0) > 0) {
         blocked.push({ legacyId: item.legacyId, reason: `${live[0]!.n} posting${live[0]!.n === 1 ? " was" : "s were"} made on the account after the import` });
         continue;
