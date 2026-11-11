@@ -118,3 +118,6 @@ Tests: `test/data-quality.test.ts` (integration), `data-quality.test.ts` (pure) 
 
 ## Published for Billing (P5-5, `billing-reads.ts`, `index.ts`)
 `servicePointsOf(tx, accountId)` (the account service points still in use) and `runStatusCommand(env, viewer, request)` (the status command of `commands.ts`, so Billing drives `disconnect_service` and `reconnect_service` as the actor with the disconnection id as command id).
+
+## Published for the field app (Phase 9 P1, `billing-reads.ts`, `service-points.ts`)
+`service_point.route_sequence` (migration 0076; positive or null) is the route's walking order; `accounts.servicePoints.setRouteOrder({ routeId, servicePointIds })` (`accounts:update`, scope applies, audited `accounts.route_order_set`) numbers the listed points 1..n and clears the rest of the route; `routeServicePointFacts` returns it as `walkingSequence`. `servicePointCards(tx, viewer, ids)` returns `{ servicePointId, customerName, address }` for the points in the viewer's scope: the technician-safe minimal read Metering attaches to reading tasks.

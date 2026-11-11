@@ -519,6 +519,8 @@ Other proofs: tenant isolation for every procedure (`isolation-canary.test.ts`),
 
 - A technician syncs a full route after a day offline, with no lost or duplicate readings.
 
+**P1 (technician app hardening, built on branch `phase-9/p1-mobile-hardening`):** batched and resumable sync with per-item progress and a refused-item flow, photos for missed visits (file subject `reading_attempt`), the route walking order (`accounts.servicePoints.setRouteOrder`, migration 0076, frozen in snapshots), the technician-safe name and address on tasks (Accounts' `servicePointCards`), the offline conflict rule (`CYCLE_CONFLICT`: kept, not cleared, under review), race-safe retries, task state merged on pull, pruning, virtualized lists and one GPS fix per visit. Details: `apps/mobile/CLAUDE.md` (sync, conflict rules) and `modules/metering/CLAUDE.md` (Field app support). Only a device can show the real GPS, camera, storage and background-kill behaviour; the 2,000-visit day is simulated in `apps/mobile/src/lib/sync/day-offline.test.ts`.
+
 ### Phase 10: Collections and Inventory
 
 **Scope:** D-01 to D-06, I-01 to I-05. Registers the disconnection, reconnection, illegal-connection and dispute-inspection work kinds, adds materials to work orders (I-02, I-05), and wires the C-05 and C-06 gates that wait on work orders and inventory.
