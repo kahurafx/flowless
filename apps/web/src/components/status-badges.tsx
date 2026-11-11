@@ -68,6 +68,8 @@ export const exceptionTypeLabel: Record<ExceptionType, string> = {
   DUPLICATE_PAYMENT: "Duplicate payment",
   PROVIDER_FEES: "Provider fees",
   LEDGER_PAYMENT_MISMATCH: "Ledger mismatch",
+  WALLET_VARIANCE: "SMS wallet variance",
+  WALLET_LOW_BALANCE: "SMS wallet low",
   WEBHOOK_FAILURE: "Webhook delivery",
   READING_EXCEPTION: "Reading",
   UNMATCHED_PAYMENT: "Unmatched payment",

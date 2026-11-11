@@ -123,6 +123,33 @@ export const campaign = communications.table(
   ],
 );
 
+/**
+ * N-03: the accounts a campaign expected, fixed when it was prepared (insert-only). `subject_ref`
+ * is the key of the message each would get (an invoice id, a service point and cycle), so what
+ * happened to each member is read from the messages and fallback entries, not stored here.
+ */
+export const campaignMember = communications.table(
+  "campaign_member",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    campaignId: uuid("campaign_id").notNull(),
+    /** An Accounts id (opaque). */
+    accountId: uuid("account_id").notNull(),
+    /** What the message is about, as in `message.subject_ref`; null while it is not known (a bill not yet generated). */
+    subjectRef: text("subject_ref"),
+    /** A short label for lists (account number, service point). */
+    label: text("label").notNull().default(""),
+    createdAt: stamp(),
+  },
+  (t) => [
+    foreignKey({ name: "campaign_member_campaign_fk", columns: [t.organizationId, t.campaignId], foreignColumns: [campaign.organizationId, campaign.id] }),
+    unique("campaign_member_unique").on(t.organizationId, t.campaignId, t.accountId, t.label),
+    index("campaign_member_list_idx").on(t.organizationId, t.campaignId),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
 export const message = communications.table(
   "message",
   {
@@ -344,6 +371,32 @@ export const smsCallbackInbox = communications.table(
   (t) => [
     unique("comms_callback_inbox_dedupe_unique").on(t.organizationId, t.provider, t.dedupeKey),
     check("comms_callback_inbox_provider_valid", oneOf(t.provider, SMS_PROVIDERS)),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * N-06: a reading-reminder fee that came due, once per message (the unique key is the idempotency).
+ * Insert-only. Communications owns no receivable: the fee is published as
+ * `communications.reminder_fee_due` for Billing to charge when it consumes it.
+ */
+export const reminderFee = communications.table(
+  "reminder_fee",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    messageId: uuid("message_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    amount: bigint("amount", { mode: "bigint" }).notNull(),
+    currency: text("currency").notNull(),
+    mode: text("mode").notNull(),
+    createdAt: stamp(),
+  },
+  (t) => [
+    foreignKey({ name: "reminder_fee_message_fk", columns: [t.organizationId, t.messageId], foreignColumns: [message.organizationId, message.id] }),
+    unique("reminder_fee_message_unique").on(t.organizationId, t.messageId),
+    check("reminder_fee_amount_positive", sql`${t.amount} > 0`),
+    check("reminder_fee_currency_valid", sql`${t.currency} ~ '^[A-Z]{3}$'`),
     tenantPolicy(t.organizationId),
   ],
 );

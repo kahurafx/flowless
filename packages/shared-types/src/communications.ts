@@ -28,6 +28,35 @@ export type WalletEntryKind = (typeof WALLET_ENTRY_KINDS)[number];
 export const CAMPAIGN_STATUSES = ["draft", "running", "completed", "cancelled"] as const;
 export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
 
+/** N-03: what a campaign is a run of. `bill_ready` sends the bill message for a billing cycle's invoices; `reading_reminder` the reminder for a route's cycle. */
+export const CAMPAIGN_KINDS = ["bill_ready", "reading_reminder"] as const;
+export type CampaignKind = (typeof CAMPAIGN_KINDS)[number];
+
+/**
+ * N-03: why an expected account has no message that is on its way, computed from state on every
+ * read (never stored): the message does not exist yet, or a rule kept it from being made, or it
+ * exists but is failed or held.
+ */
+export const UNREACHED_REASONS = [
+  "not_yet_generated",
+  "not_run",
+  "trigger_disabled",
+  "opted_out",
+  "no_phone",
+  "placeholder_phone",
+  "no_template",
+  "provider_unavailable",
+  "wallet_hold",
+  "failed",
+  "already_read",
+  "not_requested",
+] as const;
+export type UnreachedReason = (typeof UNREACHED_REASONS)[number];
+
+/** N-06: when the reading-reminder fee is charged. */
+export const REMINDER_FEE_MODES = ["confirmed_delivery", "on_submit"] as const;
+export type ReminderFeeMode = (typeof REMINDER_FEE_MODES)[number];
+
 /** N-04: why an account got no message. */
 export const FALLBACK_REASONS = ["no_phone", "placeholder_phone", "no_email", "opted_out", "wallet_empty", "delivery_failed", "no_template", "provider_unavailable"] as const;
 export type FallbackReason = (typeof FALLBACK_REASONS)[number];

@@ -28,6 +28,9 @@ export const EXCEPTION_TYPES = [
   "DUPLICATE_PAYMENT",
   "PROVIDER_FEES",
   "LEDGER_PAYMENT_MISMATCH",
+  // N-05 SMS wallet (Communications).
+  "WALLET_VARIANCE",
+  "WALLET_LOW_BALANCE",
 ] as const;
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number];
 

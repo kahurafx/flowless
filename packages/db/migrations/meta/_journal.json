@@ -470,6 +470,20 @@
       "when": 1794371562757,
       "tag": "0066_communications_templates_access",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1794372934048,
+      "tag": "0067_communications_campaigns",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1794372941077,
+      "tag": "0068_communications_campaigns_access",
+      "breakpoints": true
     }
   ]
 }
