@@ -54,7 +54,7 @@ export const DOCUMENT_LINE_TYPES = ["consumption", "true_up", "standing", "charg
 export type DocumentLineType = (typeof DOCUMENT_LINE_TYPES)[number];
 
 /** Entry types of requirements section 5, plus `reversal` for the mirror of an earlier transaction. */
-export const LEDGER_ENTRY_TYPES = ["charge", "payment", "adjustment", "credit", "deposit", "write_off", "transfer", "reversal", "opening_balance"] as const;
+export const LEDGER_ENTRY_TYPES = ["charge", "payment", "adjustment", "credit", "deposit", "write_off", "transfer", "reversal", "opening_balance", "legacy_variance"] as const;
 export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number];
 
 /** The sub-ledger's accounts; `receivable` is the customer's balance (debit = owes). */
@@ -656,6 +656,42 @@ export const legacyAdjustment = billing.table(
     check("legacy_adjustment_reason_source_valid", oneOf(t.reasonSource, LEGACY_REASON_SOURCES)),
     // The marker: no reason means it is flagged unknown, never silently blank.
     check("legacy_adjustment_reason_marker", sql`(${t.reasonSource} = 'unknown') = (${t.reason} is null)`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * An accepted legacy variance (Q-06, M5): the explicit, authorised acceptance that an account's imported ledger
+ * differs from the legacy closing balance. The difference is posted as one `legacy_variance` ledger transaction
+ * (source `migration`, dated at the cutover, receivable against `opening_clearing`); this row says who accepted it,
+ * why, and what the figures were. Insert-only: a variance is undone only by a reversal transaction, so whether one
+ * is still in force is derived from the ledger.
+ */
+export const legacyVariance = billing.table(
+  "legacy_variance",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    accountId: uuid("account_id").notNull(),
+    transactionId: uuid("transaction_id").notNull(),
+    currency: currency(),
+    /** Signed effect on the receivable: legacy closing less the computed closing; positive = the customer owes more. */
+    amount: money("amount").notNull(),
+    computedBefore: money("computed_before").notNull(),
+    legacyClosing: money("legacy_closing").notNull(),
+    cutoverDate: date("cutover_date", { mode: "string" }).notNull(),
+    reason: text("reason").notNull(),
+    acceptedByUserId: uuid("accepted_by_user_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("legacy_variance_organization_id_id_unique").on(t.organizationId, t.id),
+    foreignKey({ name: "legacy_variance_transaction_fk", columns: [t.organizationId, t.transactionId], foreignColumns: [ledgerTransaction.organizationId, ledgerTransaction.id] }),
+    index("legacy_variance_account_idx").on(t.organizationId, t.accountId),
+    currencyCheck("legacy_variance_currency_valid", t.currency),
+    check("legacy_variance_nonzero", sql`${t.amount} <> 0`),
+    check("legacy_variance_adds_up", sql`${t.computedBefore} + ${t.amount} = ${t.legacyClosing}`),
+    check("legacy_variance_reason_present", sql`length(btrim(${t.reason})) > 0`),
     tenantPolicy(t.organizationId),
   ],
 );

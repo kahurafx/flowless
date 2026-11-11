@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, check, foreignKey, index, integer, jsonb, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, check, foreignKey, index, integer, jsonb, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { IMPORT_BATCH_STATUSES, IMPORT_ENTITY_KEYS, IMPORT_TIERS, STAGED_ROW_STATUSES } from "@flowless/shared-types";
 import { tenantPolicy } from "../tenant";
 import { organization } from "./auth";
@@ -167,6 +167,32 @@ export const legacyMap = migration.table(
     uniqueIndex("legacy_map_live_unique").on(t.organizationId, t.entity, t.legacyId).where(sql`${t.rolledBackAt} is null`),
     index("legacy_map_batch_idx").on(t.batchId, t.entity),
     check("legacy_map_legacy_id_present", sql`length(btrim(${t.legacyId})) > 0`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * Go-live sign-off of one account (Q-06, M5): recorded only once the account's ledger reconciles with the legacy
+ * closing balance (or the difference was accepted as a legacy-variance line). Insert-only, one per account; the
+ * figures at the time are kept so the sign-off can be read later without recomputing.
+ */
+export const accountSignoff = migration.table(
+  "account_signoff",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    accountId: uuid("account_id").notNull(),
+    batchId: uuid("batch_id"),
+    /** `reconciled`, or `variance_accepted` when an accepted legacy-variance line closed the difference. */
+    status: text("status").notNull(),
+    computedClosing: bigint("computed_closing", { mode: "bigint" }).notNull(),
+    legacyClosing: bigint("legacy_closing", { mode: "bigint" }).notNull(),
+    signedOffByUserId: uuid("signed_off_by_user_id").notNull(),
+    createdAt: stamp(),
+  },
+  (t) => [
+    uniqueIndex("account_signoff_account_unique").on(t.organizationId, t.accountId),
+    check("account_signoff_status_valid", sql`${t.status} in ('reconciled', 'variance_accepted')`),
     tenantPolicy(t.organizationId),
   ],
 );

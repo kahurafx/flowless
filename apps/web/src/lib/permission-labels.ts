@@ -67,6 +67,7 @@ export const permissionLabel: Record<Permission, string> = {
   "migration:read": "View data imports",
   "migration:run": "Upload, validate and commit data imports",
   "migration:rollback": "Roll back a data import",
+  "migration:accept_variance": "Accept a legacy variance at cutover",
   "exceptions:read": "View exception queues",
   "exceptions:resolve": "Resolve exceptions",
   "reports:read": "View reports",

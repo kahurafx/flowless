@@ -10,6 +10,8 @@ describe("migration vocabulary", () => {
     expect(PERMISSIONS).toEqual(expect.arrayContaining(["migration:read", "migration:run", "migration:rollback"]));
     expect(DEFAULT_ROLES.manager).toContain("migration:run");
     expect(DEFAULT_ROLES.manager).not.toContain("migration:rollback");
+    expect(DEFAULT_ROLES.manager).not.toContain("migration:accept_variance");
+    expect(DEFAULT_ROLES.owner).toContain("migration:accept_variance");
     expect(DEFAULT_ROLES.clerk).not.toContain("migration:read");
     expect(DEFAULT_ROLES.owner).toContain("migration:rollback");
   });
