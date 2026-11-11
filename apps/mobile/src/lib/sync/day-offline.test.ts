@@ -2,6 +2,8 @@ import { TRPCClientError } from "@trpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { visitOps } from "./build";
 import type { SyncItem } from "./ops";
+import type { RoundTask } from "../readings";
+import { settleTasks, type StoreState } from "../settle";
 import { pruneQueue } from "./prune";
 import { isUnsent, runQueue, type ItemUpdate } from "./queue";
 // vi.mock calls below are hoisted above this import by Vitest, so the real transport sees the fake server.
@@ -224,7 +226,7 @@ function makeDay(count: number, rng: () => number, sim: Sim) {
 }
 
 /** The phone: the queue lives on "disk"; a kill loses whatever was not saved yet. */
-async function liveThroughTheDay(sim: Sim, items: SyncItem[], rng: () => number) {
+async function liveThroughTheDay(sim: Sim, items: SyncItem[], rng: () => number, afterRun?: (queue: SyncItem[]) => void) {
   let disk: SyncItem[] = JSON.parse(JSON.stringify(items));
   let runs = 0;
   const save = (patches: readonly [string, ItemUpdate][]) => {
@@ -240,6 +242,7 @@ async function liveThroughTheDay(sim: Sim, items: SyncItem[], rng: () => number)
       applyBatch: save,
       shouldStop: () => rng() < 0.003,
     });
+    afterRun?.(disk); // the app settles confirmed work before it prunes the queue
     disk = pruneQueue(disk, Date.parse("2026-03-10T12:00:00.000Z"));
   }
   return { disk, runs };
@@ -308,6 +311,44 @@ describe.each([1, 2, 3])("a full day offline, seed %i", (seed) => {
     const announces = [...sim.db.files.values()].reduce((n, f) => n + f.announces, 0);
     expect(announces).toBeLessThan(photos.length * 4);
   }, 120_000);
+});
+
+describe("clearing the phone after the day (P1b)", () => {
+  it("removes every task the server confirmed in full and keeps the rest, with no loss or duplicate", async () => {
+    const rng = mulberry32(5);
+    const sim = new Sim(rng, { loseRequest: 0.02, loseResponse: 0.03, fivexx: 0.02, kill: 0.002, restart: 0.001, duplicate: 0.05 });
+    h.sim = sim;
+    const { items } = makeDay(600, rng, sim);
+    // One visit the server refuses, for certain.
+    sim.rejects.add((items[3]!.ops![0] as { input: { id: string } }).input.id);
+    // Some visits stay unsent for good: the phone is offline for them.
+    const stuck = new Set(items.filter((_, n) => n % 50 === 7).map((i) => i.id));
+    const tasks = items.map((i): RoundTask => ({ id: i.taskId!, snapshotId: "snap", routeId: "r", cycleDate: "2026-03-31", servicePointId: i.key!, accountId: "a", accountNumber: i.key!, meterId: `m-${i.key}`, walkingSequence: null, state: "read", lastOutcome: null, meter: { serial: "S", dialDigits: 5 }, previous: null, history: [] }));
+    const when = new Date("2026-03-10T07:01:00.000Z");
+    let state: StoreState = { tasks, removed: [], lastReadings: [], done: [] };
+    const { disk } = await liveThroughTheDay(sim, items.filter((i) => !stuck.has(i.id)), rng, (q) => {
+      state = settleTasks(state, [...q, ...items.filter((i) => stuck.has(i.id))], when);
+    });
+    const queue = [...disk, ...items.filter((i) => stuck.has(i.id))];
+    const out = state;
+    const rejectedTask = items[3]!.taskId!;
+
+    const remaining = new Set(out.tasks.map((t) => t.id));
+    // After the day only the unconfirmed remain: the unsent, the refused and those under review. Everything else is gone, once.
+    for (const i of items) {
+      const kept = stuck.has(i.id) || i.taskId === rejectedTask || disk.find((d) => d.id === i.id)?.status === "conflict" || disk.find((d) => d.id === i.id)?.status === "stale";
+      expect(remaining.has(i.taskId!), i.id).toBe(kept);
+    }
+    expect(out.tasks.length + out.removed.length).toBe(tasks.length);
+    expect(new Set(out.removed.map((r) => r.id)).size).toBe(out.removed.length);
+    expect(out.tasks.some((t) => disk.find((i) => i.taskId === t.id)?.status === "conflict")).toBe(true);
+    // The server has one attempt per visit it accepted: nothing the phone cleared was lost, nothing doubled.
+    expect(sim.db.attempts.size).toBe(items.length - stuck.size - 1);
+    expect(out.done.length).toBe(out.removed.length + out.tasks.filter((t) => disk.find((i) => i.taskId === t.id)?.status === "conflict").length);
+    // Settling again changes nothing, and pruning the queue much later cannot bring a task back.
+    expect(settleTasks(out, queue, when).tasks).toEqual(out.tasks);
+    expect(settleTasks(out, pruneQueue(queue, Date.parse("2026-03-20T00:00:00Z")), when).tasks).toEqual(out.tasks);
+  }, 60_000);
 });
 
 describe("a day with no faults", () => {
