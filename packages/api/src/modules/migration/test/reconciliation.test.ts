@@ -253,6 +253,20 @@ describe("the cutover readiness summary (Q-06, Q-07, Q-08)", () => {
     expect((await as(owner).migration.reconciliation.readiness({ batchId: history })).summary).toMatchObject({ accounts: 5, unreconciled: 0 });
   });
 
+  it("the sample's meter M6 has no baseline, but account A3 is dormant, so it is not billed for consumption and not held; activating it holds it", async () => {
+    expect((await as(owner).migration.baseline.scan()).held).toEqual([]);
+    // Make A3 billable (a status change as the legacy system would have it), then scan: held with an owner, counted as not ready.
+    await t.admin.execute(sql`alter table accounts.account disable trigger user`);
+    await t.admin.execute(sql`update accounts.account set commercial_status = 'ACTIVE', service_status = 'CONNECTED' where id = ${await mapped("A3")}`);
+    await t.admin.execute(sql`alter table accounts.account enable trigger user`);
+    const scan = await as(owner).migration.baseline.scan();
+    expect(scan.held.map((h) => h.accountId)).toEqual([await mapped("A3")]);
+    expect(await count("kernel.exception", sql`type = 'NO_BASELINE' and status <> 'resolved' and owner_user_id = ${owner.userId}`)).toBe(1);
+    const out = await as(owner).migration.reconciliation.readiness({});
+    expect(out.summary).toMatchObject({ noBaselineHeld: 1, readyForGoLive: false });
+    expect(out.csv.split("\r\n").find((l) => l.startsWith("1010,"))).toContain(",yes,");
+  });
+
   it("is quiet when Billing is not licensed (the module matrix: an unlicensed module breaks nothing else)", async () => {
     const b = await as(ownerB).migration.reconciliation.readiness({});
     expect(b.summary).toMatchObject({ billingLicensed: false, accounts: 0, readyForGoLive: false });
