@@ -130,6 +130,10 @@ describe("module combination matrix", () => {
       // Phase 9 P3: bills, statements and balances need Billing; payment history, paying and claiming need Payments. Without the module
       // the call is a plain NOT_FOUND ("...not available here"), with it nothing errors internally, and the rest of the portal is unaffected.
       const missing = "00000000-0000-4000-8000-000000000001";
+      // A second session: the call above ended the first one (signOut).
+      const second = newSessionToken(tenants.a.id);
+      await t.admin.execute(sql`insert into portal.portal_session (organization_id, identity_id, token_hash, expires_at) values (${tenants.a.id}, ${identity}, ${second.hash}, now() + interval '1 hour')`);
+      const secondCaller = createCaller({ db: t.app, session: null, customerToken: second.token, clientIp: null });
       const needs: [string, unknown, "billing" | "payments"][] = [
         ["portal.bills.list", {}, "billing"],
         ["portal.bills.get", { id: missing }, "billing"],
@@ -144,7 +148,7 @@ describe("module combination matrix", () => {
       ];
       const dependent: string[] = [];
       for (const [path, input, module] of needs) {
-        const error = await callPath(customerCaller, path, input).then(
+        const error = await callPath(secondCaller, path, input).then(
           () => null,
           (e: unknown) => e,
         );

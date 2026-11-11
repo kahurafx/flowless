@@ -251,4 +251,4 @@ export async function submitClaim(ctx: CustomerCtx, input: z.infer<typeof claimI
   return { outcome, message: CLAIM_TEXT[outcome] };
 }
 
-export { page as pageInput };
+export const pageInput = page.prefault({});
