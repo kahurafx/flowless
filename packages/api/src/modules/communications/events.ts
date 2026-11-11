@@ -44,6 +44,22 @@ export const resendRequested = defineEvent(
   z.object({ messageId: z.uuid(), originalMessageId: z.uuid(), subjectRef: z.string(), accountId: z.uuid().nullable(), chargeCustomer: z.boolean() }),
 );
 
+/**
+ * N-06: a reading-reminder fee came due for an account (once per message). Communications posts
+ * nothing to the receivable: Billing has no published ad-hoc charge yet, so whoever bills it
+ * consumes this. Money is a decimal string of minor units.
+ */
+export const reminderFeeDue = defineEvent(
+  "communications.reminder_fee_due",
+  z.object({ messageId: z.uuid(), accountId: z.uuid(), amount: z.string().regex(/^\d+$/), currency: z.string(), mode: z.enum(["confirmed_delivery", "on_submit"]), subjectRef: z.string() }),
+);
+
+/** N-03: a campaign was prepared, started a run, or finished one. */
+export const campaignChanged = defineEvent(
+  "communications.campaign_changed",
+  z.object({ campaignId: z.uuid(), kind: z.string(), status: z.enum(["draft", "running", "completed", "cancelled"]), expected: z.number().int() }),
+);
+
 /** N-04, N-07: an address was opted out of, or back into, a channel. */
 export const optOutChanged = defineEvent(
   "communications.opt_out_changed",
