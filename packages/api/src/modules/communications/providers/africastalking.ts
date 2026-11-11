@@ -67,7 +67,7 @@ export const africasTalkingAdapter: SmsAdapter<AfricasTalkingCredentials> = {
   provider: "africastalking",
   label: "Africa's Talking",
   credentialsSchema: africasTalkingCredentials,
-  callbackKinds: ["delivery"],
+  callbackKinds: ["delivery", "inbound"],
   mask: (c) => ({ username: c.username, apiKey: maskValue(c.apiKey), senderId: c.senderId ?? "", sandbox: String(c.sandbox) }),
   estimate: (c) => ({ amount: BigInt(c.estimatedCost), currency: c.currency }),
   verify: () => true,
@@ -78,6 +78,12 @@ export const africasTalkingAdapter: SmsAdapter<AfricasTalkingCredentials> = {
     if (!id || !status) throw new Error("Delivery report has no id or status");
     const outcome = OUTCOMES[status] ?? "other";
     return [{ providerReference: id, outcome, detail: body.failureReason ?? body.status ?? "", dedupeKey: `${id}:${status}:${body.retryCount ?? "0"}`, raw: body }];
+  },
+  // Incoming messages: a form-encoded POST `from=+254...&to=<shortcode>&text=STOP&date&id&linkId`.
+  parseInbound(_credentials, request: CallbackRequest) {
+    const body = formBody(request.rawBody);
+    if (!body.from || body.text === undefined) throw new Error("Inbound message has no sender or text");
+    return [{ from: body.from, text: body.text, dedupeKey: body.id ?? `${body.from}:${body.date ?? ""}:${body.text}` }];
   },
   acknowledge: (outcome) => (outcome === "accepted" ? { status: 200, body: { ok: true } } : { status: 401, body: { error: "unauthorized" } }),
   async send(http, c, request) {

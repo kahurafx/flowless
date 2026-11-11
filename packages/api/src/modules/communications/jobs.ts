@@ -2,6 +2,7 @@ import { withTenant, type Database } from "@flowless/db";
 import { message, smsCallbackInbox } from "@flowless/db/schema/communications";
 import { and, asc, eq, lte, or, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { systemEnv } from "../../kernel/action-env";
 import { readSetting } from "../../kernel/config-store";
 import { raiseException, resolveByDedupeKey } from "../../kernel/exception-store";
 import { defineJob, enqueueJob } from "../../kernel/jobs";
@@ -9,6 +10,7 @@ import { loadCredentials } from "./credentials";
 import { applyReceipt, deliverOne, pollOne } from "./deliver";
 import { adapterFor } from "./providers";
 import { deliverySetting } from "./settings";
+import { handleInboundSms } from "./worklists";
 
 /*
  * The worker half of Communications (NF-12, NF-24). `communications.deliver` with a message id
@@ -129,6 +131,14 @@ export const processReceiptJob = defineJob({
       const adapter = adapterFor(inbox.provider);
       const loaded = await loadCredentials(tx, ctx.organizationId, inbox.provider);
       if (!adapter || !loaded) throw new Error(`No ${inbox.provider} credentials to read delivery report ${inboxId} with`);
+      if (inbox.kind === "inbound") {
+        if (!adapter.parseInbound) throw new Error(`${inbox.provider} does not read inbound messages`);
+        const outcomes: string[] = [];
+        for (const m of adapter.parseInbound(loaded.credentials, { kind: inbox.kind, rawBody: inbox.rawBody, headers: {}, now: inbox.receivedAt })) {
+          outcomes.push(await handleInboundSms(systemEnv(tx, ctx.organizationId), { from: m.from, text: m.text }));
+        }
+        return { outcomes };
+      }
       const receipts = adapter.parseReceipts(loaded.credentials, { kind: inbox.kind, rawBody: inbox.rawBody, headers: {}, now: inbox.receivedAt });
       const outcomes: string[] = [];
       for (const r of receipts) {

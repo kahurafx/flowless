@@ -27,6 +27,13 @@ export interface ParsedReceipt {
   raw: unknown;
 }
 
+/** One inbound text (a customer replying), normalized. */
+export interface ParsedInbound {
+  from: string;
+  text: string;
+  dedupeKey: string;
+}
+
 export interface SendRequest {
   /** The recipient in international digits (254...). */
   to: string;
@@ -62,6 +69,8 @@ export interface SmsAdapter<Input extends object = object> {
   /** A check on top of the secret in the URL (a signature, where the provider signs). Return false to reject. */
   verify(credentials: Input, request: CallbackRequest): boolean;
   parseReceipts(credentials: Input, request: CallbackRequest): ParsedReceipt[];
+  /** Reads an inbound-message callback (kind "inbound"), for STOP-style opt-outs (N-07). */
+  parseInbound?(credentials: Input, request: CallbackRequest): ParsedInbound[];
   acknowledge(outcome: "accepted" | "rejected"): { status: number; body: unknown };
   send(http: HttpClient, credentials: Input, request: SendRequest): Promise<SendResult>;
   queryStatus?(http: HttpClient, credentials: Input, providerReference: string, now: Date): Promise<StatusResult>;

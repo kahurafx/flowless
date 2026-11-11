@@ -46,7 +46,7 @@ export const fakeAdapter: SmsAdapter<FakeCredentials> = {
   provider: "fake",
   label: "Fake SMS",
   credentialsSchema: fakeCredentials,
-  callbackKinds: ["delivery"],
+  callbackKinds: ["delivery", "inbound"],
   mask: (c) => ({ unitCost: String(c.unitCost), currency: c.currency }),
   estimate: (c) => ({ amount: BigInt(c.unitCost), currency: c.currency }),
   verify: () => true,
@@ -56,6 +56,12 @@ export const fakeAdapter: SmsAdapter<FakeCredentials> = {
     const status = String(body.status ?? "");
     if (!id || !["delivered", "failed", "accepted"].includes(status)) throw new Error("Unreadable delivery report");
     return [{ providerReference: id, outcome: status as "delivered" | "failed" | "accepted", detail: String(body.reason ?? ""), dedupeKey: `${id}:${status}`, raw: body }];
+  },
+  parseInbound(_credentials, request) {
+    const body = parseJsonObject(request.rawBody);
+    const from = String(body.from ?? "");
+    if (!from || typeof body.text !== "string") throw new Error("Unreadable inbound message");
+    return [{ from, text: body.text, dedupeKey: String(body.id ?? `${from}:${body.text}`) }];
   },
   acknowledge: (outcome) => (outcome === "accepted" ? { status: 200, body: { ok: true } } : { status: 401, body: { error: "unauthorized" } }),
   async send(_http, c, request) {

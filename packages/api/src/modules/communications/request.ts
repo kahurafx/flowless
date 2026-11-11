@@ -1,0 +1,91 @@
+import type { Transaction } from "@flowless/db";
+import { message, optOut, template } from "@flowless/db/schema/communications";
+import { callingCodeOf, parsePhone, type FallbackReason, type FallbackRoute, type MessageChannel, type MessagePurpose } from "@flowless/shared-types";
+import { and, eq, isNull } from "drizzle-orm";
+import { readSetting } from "../../kernel/config-store";
+import { enqueueJob } from "../../kernel/jobs";
+import { regionalSetting } from "../../kernel/regional";
+import { deliverJob } from "./jobs";
+import { purposeOf, renderTemplate } from "./render";
+import { publishStateChange, queueFallback } from "./store";
+
+/*
+ * Asking Communications for one message (N-01, N-04). The delivery consumer (a kernel
+ * `notification.requested`) and the module's own triggers (bill ready, reading reminder) both come
+ * here, so the rules are one set: the message is unique per subject and channel, a recipient with no
+ * usable number, an opt-out, or a missing template never reaches a provider and is listed in the
+ * fallback queue with the reason. Runs inside the caller's tenant transaction; repeating a request
+ * does nothing.
+ */
+
+export interface MessageRequest {
+  subjectType: string;
+  subjectRef: string;
+  channel: MessageChannel;
+  to: { phone?: string | null | undefined; userId?: string | null | undefined; email?: string | null | undefined };
+  /** The template name (`communications.template.key`). */
+  template: string;
+  topic: string;
+  data: Record<string, unknown>;
+  accountId?: string | null;
+  /** Fixes the purpose; otherwise it comes from the data, the template or the topic. */
+  purpose?: MessagePurpose;
+}
+
+export type RequestOutcome = { kind: "queued"; messageId: string } | { kind: "exists" } | { kind: "fallback"; reason: FallbackReason };
+
+async function templateFor(tx: Transaction, key: string, language: string, channel: MessageChannel) {
+  for (const lang of language === "en" ? ["en"] : [language, "en"]) {
+    const [row] = await tx.select().from(template).where(and(eq(template.key, key), eq(template.language, lang), eq(template.channel, channel), eq(template.active, true)));
+    if (row) return row;
+  }
+  return undefined;
+}
+
+export async function requestMessage(tx: Transaction, organizationId: string, req: MessageRequest): Promise<RequestOutcome> {
+  const { subjectType, subjectRef } = req;
+  const accountId = req.accountId ?? null;
+  let purpose = req.purpose ?? purposeOf(req.topic, req.data);
+  const fallback = async (reason: FallbackReason, route: FallbackRoute, detail: string): Promise<RequestOutcome> => {
+    await queueFallback(tx, organizationId, { subjectType, subjectRef, purpose, accountId, reason, route, detail });
+    return { kind: "fallback", reason };
+  };
+
+  // Idempotency first: a message for this subject already exists.
+  const [existing] = await tx
+    .select({ id: message.id })
+    .from(message)
+    .where(and(eq(message.subjectType, subjectType), eq(message.subjectRef, subjectRef), eq(message.channel, req.channel)));
+  if (existing) return { kind: "exists" };
+
+  // Only SMS has a provider so far; the other channels are listed, not dropped.
+  if (req.channel !== "sms") return fallback("provider_unavailable", "portal", `No ${req.channel} provider is available yet`);
+
+  const { locale } = (await readSetting(tx, regionalSetting)).value;
+  const phone = req.to.phone?.trim();
+  if (!phone) return fallback("no_phone", "print", req.to.userId ? "The notice names a user, not a phone number" : "No phone number");
+  const parsed = parsePhone(phone, callingCodeOf(locale));
+  if (parsed.kind === "placeholder") return fallback("placeholder_phone", "print", "The phone number is a placeholder");
+  if (parsed.kind === "invalid") return fallback("no_phone", "print", parsed.reason);
+  const recipient = parsed.digits;
+
+  const [out] = await tx.select({ id: optOut.id }).from(optOut).where(and(eq(optOut.channel, "sms"), eq(optOut.address, recipient), isNull(optOut.liftedAt)));
+  if (out) return fallback("opted_out", "portal", "The recipient opted out of SMS");
+
+  const language = locale.split("-")[0]!.toLowerCase();
+  const tpl = await templateFor(tx, req.template, language, "sms");
+  if (!tpl) return fallback("no_template", "print", `No active SMS template "${req.template}"`);
+  purpose = req.purpose ?? purposeOf(req.topic, req.data, tpl.purpose);
+  const rendered = renderTemplate(tpl.body, req.data);
+  if ("missing" in rendered) return fallback("no_template", "print", `Template "${tpl.key}" needs: ${rendered.missing.join(", ")}`);
+
+  const [created] = await tx
+    .insert(message)
+    .values({ organizationId, channel: "sms", purpose, subjectType, subjectRef, accountId, recipient, templateKey: tpl.key, language: tpl.language, body: rendered.text, nextAttemptAt: new Date() })
+    .onConflictDoNothing()
+    .returning();
+  if (!created) return { kind: "exists" };
+  await publishStateChange(tx, organizationId, created, null);
+  await enqueueJob(tx, organizationId, deliverJob, { messageId: created.id }, { idempotencyKey: `communications.deliver:${created.id}` });
+  return { kind: "queued", messageId: created.id };
+}

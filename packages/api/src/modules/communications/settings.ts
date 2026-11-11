@@ -27,4 +27,34 @@ export const deliverySetting = defineSetting<DeliverySetting>({
   default: deliverySettingSchema.parse({}),
 });
 
+/** N-01, N-06, N-07: which events Communications turns into messages, resends and opt-out keywords, per organization. */
+export const triggersSettingSchema = z.object({
+  /** A message when an invoice is issued (purpose invoice, template billing.invoice_issued). */
+  billReady: z.object({ enabled: z.boolean().default(true) }).default({ enabled: true }),
+  /** A reading reminder when Metering says a customer should be asked for a reading, or staff request a route's reminders. */
+  readingReminder: z.object({ enabled: z.boolean().default(true) }).default({ enabled: true }),
+  resend: z
+    .object({
+      /** Staff may resend a bill message a customer asked for. */
+      allowed: z.boolean().default(true),
+      maxPerInvoice: z.number().int().min(0).max(20).default(3),
+      /** N-01: bill the customer for a requested resend. Off by default; the request is published for whoever bills it. */
+      chargeCustomer: z.boolean().default(false),
+    })
+    .default({ allowed: true, maxPerInvoice: 3, chargeCustomer: false }),
+  /** Whole-message keywords (case-insensitive) in an inbound SMS that opt the sender out or back in. */
+  optOutKeywords: z.array(z.string().trim().min(1).max(30)).max(20).default(["STOP", "STOP ALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "ACHA"]),
+  optInKeywords: z.array(z.string().trim().min(1).max(30)).max(20).default(["START", "UNSTOP", "YES"]),
+});
+export type TriggersSetting = z.infer<typeof triggersSettingSchema>;
+
+export const triggersSetting = defineSetting<TriggersSetting>({
+  key: "communications.triggers",
+  module: "communications",
+  label: "Message triggers",
+  description: "Bill-ready and reading-reminder messages, resends customers ask for, and the keywords that opt a sender out or back in.",
+  schema: triggersSettingSchema,
+  default: triggersSettingSchema.parse({}),
+});
+
 export const retryDelayMinutes = (s: DeliverySetting, attempts: number) => Math.min(s.retryBackoffMinutes * 2 ** Math.max(0, attempts - 1), 60);

@@ -37,3 +37,15 @@ export const messageFallbackQueued = defineEvent(
     route: z.enum(FALLBACK_ROUTES),
   }),
 );
+
+/** N-01: staff resent a bill message at the customer request. With `chargeCustomer` the organization wants the resend billed; Communications bills nothing itself. */
+export const resendRequested = defineEvent(
+  "communications.resend_requested",
+  z.object({ messageId: z.uuid(), originalMessageId: z.uuid(), subjectRef: z.string(), accountId: z.uuid().nullable(), chargeCustomer: z.boolean() }),
+);
+
+/** N-04, N-07: an address was opted out of, or back into, a channel. */
+export const optOutChanged = defineEvent(
+  "communications.opt_out_changed",
+  z.object({ channel: z.enum(MESSAGE_CHANNELS), address: z.string(), optedOut: z.boolean(), source: z.enum(["staff", "inbound"]) }),
+);

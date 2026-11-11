@@ -1,7 +1,7 @@
 import type { Transaction } from "@flowless/db";
-import { fallbackQueue, message, walletLedger } from "@flowless/db/schema/communications";
+import { message, walletLedger } from "@flowless/db/schema/communications";
 import { MESSAGE_CHANNELS, MESSAGE_STATES } from "@flowless/shared-types";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
 /** The module's row finders and DTOs (docs/build-plan.md, Code layout). */
@@ -57,24 +57,4 @@ export async function walletBalance(tx: Transaction): Promise<{ currency: string
     .groupBy(walletLedger.currency)
     .orderBy(walletLedger.currency);
   return rows.map((r) => ({ currency: r.currency, balance: BigInt(r.balance) }));
-}
-
-/** N-04: open fallback entries, oldest first. */
-export async function listFallback(tx: Transaction, limit: number) {
-  return tx
-    .select({
-      id: fallbackQueue.id,
-      subjectType: fallbackQueue.subjectType,
-      subjectRef: fallbackQueue.subjectRef,
-      purpose: fallbackQueue.purpose,
-      accountId: fallbackQueue.accountId,
-      reason: fallbackQueue.reason,
-      route: fallbackQueue.route,
-      detail: fallbackQueue.detail,
-      createdAt: fallbackQueue.createdAt,
-    })
-    .from(fallbackQueue)
-    .where(isNull(fallbackQueue.resolvedAt))
-    .orderBy(fallbackQueue.createdAt, fallbackQueue.id)
-    .limit(limit);
 }
