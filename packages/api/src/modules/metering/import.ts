@@ -1,5 +1,5 @@
 import { meter, meterEvent, reading } from "@flowless/db/schema/metering";
-import { canMoveMeter, MAX_DIAL_DIGITS, MIN_DIAL_DIGITS, READING_QUALITIES, type MeterStatus } from "@flowless/shared-types";
+import { canMoveMeter, MAX_DIAL_DIGITS, MIN_DIAL_DIGITS, READING_PURPOSES, READING_QUALITIES, type MeterStatus } from "@flowless/shared-types";
 import type { Transaction } from "@flowless/db";
 import { TRPCError } from "@trpc/server";
 import { and, eq, ne, sql } from "drizzle-orm";
@@ -302,7 +302,102 @@ export const lastReadingsLoader = defineImportLoader({
   },
 }) satisfies EntityLoader;
 
-export const meteringImportLoaders = [metersLoader, lastReadingsLoader] as const;
+/** Marks readings written by the history loader: only these are voided when that import is rolled back. */
+export const HISTORY_NOTE = "History reading from the legacy system";
+
+interface HistoryMapped extends ReadingMapped {
+  purpose: (typeof READING_PURPOSES)[number];
+}
+
+/*
+ * Reading history (Q-04, Q-05, Q-07): older readings of a meter, insert-only, source `import`, original dates, no
+ * validation, exception or policy (like the last reading). The last reading from `last_readings` stays the one trusted
+ * baseline: a history reading must be older than it, and the same meter, day and value as one already there is an
+ * idempotent skip. A voided legacy reading is stored voided.
+ */
+export const readingHistoryLoader = defineImportLoader({
+  entity: "reading_history",
+  module: "metering",
+  columns: [
+    { key: "meter_legacy_id", label: "Meter legacy ID", required: true, example: "M1" },
+    { key: "value", label: "Reading", required: true, description: "The dial value: a whole number that fits the meter's dial.", example: "17650" },
+    { key: "read_at", label: "Read at", required: true, description: "The date it was read. Must be before the meter's last reading (the baseline from last_readings); the same date and value as an existing reading is skipped as already there.", example: "2024-02-27" },
+    { key: "quality", label: "Quality", required: false, description: `${READING_QUALITIES.join(", ")} (default good).`, example: "good" },
+    { key: "voided", label: "Voided", required: false, description: "yes when the legacy system had voided this reading; it is stored as voided.", example: "no" },
+    { key: "purpose", label: "Purpose", required: false, description: `${READING_PURPOSES.join(", ")} (default routine).`, example: "routine" },
+  ],
+  async validate(row, ctx) {
+    const r = new RowReader(row);
+    const meterRef = r.text("meter_legacy_id", { required: true });
+    const raw = r.text("value", { required: true });
+    let value: number | null = null;
+    if (raw) {
+      if (!/^\d{1,15}$/.test(raw)) r.fail("value", `value "${raw}" is not a whole number of zero or more`);
+      else value = Number(raw);
+    }
+    const readAt = r.date("read_at", { required: true });
+    if (readAt && readAt > new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)) r.fail("read_at", "read_at is in the future");
+    const quality = r.choice("quality", READING_QUALITIES, { fallback: "good" });
+    const purpose = r.choice("purpose", READING_PURPOSES, { fallback: "routine" });
+    const voided = r.yesNo("voided") ?? false;
+    if (meterRef) {
+      if (!(await ctx.exists("meters", meterRef))) r.fail("meter_legacy_id", `Meter "${meterRef}" is not in this batch and was not imported before`);
+      else if (value !== null) {
+        let digits: number | null = null;
+        const staged = await ctx.staged("meters", meterRef);
+        if (staged) digits = Number(staged.dialDigits);
+        else {
+          const id = await ctx.resolve("meters", meterRef);
+          if (id) digits = (await ctx.tx.select({ d: meter.dialDigits }).from(meter).where(eq(meter.id, id)))[0]?.d ?? null;
+        }
+        if (digits !== null && value >= 10 ** digits) r.fail("value", `A ${digits}-digit dial cannot show ${value}`);
+      }
+    }
+    return r.done({ meter: meterRef, value, readAt, quality, voided, purpose });
+  },
+  async commit(tx, rows, ctx) {
+    const out: CommitResult[] = [];
+    for (const row of rows) {
+      const m = row.mapped as unknown as HistoryMapped;
+      try {
+        const id = await tx.transaction(async (nested) => {
+          const meterId = await ctx.resolve("meters", m.meter);
+          if (!meterId) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Meter "${m.meter}" has not been created` });
+          const env: UserActionEnv = { ...ctx.env, tx: nested };
+          // The same meter, day, value and voided state is already there (the last reading, an earlier run): skip it.
+          const sameDay = await readingsFor(nested, { meterId, from: new Date(`${m.readAt}T00:00:00Z`), to: new Date(`${m.readAt}T23:59:59.999Z`), validOnly: false });
+          const twin = sameDay.find((x) => x.value === m.value && (x.status === "voided") === m.voided && x.purpose === m.purpose);
+          if (twin) return twin.id;
+          if (!m.voided) {
+            // A history reading can never become a second baseline: it must be older than the meter's trusted last reading.
+            const [latest] = await readingsFor(nested, { meterId, validOnly: true, limit: 1 });
+            if (!latest) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Meter "${m.meter}" has no last reading yet: import last_readings first so this history cannot become its baseline` });
+            if (m.readAt >= latest.readAt.toISOString().slice(0, 10)) {
+              throw new TRPCError({ code: "PRECONDITION_FAILED", message: `A reading dated ${m.readAt} is not older than the meter's last reading (${latest.value} on ${latest.readAt.toISOString().slice(0, 10)}); history before the baseline only` });
+            }
+          }
+          const recorded = await recordReading(env, { id: randomUUID(), meterId, value: m.value, readAt: at(m.readAt, "12:00:00"), quality: m.quality, note: HISTORY_NOTE, rolloverConfirmed: false }, { source: "import", purpose: m.purpose, legacy: { voided: m.voided } });
+          return recorded.reading.id;
+        });
+        out.push({ legacyId: row.legacyId, flowlessId: id });
+      } catch (error) {
+        out.push({ legacyId: row.legacyId, error: message(error) });
+      }
+    }
+    return out;
+  },
+  async rollback(tx, items, ctx) {
+    for (const item of items) {
+      const view = await readingById(tx, item.flowlessId);
+      // Only the readings this loader wrote; a reading it found already there (the last reading, a live one) stays.
+      if (!view || view.status === "voided" || view.note !== HISTORY_NOTE) continue;
+      await voidReading(ctx.env, { readingId: view.id, reason: IMPORT_ROLLBACK_REASON });
+    }
+    return { blocked: [] };
+  },
+}) satisfies EntityLoader;
+
+export const meteringImportLoaders = [metersLoader, lastReadingsLoader, readingHistoryLoader] as const;
 
 export interface MeterWithoutBaseline {
   meterId: string;

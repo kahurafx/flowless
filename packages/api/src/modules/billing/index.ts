@@ -4,6 +4,7 @@ import { correctionSettings } from "./correction-policy";
 import { correctionNeededOnRecorded, correctionNeededOnStatus } from "./correction-needed";
 import { revenueProtectionSetting } from "./cases";
 import { billAccountJob, billOnReading } from "./bill-job";
+import { billingImportLoaders } from "./import";
 import { registerPorts } from "./ports";
 import { billingReports } from "./reports";
 import { billingCycleSetting, billingReviewSetting } from "./cycle-settings";
@@ -50,6 +51,11 @@ export { postPayment, reversePayment, paymentPostings, type PaymentPosting, type
 export { paymentPolicySchema, paymentPolicySetting, planAllocation, explicitAllocation } from "./allocation";
 export { openDocuments } from "./open-items";
 
+// Phase 8 (Q-03 to Q-07): imported opening balances and history. `legacyLedgerSummary` is the derived per-account figure the
+// reconciliation gate (M5) compares with the legacy closing balance; `legacyWindowOf` is an account's cutover window.
+export { billingImportLoaders } from "./import";
+export { assertInLegacyWindow, legacyAdjustments, legacyLedgerSummary, legacyWindowOf, type LegacyLedgerRow, type LegacyWindow } from "./legacy";
+
 // The ports Billing fills (P4-4), for tests that reset and restore them.
 export { balanceTransfer, closedPeriodSource, connectionPosition, paymentThresholdSource, registerPorts, terminationCheck } from "./ports";
 
@@ -67,6 +73,7 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.consumer(correctionNeededOnStatus);
   kernel.job(billAccountJob);
   kernel.consumer(billOnReading);
+  for (const loader of billingImportLoaders) kernel.importLoader(loader);
   for (const report of billingReports) kernel.report(report);
   // Accounts' termination check, payment gate and balance transfer (each `requires: ["billing"]`) and Tariffs' closed-period source.
   registerPorts();

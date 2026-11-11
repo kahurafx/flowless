@@ -114,6 +114,7 @@ export async function rebill(env: UserActionEnv, input: RebillInput): Promise<Re
     };
   }
   if (original.kind !== "invoice") throw refuse("Only an invoice can be re-billed");
+  if (original.source === "migration") throw refuse("An invoice imported from the legacy system has no readings or tariff working here, so it cannot be re-billed: void it, or issue a credit or debit note");
   if (input.bill.accountId !== original.accountId) throw refuse("The re-bill must be for the same account");
   if (!original.periodTo || original.periodTo.slice(0, 7) !== input.bill.period) throw refuse("The re-bill must be for the period of the invoice it replaces");
   await assertVoidable(env, original);

@@ -112,6 +112,32 @@ export class RowReader {
     return minor;
   }
 
+  /**
+   * An amount given either in major units (`key`, "1,250.50") or exact minor units (`key_minor`, "125050"), signed
+   * (positive = the customer owes, where that applies). Both given must agree. Never a float.
+   */
+  signedAmount(key: string, opts: { required?: boolean } = {}): bigint | null {
+    const major = this.raw(key);
+    const minor = this.raw(`${key}_minor`);
+    let a: bigint | null = null;
+    let b: bigint | null = null;
+    if (major !== "") {
+      a = parseMinorUnits(major);
+      if (a === null) this.fail(key, `${key} "${major}" is not an amount with at most 2 decimals`);
+    }
+    if (minor !== "") {
+      if (/^-?\d{1,18}$/.test(minor)) b = BigInt(minor);
+      else this.fail(`${key}_minor`, `${key}_minor "${minor}" is not a whole number of minor units`);
+    }
+    if (a !== null && b !== null && a !== b) {
+      this.fail(key, `${key} (${major}) and ${key}_minor (${minor}) disagree`);
+      return null;
+    }
+    const value = a ?? b;
+    if (value === null && major === "" && minor === "" && opts.required) this.fail(key, `${key} is required (an amount such as 1250.50, or ${key}_minor in minor units)`);
+    return value;
+  }
+
   yesNo(key: string): boolean | null {
     const v = this.raw(key).toLowerCase();
     if (v === "") return null;

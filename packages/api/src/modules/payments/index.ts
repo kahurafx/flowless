@@ -28,6 +28,8 @@ export { assignSuspense, rejectSuspense, listSuspense } from "./suspense";
 export { recordManualReceipt, requestReceiptCancellation, manualReceiptApproval, receiptCancellationApproval, MANUAL_RECEIPT_KIND, RECEIPT_CANCELLATION_KIND } from "./manual";
 export { allocateReceiptNumber, issueReceipt, receiptSetting } from "./receipts";
 
+import { paymentsImportLoaders } from "./import";
+
 /** Payments' settings, approval kinds, outcome consumers the callback job (P6-4), the daily reconciliation job and its setting and reports (P6-6); called in `wiring.ts`. */
 export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(receiptSetting);
@@ -37,6 +39,7 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.consumer(cancelApprovedReceipt);
   kernel.job(processCallbackJob);
   kernel.job(reconcileDayJob);
+  for (const loader of paymentsImportLoaders) kernel.importLoader(loader);
   kernel.setting(reconciliationSetting);
   for (const report of paymentsReports) kernel.report(report);
   // P6-5: polling and statement import.
