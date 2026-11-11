@@ -62,6 +62,7 @@ export const permissionLabel: Record<Permission, string> = {
   "inventory:manage": "Move and adjust stock",
   "communications:read": "View messages",
   "communications:send": "Send messages and campaigns",
+  "communications:configure": "Set up SMS providers",
   "exceptions:read": "View exception queues",
   "exceptions:resolve": "Resolve exceptions",
   "reports:read": "View reports",
