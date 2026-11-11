@@ -132,7 +132,7 @@ describe("accounts schema", () => {
     });
     for (const table of ["customer", "account", "service_point"]) {
       const id = { customer: c.id, account: a.id, service_point: sp.id }[table]!;
-      await expect(asA((tx) => tx.execute(sql`delete from ${sql.identifier("accounts")}.${sql.identifier(table)} where id = ${id}`))).rejects.toMatchObject(pgError(table === "customer" ? /never deleted, except by rolling back the import/ : /permission denied/));
+      await expect(asA((tx) => tx.execute(sql`delete from ${sql.identifier("accounts")}.${sql.identifier(table)} where id = ${id}`))).rejects.toMatchObject(pgError(/never deleted, except by rolling back the import/));
     }
     // The import rollback is the one way a customer goes (0071): with the setting on, a customer nothing refers to is deleted.
     const lone = await asA(async (tx) => {

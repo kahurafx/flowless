@@ -122,7 +122,8 @@ describe("accounts lifecycle schema", () => {
       tx.insert(activationCheck).values({ organizationId: tenants.a.id, accountId: a.id, gateKey: "meter_installed", action: "tick", byUserId: user }).returning(),
     );
     await expect(asA((tx) => tx.update(accountCommand).set({ reason: "Edited" }).where(eq(accountCommand.id, cmd!.id)))).rejects.toMatchObject(pgError(/permission denied/));
-    await expect(asA((tx) => tx.delete(accountCommand).where(eq(accountCommand.id, cmd!.id)))).rejects.toMatchObject(pgError(/permission denied/));
+    // Delete is open to the app role only for an `import` row inside an import rollback (0072); any other row, or any other time, is refused.
+    await expect(asA((tx) => tx.delete(accountCommand).where(eq(accountCommand.id, cmd!.id)))).rejects.toMatchObject(pgError(/Only the import row of an account's command log can be deleted/));
     await expect(asA((tx) => tx.execute(sql`truncate accounts.account_command`))).rejects.toMatchObject(pgError(/permission denied/));
     await expect(asA((tx) => tx.update(activationCheck).set({ action: "untick" }).where(eq(activationCheck.id, tick!.id)))).rejects.toMatchObject(pgError(/permission denied/));
     await expect(asA((tx) => tx.delete(activationCheck).where(eq(activationCheck.id, tick!.id)))).rejects.toMatchObject(pgError(/permission denied/));
