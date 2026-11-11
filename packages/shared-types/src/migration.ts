@@ -53,6 +53,8 @@ export const IMPORT_ENTITIES = [
   { key: "invoice_history", label: "Invoice history", tier: "B" },
   { key: "payment_history", label: "Payment history", tier: "B" },
   { key: "adjustment_history", label: "Adjustment history", tier: "B" },
+  // Q-10: comparison-only. Stored in Migration's own table for the parallel-run report; writes nothing to billing data.
+  { key: "parallel_run_legacy", label: "Parallel-run comparison (legacy figures)", tier: "A" },
 ] as const satisfies readonly { key: string; label: string; tier: ImportTier }[];
 
 export type ImportEntity = (typeof IMPORT_ENTITIES)[number]["key"];

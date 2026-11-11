@@ -81,3 +81,28 @@ describe("migration staging and legacy_map (Q-07)", () => {
     await expect(asA((tx) => tx.execute(sql`delete from migration.legacy_map`))).rejects.toMatchObject(pgError(/permission denied/));
   });
 });
+
+describe("migration.legacy_comparison (Q-10)", () => {
+  const insert = (batch: string, org: string = tenants.a.id, over: Partial<{ account: string; period: string; legacyId: string }> = {}) =>
+    sql`insert into migration.legacy_comparison (organization_id, batch_id, legacy_id, account_legacy_id, period, legacy_billed)
+        values (${org}, ${batch}, ${over.legacyId ?? randomUUID()}, ${over.account ?? "A1"}, ${over.period ?? "2024-07"}, 1000)`;
+
+  it("is insert-only; a rollback may stamp rolled_back_at once, which frees the account and period", async () => {
+    const batch = await newBatch();
+    await asA((tx) => tx.execute(insert(batch)));
+    await expect(asA((tx) => tx.execute(insert(batch)))).rejects.toMatchObject(pgError(/legacy_comparison_live_unique/));
+    await expect(asA((tx) => tx.execute(sql`update migration.legacy_comparison set legacy_billed = 1 where batch_id = ${batch}`))).rejects.toMatchObject(pgError(/permission denied/));
+    await expect(asA((tx) => tx.execute(sql`delete from migration.legacy_comparison where batch_id = ${batch}`))).rejects.toMatchObject(pgError(/permission denied/));
+    await asA((tx) => tx.execute(sql`update migration.legacy_comparison set rolled_back_at = now() where batch_id = ${batch}`));
+    await expect(asA((tx) => tx.execute(sql`update migration.legacy_comparison set rolled_back_at = null where batch_id = ${batch}`))).rejects.toMatchObject(pgError(/cannot change again/));
+    await asA((tx) => tx.execute(insert(batch)));
+  });
+
+  it("checks the period and is invisible to other organizations", async () => {
+    const batch = await newBatch();
+    await expect(asA((tx) => tx.execute(insert(batch, tenants.a.id, { period: "2024-13", account: "A9" })))).rejects.toMatchObject(pgError(/legacy_comparison_period_valid/));
+    await asA((tx) => tx.execute(insert(batch, tenants.a.id, { account: "A7" })));
+    expect(await asB((tx) => tx.execute(sql`select 1 from migration.legacy_comparison`))).toHaveLength(0);
+    await expect(asB((tx) => tx.execute(insert(batch, tenants.a.id, { account: "A8" })))).rejects.toMatchObject(pgError(/row-level security|violates/));
+  });
+});

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, check, foreignKey, index, integer, jsonb, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, check, foreignKey, index, integer, jsonb, numeric, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { IMPORT_BATCH_STATUSES, IMPORT_ENTITY_KEYS, IMPORT_TIERS, STAGED_ROW_STATUSES } from "@flowless/shared-types";
 import { tenantPolicy } from "../tenant";
 import { organization } from "./auth";
@@ -193,6 +193,44 @@ export const accountSignoff = migration.table(
   (t) => [
     uniqueIndex("account_signoff_account_unique").on(t.organizationId, t.accountId),
     check("account_signoff_status_valid", sql`${t.status} in ('reconciled', 'variance_accepted')`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * Parallel-run comparison (Q-10, M6): what the legacy system, still running alongside, says about one account for
+ * one period. Comparison-only: nothing here is billing data and nothing in billing reads it; the report joins it
+ * with Billing's, Metering's and Accounts' published reads. Insert-only, except that a rollback of the batch stamps
+ * `rolled_back_at` (once), which frees the account and period for a corrected file.
+ */
+export const legacyComparison = migration.table(
+  "legacy_comparison",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    batchId: uuid("batch_id").notNull(),
+    /** The row's own legacy id (`legacy_id` of the file; the pipeline's idempotency key). */
+    legacyId: text("legacy_id").notNull(),
+    accountLegacyId: text("account_legacy_id").notNull(),
+    /** Calendar month, `YYYY-MM`. */
+    period: text("period").notNull(),
+    /** Units the legacy system billed (up to 6 decimals), when it says. */
+    legacyUnits: numeric("legacy_units", { precision: 20, scale: 6 }),
+    /** Minor units. */
+    legacyBilled: bigint("legacy_billed", { mode: "bigint" }),
+    legacyClosing: bigint("legacy_closing", { mode: "bigint" }),
+    legacyInvoiceCount: integer("legacy_invoice_count"),
+    legacyPaymentCount: integer("legacy_payment_count"),
+    legacyReadingCount: integer("legacy_reading_count"),
+    createdAt: stamp(),
+    rolledBackAt: timestamp("rolled_back_at", { withTimezone: true }),
+  },
+  (t) => [
+    foreignKey({ columns: [t.organizationId, t.batchId], foreignColumns: [importBatch.organizationId, importBatch.id], name: "legacy_comparison_batch_fk" }),
+    uniqueIndex("legacy_comparison_live_unique").on(t.organizationId, t.accountLegacyId, t.period).where(sql`${t.rolledBackAt} is null`),
+    index("legacy_comparison_period_idx").on(t.organizationId, t.period),
+    check("legacy_comparison_period_valid", sql`${t.period} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+    check("legacy_comparison_counts", sql`coalesce(${t.legacyInvoiceCount}, 0) >= 0 and coalesce(${t.legacyPaymentCount}, 0) >= 0 and coalesce(${t.legacyReadingCount}, 0) >= 0 and coalesce(${t.legacyUnits}, 0) >= 0`),
     tenantPolicy(t.organizationId),
   ],
 );
