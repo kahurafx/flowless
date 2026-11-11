@@ -8,6 +8,8 @@ export interface OutboxEntry {
   payload: unknown;
   /** A stable id chosen by the publisher, so publishing twice is harmless. */
   id?: string;
+  /** Written by an import (Q-05): consumers get it as a replay, so nothing with an outside effect runs. */
+  replayOnly?: boolean;
 }
 
 /**

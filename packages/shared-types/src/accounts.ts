@@ -29,6 +29,8 @@ export const ACCOUNT_COMMAND_KINDS = [
   "succeed",
   "change_name",
   "relocate",
+  // Phase 8: the one row an imported account's log starts with (from-state = to-state = the legacy state, source `import`).
+  "import",
 ] as const;
 export type AccountCommandKind = (typeof ACCOUNT_COMMAND_KINDS)[number];
 

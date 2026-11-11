@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   bigint,
+  boolean,
   char,
   check,
   customType,
@@ -268,6 +269,8 @@ export const outboxEvent = kernel.table(
     status: text("status", { enum: OUTBOX_STATUSES }).notNull().default("pending"),
     lastError: text("last_error"),
     completedAt: timestamp("completed_at", { withTimezone: true }),
+    /** An event an import wrote (Q-05): delivered to consumers as a replay, so nothing with an outside effect runs for it. */
+    replayOnly: boolean("replay_only").notNull().default(false),
   },
   (t) => [
     check("outbox_event_status_valid", sql`${t.status} in ('pending', 'done', 'failed')`),

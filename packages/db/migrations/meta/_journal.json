@@ -505,6 +505,13 @@
       "when": 1794377373729,
       "tag": "0071_import_rollback_customers",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1794381033232,
+      "tag": "0072_import_loaders",
+      "breakpoints": true
     }
   ]
 }
