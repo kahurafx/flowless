@@ -1,0 +1,5 @@
+legacy_id,tariff_name,type,flat_basis,effective_from,bands,rate,flat_amounts,note,category_legacy_id
+T1,Domestic metered,increasing_block,,2023-07-01,0-6=53.00; 6-20=119.00; 20-=162.00,,,EWASCO gazette 2023,K1
+T2,Domestic metered,increasing_block,,2024-07-01,0-6=58.00; 6-20=125.00; 20-300=170.00; 300-=240.00,,,2024 review,K1
+T3,Commercial metered,uniform,,2023-07-01,,210.00,,,K2
+T4,Kiosk vendor flat,flat_rate,none,01/07/2023,,,3500.00,,K3

@@ -1,0 +1,7 @@
+legacy_id,customer_legacy_id,channel,value,kind,is_primary
+P1,C1,phone,0712 345 678,personal,yes
+P2,C1,phone,+254722000111,work,
+P3,C1,email,wanjiru.kamau@example.co.ke,personal,
+P4,C2,phone,254733456789,personal,
+P5,C3,phone,254000000000,work,
+P6,C4,phone,0777777777,personal,

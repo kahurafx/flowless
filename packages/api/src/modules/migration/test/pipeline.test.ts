@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setEntitlements } from "../../../kernel/entitlement-store";
-import { defineImportLoader, registerImportLoader, unregisterImportLoader, type CommitRow, type EntityLoader } from "../../../kernel/import-loader-registry";
+import { defineImportLoader, loaderFor, registerImportLoader, unregisterImportLoader, type CommitRow, type EntityLoader } from "../../../kernel/import-loader-registry";
 import { runJobs } from "../../../kernel/jobs";
 import { createMemoryStorage } from "../../../kernel/storage";
 import { createCaller } from "../../../root";
@@ -110,6 +110,7 @@ const accounts = defineImportLoader({
   },
 });
 
+const realLoaders: EntityLoader[] = [];
 let t: TestDatabase;
 let owner: Member;
 let manager: Member;
@@ -130,10 +131,19 @@ beforeAll(async () => {
   manager = await addMember(t, tenants.a.id, "manager");
   clerk = await addMember(t, tenants.a.id, "clerk");
   ownerB = await addMember(t, tenants.b.id, "owner");
-  for (const l of [categories, customers, accounts]) registerImportLoader(l);
+  // The owning modules' real loaders are wired; these tests swap in stand-ins over a scratch table and restore them after.
+  for (const l of [categories, customers, accounts]) {
+    const real = loaderFor(l.entity);
+    if (real) {
+      realLoaders.push(real);
+      unregisterImportLoader(l.entity);
+    }
+    registerImportLoader(l);
+  }
 });
 afterAll(async () => {
   for (const e of ["categories", "customers", "accounts"] as const) unregisterImportLoader(e);
+  for (const real of realLoaders) registerImportLoader(real);
   await t?.stop();
 });
 

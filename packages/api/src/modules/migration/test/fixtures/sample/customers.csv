@@ -1,0 +1,5 @@
+legacy_id,customer_type,name,national_id,registration_number,language,notes
+C1,person,Wanjiru Kamau,23456789,,sw,
+C2,person,Baraka Otieno,31234567,,en,Landlord
+C3,organization,Kahawa Primary School,,CPR/2015/12345,en,
+C4,person,Achieng Odhiambo,,,,

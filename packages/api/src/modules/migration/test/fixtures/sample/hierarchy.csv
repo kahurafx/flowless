@@ -1,0 +1,7 @@
+legacy_id,kind,code,name,parent_legacy_id,area_legacy_id
+H1,scheme,KWS,Kahawa West Scheme,,
+H2,zone,KWS-Z1,Kahawa West Zone 1,H1,
+H3,zone,KWS-Z2,Githurai Road Zone,H1,
+H4,dma,KWS-D1,Kahawa West DMA 1,H2,
+H5,route,KW-R01,Kahawa West Route 1,,H2
+H6,route,KW-R02,Githurai Road Route,,H3

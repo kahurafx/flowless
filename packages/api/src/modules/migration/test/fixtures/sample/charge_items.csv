@@ -1,0 +1,4 @@
+legacy_id,code,name,type,recurrence,amount,effective_from
+CI1,reconn_penalty,Illegal reconnection penalty,penalty,,5000.00,2023-07-01
+CI2,sewer_levy,Sewer levy,recurring,monthly,120.50,2023-07-01
+CI3,usage_legacy,Legacy water usage,usage,,,
