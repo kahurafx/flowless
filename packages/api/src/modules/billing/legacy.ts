@@ -144,7 +144,9 @@ export interface LegacyLedgerRow {
   payments: bigint;
   /** Imported credit notes, debit notes, write-offs and other adjustments, signed (positive = owes more). */
   adjustments: bigint;
-  /** opening + invoices - payments + adjustments. */
+  /** Accepted legacy-variance lines in force (Q-06), signed; zero until someone accepts a difference. */
+  variances: bigint;
+  /** opening + invoices - payments + adjustments + variances. */
   computedClosing: bigint;
   /** The legacy system's closing balance at the cutover, when the opening-balance file gave it. */
   legacyClosing: bigint | null;
@@ -162,12 +164,13 @@ export async function legacyLedgerSummary(tx: Transaction, filter: { accountIds?
   const ids = filter.accountIds ?? null;
   if (ids && ids.length === 0) return [];
   const only = ids ? sql`and e.account_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})` : sql``;
-  const sums = await tx.execute<{ account_id: string; opening: string; invoices: string; payments: string; adjustments: string }>(sql`
+  const sums = await tx.execute<{ account_id: string; opening: string; invoices: string; payments: string; adjustments: string; variances: string }>(sql`
     select e.account_id,
            coalesce(sum(case when t.entry_type = 'opening_balance' then s.signed end), 0)::text as opening,
            coalesce(sum(case when t.entry_type = 'charge' then s.signed end), 0)::text as invoices,
            coalesce(sum(case when t.entry_type = 'payment' then -s.signed end), 0)::text as payments,
-           coalesce(sum(case when t.entry_type in ('adjustment', 'credit', 'write_off') then s.signed end), 0)::text as adjustments
+           coalesce(sum(case when t.entry_type in ('adjustment', 'credit', 'write_off') then s.signed end), 0)::text as adjustments,
+           coalesce(sum(case when t.entry_type = 'legacy_variance' then s.signed end), 0)::text as variances
       from billing.ledger_entry e
       join billing.ledger_transaction t on t.organization_id = e.organization_id and t.id = e.transaction_id
       cross join lateral (select case e.side when 'debit' then e.amount else -e.amount end as signed) s
@@ -182,17 +185,18 @@ export async function legacyLedgerSummary(tx: Transaction, filter: { accountIds?
        ${ids ? sql`and b.account_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})` : sql``}`);
   const byAccount = new Map<string, LegacyLedgerRow>();
   for (const w of windows) {
-    byAccount.set(w.account_id, { accountId: w.account_id, opening: 0n, invoices: 0n, payments: 0n, adjustments: 0n, computedClosing: 0n, legacyClosing: w.legacy_closing === null ? null : BigInt(w.legacy_closing), cutoverDate: w.cutover_date, openingDate: w.opening_date });
+    byAccount.set(w.account_id, { accountId: w.account_id, opening: 0n, invoices: 0n, payments: 0n, adjustments: 0n, variances: 0n, computedClosing: 0n, legacyClosing: w.legacy_closing === null ? null : BigInt(w.legacy_closing), cutoverDate: w.cutover_date, openingDate: w.opening_date });
   }
   for (const s of sums) {
-    const row = byAccount.get(s.account_id) ?? { accountId: s.account_id, opening: 0n, invoices: 0n, payments: 0n, adjustments: 0n, computedClosing: 0n, legacyClosing: null, cutoverDate: null, openingDate: null };
+    const row = byAccount.get(s.account_id) ?? { accountId: s.account_id, opening: 0n, invoices: 0n, payments: 0n, adjustments: 0n, variances: 0n, computedClosing: 0n, legacyClosing: null, cutoverDate: null, openingDate: null };
     row.opening = BigInt(s.opening);
     row.invoices = BigInt(s.invoices);
     row.payments = BigInt(s.payments);
     row.adjustments = BigInt(s.adjustments);
+    row.variances = BigInt(s.variances);
     byAccount.set(s.account_id, row);
   }
-  for (const row of byAccount.values()) row.computedClosing = row.opening + row.invoices - row.payments + row.adjustments;
+  for (const row of byAccount.values()) row.computedClosing = row.opening + row.invoices - row.payments + row.adjustments + row.variances;
   return [...byAccount.values()].sort((a, b) => a.accountId.localeCompare(b.accountId));
 }
 

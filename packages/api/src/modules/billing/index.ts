@@ -56,6 +56,9 @@ export { openDocuments } from "./open-items";
 export { billingImportLoaders } from "./import";
 export { assertInLegacyWindow, legacyAdjustments, legacyLedgerSummary, legacyWindowOf, type LegacyLedgerRow, type LegacyWindow } from "./legacy";
 
+// Phase 8 M5 (Q-06): the explicit legacy-variance line that closes a reconciliation difference, and its reversal.
+export { acceptLegacyVariance, legacyVariances, reverseLegacyVariance, type AcceptVarianceInput, type VarianceView } from "./legacy-variance";
+
 // The ports Billing fills (P4-4), for tests that reset and restore them.
 export { balanceTransfer, closedPeriodSource, connectionPosition, paymentThresholdSource, registerPorts, terminationCheck } from "./ports";
 
