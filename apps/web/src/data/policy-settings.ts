@@ -1,9 +1,9 @@
 import { connection } from "next/server";
 import { listPeople, nameOf } from "./people";
 import { getApi, requireModule } from "./session";
-import { BILLING_KEYS, METERING_KEYS, PAYMENTS_KEYS, summarizePolicy } from "@/lib/policy-settings";
+import { BILLING_KEYS, COMMUNICATIONS_KEYS, METERING_KEYS, PAYMENTS_KEYS, summarizePolicy } from "@/lib/policy-settings";
 
-type Area = "billing" | "metering" | "payments";
+type Area = "billing" | "metering" | "payments" | "communications";
 
 /**
  * The Billing or Metering configuration settings, each with the version in force, the newest
@@ -13,7 +13,7 @@ type Area = "billing" | "metering" | "payments";
 export async function getPolicySettings(area: Area) {
   const [session] = await Promise.all([requireModule(area, "settings:manage"), connection()]);
   const { api } = await getApi();
-  const keys: readonly string[] = area === "billing" ? BILLING_KEYS : area === "payments" ? PAYMENTS_KEYS : METERING_KEYS;
+  const keys: readonly string[] = area === "billing" ? BILLING_KEYS : area === "payments" ? PAYMENTS_KEYS : area === "communications" ? COMMUNICATIONS_KEYS : METERING_KEYS;
   const [list, histories, people, areas] = await Promise.all([
     api.config.list(),
     Promise.all(keys.map((key) => api.config.history({ key }))),

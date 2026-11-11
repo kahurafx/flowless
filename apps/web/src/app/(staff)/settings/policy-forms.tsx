@@ -52,8 +52,8 @@ function Field({ spec, value, onChange, currency }: { spec: FieldSpec; value: st
             id={id}
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            inputMode={spec.kind === "text" ? "text" : "decimal"}
-            className={spec.kind === "text" ? "max-w-sm" : "w-40"}
+            inputMode={spec.kind === "text" || spec.kind === "list" ? "text" : "decimal"}
+            className={spec.kind === "text" ? "max-w-sm" : spec.kind === "list" ? "max-w-lg" : "w-40"}
             placeholder={spec.nullable ? "None" : undefined}
           />
           {spec.kind === "money" && <span className="text-sm text-muted-foreground">{currency}</span>}

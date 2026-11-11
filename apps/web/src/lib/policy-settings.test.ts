@@ -11,6 +11,16 @@ const DEFAULTS: Record<string, unknown> = {
   [POLICY_KEYS.meteringValidation]: { highFactor: 3, lowFactor: 0, historyIntervals: 3, maxUnitsPerDay: null, rolloverMaxFraction: 0.5 },
   [POLICY_KEYS.meteringMisses]: { revisitAfter: 2, selfReadPromptAfter: 2, escalateAfter: 4, maxConsecutiveEstimates: null },
   [POLICY_KEYS.meteringZero]: { streakAfter: 3 },
+  [POLICY_KEYS.communicationsDelivery]: { maxAttempts: 5, retryBackoffMinutes: 2, holdMinutes: 15, pollAfterMinutes: 15, giveUpAfterHours: 72, batch: 100 },
+  [POLICY_KEYS.communicationsTriggers]: {
+    billReady: { enabled: true },
+    readingReminder: { enabled: true },
+    resend: { allowed: true, maxPerInvoice: 3, chargeCustomer: false },
+    optOutKeywords: ["STOP", "STOP ALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "ACHA"],
+    optInKeywords: ["START", "UNSTOP", "YES"],
+  },
+  [POLICY_KEYS.communicationsWallet]: { lowBalanceThreshold: 0, currency: "KES", varianceTolerance: 0 },
+  [POLICY_KEYS.communicationsReminderFee]: { enabled: false, amount: 0, currency: "KES", mode: "confirmed_delivery" },
 };
 
 describe("policy settings forms", () => {
@@ -48,6 +58,15 @@ describe("policy settings forms", () => {
     const spec = POLICY_SPECS[POLICY_KEYS.meteringValidation]!;
     const form = { ...valueToForm(spec, DEFAULTS[POLICY_KEYS.meteringValidation], "KES"), maxUnitsPerDay: "12.5" };
     expect(valueFromForm(spec, form, "KES")).toMatchObject({ ok: true, value: { maxUnitsPerDay: 12.5 } });
+  });
+
+  it("reads opt-out words as a comma list and refuses a fee switched on with no amount", () => {
+    const triggers = POLICY_SPECS[POLICY_KEYS.communicationsTriggers]!;
+    const form = { ...valueToForm(triggers, DEFAULTS[POLICY_KEYS.communicationsTriggers], "KES"), optOutKeywords: "stop, Acha ,stop" };
+    expect(valueFromForm(triggers, form, "KES")).toMatchObject({ ok: true, value: { optOutKeywords: ["stop", "Acha"] } });
+    const fee = POLICY_SPECS[POLICY_KEYS.communicationsReminderFee]!;
+    expect(valueFromForm(fee, { ...valueToForm(fee, DEFAULTS[POLICY_KEYS.communicationsReminderFee], "KES"), enabled: "true" }, "KES").ok).toBe(false);
+    expect(valueFromForm(fee, { ...valueToForm(fee, DEFAULTS[POLICY_KEYS.communicationsReminderFee], "KES"), enabled: "true", amount: "150" }, "KES")).toMatchObject({ ok: true, value: { enabled: true, amount: 150 } });
   });
 
   it("outcome mapping stores only overrides", () => {

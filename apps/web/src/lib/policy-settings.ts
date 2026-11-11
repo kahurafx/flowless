@@ -25,6 +25,10 @@ export const POLICY_KEYS = {
   paymentsPolling: "payments.polling",
   paymentsStatementFormat: "payments.statement_format",
   paymentsReconciliation: "payments.reconciliation",
+  communicationsDelivery: "communications.delivery",
+  communicationsTriggers: "communications.triggers",
+  communicationsWallet: "communications.wallet",
+  communicationsReminderFee: "communications.reminderFee",
 } as const;
 export const POLICY_KEY_LIST: readonly string[] = Object.values(POLICY_KEYS);
 export const BILLING_KEYS = [POLICY_KEYS.billingPolicy, POLICY_KEYS.billingCycle, POLICY_KEYS.billingReview, POLICY_KEYS.billingCorrections, POLICY_KEYS.revenueProtection] as const;
@@ -32,7 +36,10 @@ export const METERING_KEYS = [POLICY_KEYS.meteringValidation, POLICY_KEYS.meteri
 
 export const PAYMENTS_KEYS = [POLICY_KEYS.paymentsReceipts, POLICY_KEYS.paymentsPolling, POLICY_KEYS.paymentsStatementFormat, POLICY_KEYS.paymentsReconciliation] as const;
 
-type Kind = "int" | "number" | "text" | "textarea" | "select" | "bool" | "money";
+export const COMMUNICATIONS_KEYS = [POLICY_KEYS.communicationsDelivery, POLICY_KEYS.communicationsTriggers, POLICY_KEYS.communicationsWallet, POLICY_KEYS.communicationsReminderFee] as const;
+
+/** `list` is a comma-separated list of short words (opt-out keywords). */
+type Kind = "int" | "number" | "text" | "textarea" | "select" | "bool" | "money" | "list";
 
 export interface FieldSpec {
   /** Dotted path into the stored value ("graceWindow.days"). */
@@ -223,6 +230,54 @@ export const POLICY_SPECS: Record<string, PolicySpec> = {
       ]),
     ],
   },
+  [POLICY_KEYS.communicationsDelivery]: {
+    key: POLICY_KEYS.communicationsDelivery,
+    title: "Message delivery",
+    description: "Retries, holds and how long to wait for a delivery report before a message is failed (N-03).",
+    fields: [
+      { path: "maxAttempts", label: "Sending attempts before a message fails", kind: "int", min: 1, max: 10 },
+      { path: "retryBackoffMinutes", label: "Wait before the second attempt (minutes)", kind: "int", min: 1, max: 60, hint: "Doubles each time, up to 60 minutes." },
+      { path: "holdMinutes", label: "Hold when no provider is set up or the wallet is empty (minutes)", kind: "int", min: 1, max: 1440 },
+      { path: "pollAfterMinutes", label: "Ask the provider about a message with no report after (minutes)", kind: "int", min: 1, max: 1440 },
+      { path: "giveUpAfterHours", label: "Fail a message still without a report after (hours)", kind: "int", min: 1, max: 720 },
+      { path: "batch", label: "Messages handled per sweep", kind: "int", min: 1, max: 500 },
+    ],
+  },
+  [POLICY_KEYS.communicationsTriggers]: {
+    key: POLICY_KEYS.communicationsTriggers,
+    title: "Message triggers",
+    description: "Which events become messages, resends customers ask for, and the words that opt a sender out or back in (N-01, N-06, N-07).",
+    fields: [
+      { path: "billReady.enabled", label: "Send a message when a bill is issued", kind: "bool" },
+      { path: "readingReminder.enabled", label: "Send reading reminders", kind: "bool" },
+      { path: "resend.allowed", label: "Staff may resend a bill message a customer asked for", kind: "bool" },
+      { path: "resend.maxPerInvoice", label: "Resends allowed per invoice", kind: "int", min: 0, max: 20 },
+      { path: "resend.chargeCustomer", label: "Charge the customer for a requested resend", kind: "bool", hint: "Off by default. The request is published; Billing does not charge it yet." },
+      { path: "optOutKeywords", label: "Opt-out words", kind: "list", hint: "Whole-message replies, separated by commas. Not case-sensitive." },
+      { path: "optInKeywords", label: "Opt-in words", kind: "list", hint: "Whole-message replies that lift an opt-out, separated by commas." },
+    ],
+  },
+  [POLICY_KEYS.communicationsWallet]: {
+    key: POLICY_KEYS.communicationsWallet,
+    title: "SMS wallet thresholds",
+    description: "The low-balance alert and how much difference to the provider's figures is tolerated (N-05). Amounts are in minor units (cents).",
+    fields: [
+      { path: "lowBalanceThreshold", label: "Alert when the balance falls below (minor units)", kind: "int", min: 0, max: 1_000_000_000_000, hint: "0 switches the alert off." },
+      { path: "currency", label: "Currency of the threshold", kind: "text", hint: "Three letters, such as KES." },
+      { path: "varianceTolerance", label: "Variance tolerated in reconciliation (minor units)", kind: "int", min: 0, max: 1_000_000_000 },
+    ],
+  },
+  [POLICY_KEYS.communicationsReminderFee]: {
+    key: POLICY_KEYS.communicationsReminderFee,
+    title: "Reading-reminder fee",
+    description: "A fee for a reading reminder (N-06). Off by default. The fee is published for Billing to charge; nothing is charged by this setting alone.",
+    fields: [
+      { path: "enabled", label: "Charge a fee for reading reminders", kind: "bool" },
+      { path: "amount", label: "Fee (minor units)", kind: "int", min: 0, max: 1_000_000_000, hint: "Required above zero when switched on." },
+      { path: "currency", label: "Currency", kind: "text" },
+      { path: "mode", label: "Due", kind: "select", options: opts({ confirmed_delivery: "When the provider confirms delivery", on_submit: "When the provider accepts the message" }) },
+    ],
+  },
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -265,6 +320,7 @@ export function valueToForm(spec: PolicySpec, value: unknown, currency: string):
       const v = getPath(value, f.path);
       if (v === null || v === undefined) return [f.path, ""];
       if (f.kind === "bool") return [f.path, v === true ? "true" : "false"];
+      if (f.kind === "list") return [f.path, Array.isArray(v) ? v.join(", ") : ""];
       if (f.kind === "money") return [f.path, typeof v === "string" && /^\d+$/.test(v) ? amountText(BigInt(v), currency) : ""];
       return [f.path, String(v)];
     }),
@@ -302,6 +358,12 @@ export function valueFromForm(spec: PolicySpec, form: Record<string, string>, cu
         else setPath(out, f.path, minor.toString());
         break;
       }
+      case "list": {
+        const words = [...new Set(text.split(",").map((w) => w.trim()).filter(Boolean))];
+        if (words.some((w) => w.length > 30) || words.length > 20) problems.push(`${f.label}: up to 20 words of at most 30 characters`);
+        else setPath(out, f.path, words);
+        break;
+      }
       case "select":
         if (!f.options?.some((o) => o.value === text)) problems.push(`${f.label}: choose one of the options`);
         else setPath(out, f.path, text);
@@ -310,6 +372,8 @@ export function valueFromForm(spec: PolicySpec, form: Record<string, string>, cu
         setPath(out, f.path, text);
     }
   }
+  if (spec.key === POLICY_KEYS.communicationsReminderFee && problems.length === 0 && getPath(out, "enabled") === true && Number(getPath(out, "amount")) <= 0) problems.push("A fee needs an amount above zero");
+  if (spec.key === POLICY_KEYS.communicationsWallet && problems.length === 0 && !/^[A-Z]{3}$/.test(String(getPath(out, "currency")))) problems.push("Currency: three capital letters, such as KES");
   const review = spec.key === POLICY_KEYS.billingReview;
   if (review && problems.length === 0) {
     const bulk = BigInt(String(getPath(out, "bulkApproveBelow")));
