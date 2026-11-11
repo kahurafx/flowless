@@ -31,6 +31,8 @@ export {
   chargeItemByCode,
   invoiceTypeIdByCode,
   tariffVersionInForce,
+  tariffVersionWithSiblings,
+  type TariffVersionDto,
 } from "./service";
 
 // The closed-period port (T-03): Billing registers the source of "closed through" in Phase 4.

@@ -170,3 +170,19 @@ export async function latestActualReading(tx: Transaction, f: { servicePointId?:
   if (f.asOf) where.push(sql`r.read_at <= ${f.asOf.toISOString()}::timestamptz`);
   return (await queryReadings(tx, { where, limit: 1 }))[0] ?? null;
 }
+
+/**
+ * Published read (Phase 8 M6, Q-10): how many valid readings each account has with a read date in a window of dates
+ * (inclusive, UTC calendar days). Accounts without any are left out.
+ */
+export async function readingCountsByAccount(tx: Transaction, f: { from: string; to: string; accountIds: readonly string[] }): Promise<Map<string, number>> {
+  if (f.accountIds.length === 0) return new Map();
+  const rows: { account_id: string; n: number }[] = await tx.execute(sql`
+    select r.account_id, count(*)::int as n
+    from metering.reading r
+    ${latestStatus("r", "s")}
+    where s.status = 'valid' and r.account_id in (${sql.join(f.accountIds.map((i) => sql`${i}`), sql`, `)})
+      and r.read_at >= ${f.from}::date and r.read_at < (${f.to}::date + 1)
+    group by r.account_id`);
+  return new Map(rows.map((r) => [r.account_id, r.n]));
+}

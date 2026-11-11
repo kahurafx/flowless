@@ -131,6 +131,22 @@ export async function tariffVersionInForce(tx: Transaction, organizationId: stri
   return versionInForce(await tariffVersions(tx, t), on);
 }
 
+/**
+ * A tariff version by id with every version of its tariff (published read for Migration's replay verification, NF-61).
+ * Null when the id is not a version of this organization.
+ */
+export async function tariffVersionWithSiblings(tx: Transaction, organizationId: string, versionId: string): Promise<{ type: TariffRow["type"]; cited: TariffVersionDto; versions: TariffVersionDto[] } | null> {
+  const [v] = await tx
+    .select({ tariffId: tariffVersion.tariffId })
+    .from(tariffVersion)
+    .where(and(eq(tariffVersion.organizationId, organizationId), eq(tariffVersion.id, versionId)));
+  if (!v) return null;
+  const t = await findTariff(tx, v.tariffId);
+  const versions = await tariffVersions(tx, t);
+  const cited = versions.find((x) => x.id === versionId);
+  return cited ? { type: t.type, cited, versions } : null;
+}
+
 /* ---------- categories (T-02) ---------- */
 
 export function toCategoryDto(c: CategoryRow) {
