@@ -111,29 +111,6 @@ function toView(row: AttemptRow, disposition: Disposition): AttemptView {
 
 const FUTURE_SLACK_MS = 10 * 60 * 1000;
 
-/**
- * Offline conflict rule (U-02, NF-14): a phone that was out of signal all day may deliver a reading for a
- * meter and cycle that someone else has already read. It is never discarded and never overwrites. When this
- * meter already has a valid, non-estimate, routine reading that is from another reader or from the office and
- * was read on or after the cycle date, the new reading is stored with the blocking flag CYCLE_CONFLICT: valid
- * but not cleared, with a READING_EXCEPTION for a reviewer, who approves it or voids it. The earlier reading
- * is untouched. The reader's own earlier readings are not conflicts (the same-day rule covers a repeat).
- */
-async function conflictsWithCycle(env: UserActionEnv, meterId: string, cycleDate: string | undefined): Promise<boolean> {
-  if (!cycleDate) return false;
-  const found = await queryReadings(env.tx, {
-    where: [
-      sql`r.meter_id = ${meterId}`,
-      sql`s.status = 'valid'`,
-      sql`r.source <> 'estimate' and r.purpose = 'routine'`,
-      sql`r.read_at >= ${cycleDate}::date::timestamptz`,
-      sql`(r.source = 'office' or r.reader_user_id is distinct from ${env.actor.userId}::uuid)`,
-    ],
-    limit: 1,
-  });
-  return found.length > 0;
-}
-
 /** Records one visit (M-06). A `read_ok` visit records its reading through the same path as `readings.record`. */
 export async function recordAttempt(env: UserActionEnv, input: AttemptInput): Promise<{ attempt: AttemptView; reading: ReadingView | null; consecutiveMisses: number; replayed: boolean }> {
   const mapping = await outcomeMapping(env.tx);
@@ -177,7 +154,7 @@ export async function recordAttempt(env: UserActionEnv, input: AttemptInput): Pr
       await recordReading(
         env,
         { ...rest, id: id ?? derivedId(`attempt:${attemptId}`), meterId: open.meterId, readAt: readAt ?? input.attemptedAt, note: input.note, photoFileId: input.photoFileId },
-        { source, ...((await conflictsWithCycle(env, open.meterId, input.cycleDate)) ? { extraFlags: ["CYCLE_CONFLICT" as const] } : {}) },
+        { source, ...(input.cycleDate ? { cycleDate: input.cycleDate } : {}) },
       )
     ).reading;
   }

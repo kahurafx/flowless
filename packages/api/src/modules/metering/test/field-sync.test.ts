@@ -140,11 +140,64 @@ describe("a reading that arrives after someone else's for the same cycle", () =>
     const b = await env.installedMeter(100);
     await tech.metering.attempts.record({ id: randomUUID(), servicePointId: b.servicePointId, outcome: "read_ok", attemptedAt: ago(5), cycleDate: cycle, reading: { value: 110, readAt: ago(5) } });
     const own = await tech.metering.attempts.record({ id: randomUUID(), servicePointId: b.servicePointId, outcome: "read_ok", attemptedAt: ago(1), cycleDate: cycle, reading: { value: 112, readAt: ago(1) } });
-    expect(own.reading!.flags).not.toContain("CYCLE_CONFLICT");
+    expect(own.reading!.flags).toContain("CYCLE_CONFLICT");
     // Without a cycle date there is nothing to conflict with.
     const c = await env.installedMeter(100);
     await env.admin.metering.readings.record({ id: randomUUID(), meterId: c.meter.id, value: 130, readAt: ago(4), source: "office" });
     expect((await tech.metering.attempts.record({ servicePointId: c.servicePointId, outcome: "read_ok", attemptedAt: ago(1), reading: { value: 133, readAt: ago(1) } })).reading!.flags).not.toContain("CYCLE_CONFLICT");
+  });
+});
+
+describe("a re-read by the same reader, or a customer's own reading, after a valid one for the cycle", () => {
+  const openExceptions = async (readingId: string) => (await env.t.admin.execute(sql`select 1 from kernel.exception where organization_id = ${env.orgA} and dedupe_key = ${`reading:${readingId}`} and status <> 'resolved'`)).length;
+
+  it("keeps the second reading, uncleared and flagged, leaves the first and bills the first; a replay by id replays", async () => {
+    const a = await env.installedMeter(100);
+    const tech = env.technician();
+    const one = await tech.metering.attempts.record({ id: randomUUID(), servicePointId: a.servicePointId, outcome: "read_ok", attemptedAt: ago(3), cycleDate: cycle, reading: { value: 120, readAt: ago(3) } });
+    const input = { id: randomUUID(), servicePointId: a.servicePointId, outcome: "read_ok" as const, attemptedAt: ago(1), cycleDate: cycle, reading: { id: randomUUID(), value: 125, readAt: ago(1) } };
+    const two = await tech.metering.attempts.record(input);
+    expect(two.replayed).toBe(false);
+    expect(two.reading).toMatchObject({ value: 125, status: "valid", cleared: false });
+    expect(two.reading!.flags).toContain("CYCLE_CONFLICT");
+    expect(await openExceptions(input.reading.id)).toBe(1);
+    // The first is untouched and is still the only baseline.
+    expect(await env.admin.metering.readings.get({ readingId: one.reading!.id })).toMatchObject({ value: 120, status: "valid", cleared: true });
+    const cleared = await env.admin.metering.readings.list({ meterId: a.meter.id, status: "valid" });
+    expect(cleared.filter((r) => r.cleared && r.value > 100).map((r) => r.value)).toEqual([120]);
+    // A resend of the same visit replays: no new row, no second exception.
+    const again = await tech.metering.attempts.record(input);
+    expect(again).toMatchObject({ replayed: true, reading: { id: input.reading.id, cleared: false } });
+    expect((await env.admin.metering.readings.list({ meterId: a.meter.id, status: "valid" })).filter((r) => r.value > 100)).toHaveLength(2);
+    expect(await openExceptions(input.reading.id)).toBe(1);
+  });
+
+  it("records a same-reader repeat of the identical value as a confirming reading: kept, never a baseline, nothing to review", async () => {
+    const a = await env.installedMeter(100);
+    const tech = env.technician();
+    await tech.metering.attempts.record({ id: randomUUID(), servicePointId: a.servicePointId, outcome: "read_ok", attemptedAt: ago(3), cycleDate: cycle, reading: { value: 140, readAt: ago(3) } });
+    const input = { id: randomUUID(), servicePointId: a.servicePointId, outcome: "read_ok" as const, attemptedAt: ago(1), cycleDate: cycle, reading: { id: randomUUID(), value: 140, readAt: ago(1) } };
+    const two = await tech.metering.attempts.record(input);
+    expect(two.reading).toMatchObject({ value: 140, status: "valid", cleared: false });
+    expect(two.reading!.flags).not.toContain("CYCLE_CONFLICT");
+    expect(await openExceptions(input.reading.id)).toBe(0);
+    expect((await tech.metering.attempts.record(input)).replayed).toBe(true);
+    // A different value from the same reader is a disagreement.
+    const three = await tech.metering.attempts.record({ id: randomUUID(), servicePointId: a.servicePointId, outcome: "read_ok", attemptedAt: ago(1), cycleDate: cycle, reading: { value: 141, readAt: ago(1) } });
+    expect(three.reading!.flags).toContain("CYCLE_CONFLICT");
+  });
+
+  it("sends a customer's own second reading the same way", async () => {
+    const a = await env.installedMeter(100);
+    await env.technician().metering.attempts.record({ id: randomUUID(), servicePointId: a.servicePointId, outcome: "read_ok", attemptedAt: ago(3), cycleDate: cycle, reading: { value: 150, readAt: ago(3) } });
+    const id = randomUUID();
+    const { withTenant } = await import("@flowless/db");
+    const { systemEnv } = await import("../../../kernel/action-env");
+    const { recordReading } = await import("../readings");
+    const res = await withTenant(env.t.app, env.orgA, (tx) => recordReading(systemEnv(tx, env.orgA) as never, { id, meterId: a.meter.id, value: 153, readAt: ago(1), quality: "good", note: "", rolloverConfirmed: false }, { source: "customer", cycleDate: cycle }));
+    expect(res.reading).toMatchObject({ value: 153, status: "valid", cleared: false });
+    expect(res.reading.flags).toContain("CYCLE_CONFLICT");
+    expect(await openExceptions(id)).toBe(1);
   });
 });
 

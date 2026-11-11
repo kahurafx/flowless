@@ -78,6 +78,14 @@ export interface RecordOptions {
   legacy?: { voided: boolean };
   /** Flags the caller found that validation cannot (the attempt flow's CYCLE_CONFLICT); a blocking one keeps the reading out of billing and raises the exception. */
   extraFlags?: ReadingFlag[];
+  /**
+   * The cycle this reading serves (U-02, NF-14). When another valid, non-estimate, routine reading of the meter was read on or after
+   * this date, from anyone (another reader, the office, a customer or the same reader), this one is kept valid but uncleared with the
+   * blocking flag CYCLE_CONFLICT and a review exception; the earlier one is untouched. Checked under the meter lock.
+   * Exception: the same reader sending the same value again as a cleared reading already holds is a confirming reading (stored
+   * valid, uncleared so it is never a second baseline, no blocking flag, no exception).
+   */
+  cycleDate?: string;
 }
 
 export type Recorded = { reading: ReadingView; replayed: boolean };
@@ -182,7 +190,19 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
     rollover = verdict.rollover;
     if (options.extraFlags?.length) flags = [...new Set([...flags, ...options.extraFlags])].sort() as ReadingFlag[];
   }
-  const cleared = legacy ? !legacy.voided : !blocks(flags);
+  let confirming = false;
+  if (options.cycleDate && !estimate && !legacy && !options.replaces && options.purpose !== "initial" && options.purpose !== "final") {
+    const earlier = await queryReadings(env.tx, {
+      where: [sql`r.meter_id = ${m.id}`, sql`s.status = 'valid'`, sql`r.source <> 'estimate' and r.purpose = 'routine'`, sql`r.read_at >= ${options.cycleDate}::date::timestamptz`],
+    });
+    if (earlier.length > 0) {
+      const mine = options.source === "technician" || options.source === "office";
+      confirming = mine && earlier.some((e) => e.cleared && e.value === input.value && e.readerUserId === env.actor.userId && e.source === options.source);
+      if (confirming) flags = flags.filter((f) => f !== "SAME_DAY_DUPLICATE");
+      else flags = [...new Set([...flags, "CYCLE_CONFLICT" as const])].sort() as ReadingFlag[];
+    }
+  }
+  const cleared = legacy ? !legacy.voided : !confirming && !blocks(flags);
 
   let row: typeof reading.$inferSelect;
   try {
@@ -221,7 +241,7 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
     await resolveByDedupeKey(env.tx, `reading:${options.replaces}`, "The reading was corrected");
   }
 
-  if (!cleared && !legacy) {
+  if (!cleared && !legacy && !confirming) {
     const why = flags.filter((f) => READING_FLAGS[f].blocking).map((f) => READING_FLAGS[f].label);
     await raiseException(env.tx, env.organizationId, {
       type: "READING_EXCEPTION",

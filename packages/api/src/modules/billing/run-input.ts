@@ -84,7 +84,9 @@ export function analyseReadings(all: readonly RunReading[], period: string, time
   });
 
   const inPeriod = routine.filter((r) => periodOf(r) === period);
-  const last = inPeriod[inPeriod.length - 1];
+  // A later reading that is not cleared (a re-read held for review, or a confirming one) never replaces an earlier cleared reading of the period: the bill stays on the cleared one.
+  const clearedInPeriod = inPeriod.filter((r) => r.cleared);
+  const last = clearedInPeriod[clearedInPeriod.length - 1] ?? inPeriod[inPeriod.length - 1];
   if (!last) return { history, current: { state: "none" } };
   if (!last.cleared) return { history, current: { state: "pending", readingId: last.id } };
 
