@@ -93,7 +93,7 @@ describe("wiring", () => {
   it("registers Migration's pipeline: the three jobs and the batch upload subject, and a loader registry that refuses doubles", () => {
     expect(jobs.map((j) => j.type)).toEqual(expect.arrayContaining(["migration.stage", "migration.validate", "migration.commit"]));
     expect(fileSubjects.map((f) => f.kind)).toContain("import_batch");
-    expect(importLoaders.map((l) => l.entity)).toEqual(expect.arrayContaining(["hierarchy", "customers", "contacts", "accounts", "service_points", "meters", "last_readings"]));
+    expect(importLoaders.map((l) => l.entity)).toEqual(expect.arrayContaining(["hierarchy", "customers", "contacts", "accounts", "service_points", "meters", "last_readings", "opening_balances", "reading_history", "invoice_history", "payment_history", "adjustment_history"]));
     const loader = defineImportLoader({ entity: "opening_balances", module: "kernel", columns: [], validate: () => ({ ok: true, mapped: {} }), commit: async () => [], rollback: async () => ({ blocked: [] }) });
     kernelRegistrar.importLoader(loader);
     expect(() => kernelRegistrar.importLoader(loader)).toThrow(/registered twice/);

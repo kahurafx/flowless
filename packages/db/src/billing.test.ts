@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Transaction } from "./client";
-import { document, documentLine, ledgerEntry, ledgerTransaction } from "./schema";
+import { document, documentLine, ledgerEntry, ledgerTransaction, legacyAdjustment, legacyBalance } from "./schema";
 import { withTenant } from "./tenant";
 import { startTestDatabase, tenants, type TestDatabase } from "./testing";
 
@@ -25,6 +25,63 @@ const accountId = randomUUID();
 let seq = 0;
 
 /** An invoice of the given line amounts, with the sub-ledger posting that charges it. */
+// Q-05, Q-06, Q-07 (Phase 8 M4): imported opening balances, typed legacy adjustments and legacy invoice lines.
+describe("legacy history in the billing schema", () => {
+  it("lets an imported line omit the tariff or charge citation, and still requires it for a live line", async () => {
+    const doc = await asA((tx) => issue(tx, tenants.a.id, [100n]));
+    await asA(async (tx) => {
+      const id = randomUUID();
+      await tx.insert(document).values({ id, organizationId: tenants.a.id, kind: "invoice", invoiceTypeId: randomUUID(), number: `LEG-${randomUUID().slice(0, 6)}`, numberSequence: ++seq, accountId, currency: "KES", total: 50n, lineCount: 1, issuedOn: "2024-01-31", source: "migration", idempotencyKey: key() });
+      await tx.insert(documentLine).values({ organizationId: tenants.a.id, documentId: id, position: 0, lineType: "standing", description: "Standing charge", amount: 50n, legacy: true });
+    });
+    await expect(
+      asA(async (tx) => {
+        await tx.insert(documentLine).values({ organizationId: tenants.a.id, documentId: doc.id, position: 5, lineType: "standing", description: "Standing charge", amount: 50n });
+      }),
+    ).rejects.toMatchObject(pgError(/document_line_cites_charge_amount/));
+  });
+
+  it("accepts the opening-balance entry type and its clearing account", async () => {
+    await asA((tx) =>
+      post(tx, tenants.a.id, [{ side: "debit", amount: 900n }, { side: "credit", amount: 900n, ledgerAccount: "opening_clearing" }], { entryType: "opening_balance", source: "migration" }),
+    );
+  });
+
+  it("keeps legacy balances and adjustments tenant-isolated and append-only, and ties an unknown reason to the marker", async () => {
+    const txId = await asA((tx) => post(tx, tenants.a.id, [{ side: "debit", amount: 40n }, { side: "credit", amount: 40n }], { entryType: "adjustment" }));
+    const adjustment = (reason: string | null, reasonSource: "stated" | "inferred" | "unknown") => ({
+      organizationId: tenants.a.id,
+      accountId,
+      transactionId: txId,
+      adjustmentType: "write_off" as const,
+      reason,
+      reasonSource,
+      currency: "KES",
+      amount: -40n,
+      effectiveOn: "2024-04-02",
+      legacyId: "AD",
+      batchId: randomUUID(),
+    });
+    await asA((tx) => tx.insert(legacyAdjustment).values(adjustment(null, "unknown")));
+    await expect(asA((tx) => tx.insert(legacyAdjustment).values(adjustment(null, "stated")))).rejects.toMatchObject(pgError(/legacy_adjustment_reason_marker/));
+    await expect(asA((tx) => tx.insert(legacyAdjustment).values(adjustment("Because", "unknown")))).rejects.toMatchObject(pgError(/legacy_adjustment_reason_marker/));
+    await asA((tx) => tx.insert(legacyBalance).values({ organizationId: tenants.a.id, accountId, transactionId: null, currency: "KES", amount: 0n, openingDate: "2023-12-31", cutoverDate: "2024-06-30", legacyId: "OB", batchId: randomUUID() }));
+    await expect(
+      asA((tx) => tx.insert(legacyBalance).values({ organizationId: tenants.a.id, accountId, transactionId: null, currency: "KES", amount: 5n, openingDate: "2023-12-31", cutoverDate: "2024-06-30", legacyId: "OB2", batchId: randomUUID() })),
+    ).rejects.toMatchObject(pgError(/legacy_balance_posted/));
+    await expect(
+      asA((tx) => tx.insert(legacyBalance).values({ organizationId: tenants.a.id, accountId, transactionId: null, currency: "KES", amount: 0n, openingDate: "2024-07-01", cutoverDate: "2024-06-30", legacyId: "OB3", batchId: randomUUID() })),
+    ).rejects.toMatchObject(pgError(/legacy_balance_dates/));
+    for (const table of [legacyAdjustment, legacyBalance]) {
+      expect(await asB((tx) => tx.select().from(table))).toEqual([]);
+      expect(await t.app.select().from(table)).toEqual([]);
+      expect((await asA((tx) => tx.select().from(table))).length).toBeGreaterThan(0);
+    }
+    await expect(asA((tx) => tx.execute(sql`update billing.legacy_adjustment set reason = 'x'`))).rejects.toMatchObject(pgError(/permission denied/));
+    await expect(asA((tx) => tx.execute(sql`delete from billing.legacy_balance`))).rejects.toMatchObject(pgError(/permission denied/));
+  });
+});
+
 async function issue(tx: Transaction, org: string, amounts: bigint[], over: Partial<typeof document.$inferInsert> = {}) {
   const total = amounts.reduce((a, b) => a + b, 0n);
   const id = randomUUID();
@@ -65,7 +122,7 @@ async function issue(tx: Transaction, org: string, amounts: bigint[], over: Part
 async function post(
   tx: Transaction,
   org: string,
-  entries: { side: "debit" | "credit"; amount: bigint; ledgerAccount?: "receivable" | "revenue" | "cash_clearing" }[],
+  entries: { side: "debit" | "credit"; amount: bigint; ledgerAccount?: "receivable" | "revenue" | "cash_clearing" | "opening_clearing" }[],
   header: Partial<typeof ledgerTransaction.$inferInsert> = {},
 ) {
   const id = randomUUID();
@@ -100,7 +157,7 @@ describe("billing schema", () => {
     const rows = await t.admin.execute<{ relname: string; relrowsecurity: boolean }>(
       sql`select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'billing' and c.relkind = 'r'`,
     );
-    expect(rows.map((r) => r.relname).sort()).toEqual(["cycle", "cycle_account", "cycle_event", "cycle_outcome", "cycle_review", "document", "document_line", "ledger_entry", "ledger_transaction", "payment_allocation", "revenue_case"]);
+    expect(rows.map((r) => r.relname).sort()).toEqual(["cycle", "cycle_account", "cycle_event", "cycle_outcome", "cycle_review", "document", "document_line", "ledger_entry", "ledger_transaction", "legacy_adjustment", "legacy_balance", "payment_allocation", "revenue_case"]);
     expect(rows.filter((r) => !r.relrowsecurity)).toEqual([]);
   });
 
