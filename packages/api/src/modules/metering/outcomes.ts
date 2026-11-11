@@ -12,7 +12,7 @@ import { servicePointOf } from "../accounts";
 import { readingAttempted } from "./events-policy";
 import { applyMissPolicy, consecutiveMisses } from "./policy";
 import { meteringOutcomesSetting } from "./policy-settings";
-import { queryReadings, readingById, type ReadingView } from "./reads";
+import { readingById, type ReadingView } from "./reads";
 import { recordReading } from "./readings";
 import { fingerprintOf, ID_REUSED } from "./steps";
 
