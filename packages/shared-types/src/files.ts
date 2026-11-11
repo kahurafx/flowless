@@ -1,5 +1,5 @@
 /** The file service (K-08): photos, evidence and documents attached to a record. */
-export const FILE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"] as const;
+export const FILE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf", "text/csv"] as const;
 export type FileMimeType = (typeof FILE_MIME_TYPES)[number];
 
 export const FILE_STATUSES = ["pending", "uploaded"] as const;

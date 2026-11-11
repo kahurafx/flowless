@@ -8,6 +8,7 @@ import { dispatchOutbox } from "./kernel/events";
 import { consumers, jobs } from "./wiring";
 import { runJobs } from "./kernel/jobs";
 import { sweepDataQuality, sweepStaleAccounts } from "./modules/accounts";
+import { sweepProviderPolling } from "./modules/payments";
 import { sweepOverdueWorkOrders } from "./modules/work-orders";
 import { addMember, callerFor, callPath, procedures, type Member } from "./test-support";
 
@@ -96,6 +97,7 @@ describe("module combination matrix", () => {
       await expect(sweepOverdueWorkOrders(t.app)).resolves.toBeTypeOf("number");
       await expect(sweepStaleAccounts(t.app)).resolves.toBeTypeOf("number");
       await expect(sweepDataQuality(t.app)).resolves.toBeTypeOf("number");
+      await expect(sweepProviderPolling(t.app)).resolves.toBeTypeOf("number");
     });
   }
 });

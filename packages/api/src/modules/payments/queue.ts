@@ -5,6 +5,7 @@ import { TRPCError } from "@trpc/server";
 import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { accountCandidates, accountRefsById, visibleAccountIds, type AccountCandidate, type Viewer } from "../accounts";
+import { openClaimCounts } from "./claims";
 import { receiptOf } from "./receipts";
 import { eventById, latestTransition, transitionsOf, type TransitionRow } from "./store";
 
@@ -47,6 +48,8 @@ export interface QueueItem {
   accountNumber: string | null;
   customerName: string | null;
   transactionId: string | null;
+  /** Open claims by transaction code waiting on this payment's reference (P-07). */
+  openClaims: number;
 }
 
 const current = (t = paymentTransition) =>
@@ -100,6 +103,7 @@ export async function listPayments(tx: Transaction, viewer: Viewer, rawInput: Qu
     .limit(input.limit + 1);
   const page = rows.slice(0, input.limit);
   const refs = await accountRefsById(tx, page.flatMap((r) => (r.transition.accountId ? [r.transition.accountId] : [])));
+  const claims = await openClaimCounts(tx, page.map((r) => r.event.providerReference));
   const items = page.map(({ event, transition }): QueueItem => {
     const ref = transition.accountId ? refs.get(transition.accountId) : undefined;
     return {
@@ -121,6 +125,7 @@ export async function listPayments(tx: Transaction, viewer: Viewer, rawInput: Qu
       accountNumber: ref?.number ?? null,
       customerName: ref?.customerName ?? null,
       transactionId: transition.transactionId,
+      openClaims: claims.get(event.providerReference) ?? 0,
     };
   });
   const last = page[page.length - 1];
@@ -178,6 +183,7 @@ export async function paymentDetail(tx: Transaction, viewer: Viewer, eventId: st
     accountNumber: ref?.number ?? null,
     customerName: ref?.customerName ?? null,
     transactionId: last.transactionId,
+    openClaims: (await openClaimCounts(tx, [event.providerReference])).get(event.providerReference) ?? 0,
   };
   const candidates = last.accountId ? [] : await accountCandidates(tx, { phone: event.payerPhone, name: event.payerName });
   const receipt = await receiptOf(tx, eventId);

@@ -10,7 +10,7 @@ import { formatWhen } from "@/lib/dates";
 import { formatPosition } from "@/lib/position-format";
 import { announceFile, confirmFile, removeFile } from "../actions";
 
-const isMime = (type: string): type is FileMimeType => (FILE_MIME_TYPES as readonly string[]).includes(type);
+const isMime = (type: string): type is FileMimeType => type !== "text/csv" && (FILE_MIME_TYPES as readonly string[]).includes(type);
 
 /** The device position for a photo, if it is already allowed; never prompts on its own. */
 function currentPosition(): Promise<{ latitude: number; longitude: number } | undefined> {

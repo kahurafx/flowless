@@ -1,7 +1,7 @@
 import type { Transaction } from "@flowless/db";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import type { UserActionEnv } from "../../kernel/action-env";
+import type { ActionEnv, UserActionEnv } from "../../kernel/action-env";
 import { openExceptionsByKey, raiseException, resolveByDedupeKey } from "../../kernel/exception-store";
 import { accountCandidates, accountRefsById, visibleAccountIds, type AccountCandidate, type Viewer } from "../accounts";
 import { postMatched, type PostOutcome } from "./post";
@@ -46,6 +46,14 @@ async function requireUnmatched(env: UserActionEnv, eventId: string) {
   return event;
 }
 
+/** Moves an unmatched payment to an account, closes its suspense exception and posts it. Shared with claims (P-07). */
+export async function assignToAccount(env: ActionEnv, event: EventRow, accountId: string, accountNumber: string, reason: string, detail: Record<string, unknown>): Promise<PostOutcome> {
+  await moveTo(env, event, "matched", { accountId, reason, detail: { ...detail, accountNumber } });
+  await env.audit({ action: "payments.suspense_assigned", subjectType: "payment", subjectId: event.id, after: { accountId, accountNumber }, reason });
+  await resolveByDedupeKey(env.tx, unmatchedKey(event.id), `Assigned to account ${accountNumber}`);
+  return postMatched(env, event.id);
+}
+
 /** Assigns an unmatched payment to an account chosen by staff, then posts it. The account must be one the viewer can see (K-03). */
 export async function assignSuspense(env: UserActionEnv, viewer: Viewer, input: z.infer<typeof assignInputSchema>): Promise<{ eventId: string; accountId: string; posting: PostOutcome }> {
   const { tx } = env;
@@ -53,14 +61,7 @@ export async function assignSuspense(env: UserActionEnv, viewer: Viewer, input: 
   const ref = (await accountRefsById(tx, [input.accountId])).get(input.accountId);
   if (!ref) throw new TRPCError({ code: "NOT_FOUND", message: "Account not found" });
   if (viewer.scope.kind !== "all" && !(await visibleAccountIds(tx, viewer)).includes(input.accountId)) throw new TRPCError({ code: "NOT_FOUND", message: "Account not found" });
-  await moveTo(env, event, "matched", {
-    accountId: input.accountId,
-    reason: input.reason,
-    detail: { resolution: "assigned_by_staff", accountNumber: ref.number, resolvedByUserId: env.actor.userId },
-  });
-  await env.audit({ action: "payments.suspense_assigned", subjectType: "payment", subjectId: event.id, after: { accountId: input.accountId, accountNumber: ref.number }, reason: input.reason });
-  await resolveByDedupeKey(tx, unmatchedKey(event.id), `Assigned to account ${ref.number}`);
-  const posting = await postMatched(env, event.id);
+  const posting = await assignToAccount(env, event, input.accountId, ref.number, input.reason, { resolution: "assigned_by_staff", resolvedByUserId: env.actor.userId });
   return { eventId: event.id, accountId: input.accountId, posting };
 }
 

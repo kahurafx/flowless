@@ -20,7 +20,7 @@ export { defineFileSubject, type FileSubjectDef } from "./kernel/file-subjects";
 export { sweepOverdueWorkOrders } from "./modules/work-orders";
 export { sweepDataQuality, sweepStaleAccounts } from "./modules/accounts";
 export { scheduleReconciliation } from "./modules/payments";
-export { receiveCallback, type CallbackInput, type CallbackResponse } from "./modules/payments";
+export { receiveCallback, sweepProviderPolling, type CallbackInput, type CallbackResponse } from "./modules/payments";
 export { createMemoryStorage, createS3Storage, storageFromEnv, type Storage } from "./kernel/storage";
 export { notificationRequested, notify, type Notify, type NotifyResult } from "./kernel/notification-store";
 export { supportSession } from "./kernel/support";

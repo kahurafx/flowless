@@ -1,7 +1,7 @@
 "use server";
 
 import { clientErrorMessage } from "@flowless/api";
-import type { WorkOrderOutcome, WorkPriority } from "@flowless/shared-types";
+import type { FileMimeType, WorkOrderOutcome, WorkPriority } from "@flowless/shared-types";
 import { refresh } from "next/cache";
 import { getApi } from "@/data/session";
 
@@ -98,7 +98,7 @@ export async function announceFile(input: {
   id: string;
   workOrderId: string;
   fileName: string;
-  mimeType: "image/jpeg" | "image/png" | "image/webp" | "image/heic" | "application/pdf";
+  mimeType: FileMimeType;
   sizeBytes: number;
   position?: Position;
   capturedAt?: string;

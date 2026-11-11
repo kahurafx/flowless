@@ -5,6 +5,11 @@ import { processCallbackJob } from "./process-callback";
 import { reconcileDayJob } from "./reconciliation";
 import { reconciliationSetting } from "./reconcile";
 import { paymentsReports } from "./reports";
+import { pollingSetting, pollProviderJob } from "./polling";
+import { statementFormatSetting } from "./statement-format";
+import { statementFileSubject } from "./statements";
+import { registerProviderReportSource } from "./provider-report";
+import { statementReportSource } from "./statement-source";
 
 /*
  * The Payments module's published interface (NF-30): what `root.ts` and the kernel registries
@@ -34,6 +39,13 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.job(reconcileDayJob);
   kernel.setting(reconciliationSetting);
   for (const report of paymentsReports) kernel.report(report);
+  // P6-5: polling and statement import.
+  kernel.setting(pollingSetting);
+  kernel.setting(statementFormatSetting);
+  kernel.job(pollProviderJob);
+  kernel.fileSubject(statementFileSubject);
+  // P6-5 feeds P6-8's reconciliation: imported bank statements are the provider side for the channels they cover.
+  registerProviderReportSource(statementReportSource);
 }
 
 // Provider adapters, callbacks and credentials (P6-4): the web route handlers call `receiveCallback`.
@@ -47,3 +59,9 @@ export { reconcileDay, reconciliationSetting, type ReconcileSummary } from "./re
 export { reconcileDayJob, scheduleReconciliation, acceptDiscrepancy } from "./reconciliation";
 export { registerProviderReportSource, setProviderReportSources, providerReportSources, type ProviderReport, type ProviderReportSource, type ProviderReportContext } from "./provider-report";
 export { paymentsReports, reconciliationSummary, reconciliationItems } from "./reports";
+// P6-5 backstops: polling sweep (worker), statement import, claim by transaction code (Portal / Collections read).
+export { sweepProviderPolling, pollingSetting, type PollSummary } from "./polling";
+export { statementFormatSetting, parseStatement, type StatementFormat } from "./statement-format";
+export { claimPayment, pendingClaimsByAccount, type ClaimInput, type ClaimResult, type PendingClaim } from "./claims";
+export { commitStatement, previewStatement, stageStatement, type BatchSummary } from "./statements";
+export { statementReportSource, STATEMENT_SOURCE_NAME } from "./statement-source";

@@ -5,6 +5,8 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { ActionEnv } from "../../kernel/action-env";
 import { accountByNumber, accountCandidates, type AccountCandidate } from "../accounts";
+import { originalByReference, paymentByAlias, recordAliases, suspectedStkDuplicate } from "./aliases";
+import { resolveClaimsOnArrival } from "./claims";
 import { paymentRecorded } from "./events";
 import { postMatched, type PostOutcome } from "./post";
 import { raiseUnmatched } from "./suspense";
@@ -36,6 +38,10 @@ export const ingestInputSchema = z.object({
   occurredAt: z.date().optional(),
   /** `initiated` or `pending` for a push awaiting the customer; default `received`. */
   state: z.enum(["initiated", "pending", "received"]).default("received"),
+  /** Other references the provider reports this payment under (the M-Pesa receipt number of an STK push). */
+  aliasReferences: z.array(z.string().trim().min(1).max(200)).max(5).optional(),
+  /** How a push was completed; polling is remembered so a later C2B confirmation of the same money can be held. */
+  via: z.enum(["callback", "polling", "statement"]).optional(),
 });
 export type IngestInput = z.input<typeof ingestInputSchema>;
 
@@ -51,7 +57,13 @@ export interface IngestResult {
   duplicateOfEventId: string | null;
 }
 
-async function matchAndPost(env: ActionEnv, event: EventRow, accountReference: string | null | undefined): Promise<Omit<IngestResult, "outcome" | "duplicateOfEventId">> {
+async function matchAndPost(env: ActionEnv, event: EventRow, accountReference: string | null | undefined, hold?: string): Promise<Omit<IngestResult, "outcome" | "duplicateOfEventId">> {
+  if (hold) {
+    await moveTo(env, event, "unmatched", { reason: hold, detail: { held: true, accountReference: accountReference ?? null } });
+    await raiseUnmatched(env, event, hold);
+    const candidates = await accountCandidates(env.tx, { phone: event.payerPhone, name: event.payerName });
+    return { eventId: event.id, state: "unmatched", accountId: null, posting: null, candidates };
+  }
   const found = accountReference ? await accountByNumber(env.tx, accountReference) : null;
   if (!found) {
     await moveTo(env, event, "unmatched", {
@@ -72,22 +84,39 @@ export async function ingestPayment(env: ActionEnv, rawInput: IngestInput): Prom
   const { tx, organizationId } = env;
   await lockPayment(tx, `${organizationId}:${input.channel}:${input.providerReference}`);
 
-  const [original] = await tx
+  const [direct] = await tx
     .select()
     .from(paymentEvent)
     .where(and(eq(paymentEvent.channel, input.channel), eq(paymentEvent.providerReference, input.providerReference), isNull(paymentEvent.duplicateOfEventId)));
+  // A reference that is another name for a payment we hold (an STK receipt number arriving as a C2B confirmation) is a repeat of it.
+  const original = direct ?? (await paymentByAlias(tx, input.providerReference));
 
   if (original) {
     const last = await latestTransition(tx, original.id);
     // The callback for a push we sent: the same reference moving on, not a repeat.
-    if ((last?.toState === "initiated" || last?.toState === "pending") && input.state === "received") {
+    if (direct && (last?.toState === "initiated" || last?.toState === "pending") && input.state === "received") {
       if (original.amount !== input.amount || original.currency !== input.currency) {
         throw new TRPCError({ code: "CONFLICT", message: "The amount or currency differs from the payment initiated under that reference" });
       }
-      await moveTo(env, original, "received", { reason: "Provider confirmed", detail: { payload: input.payload } });
+      // The same money already arrived under the receipt number (the C2B confirmation came first): settle the push, never post twice.
+      for (const alias of input.aliasReferences ?? []) {
+        const settled = await originalByReference(tx, alias);
+        if (settled && settled.id !== original.id) {
+          await moveTo(env, original, "failed", {
+            reason: `Settled as ${settled.channel} payment ${settled.providerReference}`,
+            detail: { settledByEventId: settled.id, receiptNumber: alias, payload: input.payload },
+          });
+          return { eventId: original.id, outcome: "duplicate", state: "failed", accountId: null, posting: null, candidates: [], duplicateOfEventId: settled.id };
+        }
+      }
+      await moveTo(env, original, "received", { reason: "Provider confirmed", detail: { payload: input.payload, ...(input.via ? { via: input.via } : {}) } });
+      await recordAliases(tx, organizationId, original.id, input.aliasReferences);
       const matched = await matchAndPost(env, original, input.accountReference ?? original.accountReference);
+      await resolveClaimsOnArrival(env, original, matched.accountId);
       return { ...matched, outcome: "advanced", duplicateOfEventId: null };
     }
+    // A late callback for a payment already completed (by polling, say) still teaches us its receipt number.
+    if (direct) await recordAliases(tx, organizationId, original.id, input.aliasReferences);
     // A repeat: kept as its own raw event, flagged, never posted (P-02).
     const [repeat] = await tx
       .insert(paymentEvent)
@@ -136,7 +165,14 @@ export async function ingestPayment(env: ActionEnv, rawInput: IngestInput): Prom
   if (input.state !== "received") {
     return { eventId: event!.id, outcome: "recorded", state: input.state, accountId: null, posting: null, candidates: [], duplicateOfEventId: null };
   }
-  const matched = await matchAndPost(env, event!, input.accountReference);
+  const suspect = await suspectedStkDuplicate(tx, organizationId, event!);
+  const matched = await matchAndPost(
+    env,
+    event!,
+    input.accountReference,
+    suspect ? `Possible repeat of M-Pesa push payment ${suspect.providerReference} (same amount and account within 24 hours, completed by polling): assign or reject` : undefined,
+  );
+  await resolveClaimsOnArrival(env, event!, matched.accountId);
   return { ...matched, outcome: "recorded", duplicateOfEventId: null };
 }
 

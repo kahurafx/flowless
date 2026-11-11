@@ -15,6 +15,9 @@ import { todayIn } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { readSetting } from "../../kernel/config-store";
 import { regionalSetting } from "../../kernel/regional";
+import { claimInputSchema, claimPayment, confirmClaim, decideClaimSchema, listClaims, listClaimsSchema, rejectClaim } from "./claims";
+import { batchInputSchema, commitInputSchema, commitStatement, listStatements, previewStatement, stageInputSchema, stageStatement, statementDetail } from "./statements";
+import { defaultStorage } from "../../kernel/storage";
 import { reverseInputSchema, reversePaymentEvent } from "./reverse";
 
 const idInput = z.object({ paymentEventId: z.uuid() });
@@ -93,6 +96,21 @@ export const paymentsRouter = router({
     }),
     /** Accepts a discrepancy with a reason (audited). */
     accept: p.reverse.input(acceptInput).mutation(({ ctx, input }) => (wholeOrganization(ctx.viewer), acceptDiscrepancy(procedureEnv(ctx), input))),
+  }),
+  /** P-07: claims by transaction code. Staff record one for a caller, list them, and confirm or reject with a reason. */
+  claims: router({
+    list: p.read.input(listClaimsSchema.default({ status: "open", limit: 50 })).query(({ ctx, input }) => listClaims(ctx.tx, ctx.viewer, input)),
+    record: p.receipt.input(claimInputSchema).mutation(({ ctx, input }) => claimPayment(procedureEnv(ctx), input)),
+    confirm: p.allocate.input(decideClaimSchema).mutation(({ ctx, input }) => confirmClaim(procedureEnv(ctx), ctx.viewer, input)),
+    reject: p.allocate.input(decideClaimSchema).mutation(({ ctx, input }) => rejectClaim(procedureEnv(ctx), input)),
+  }),
+  /** P-01, P-07: bank statement import. Upload the CSV as a `payment_statement` file whose id is the batch id, then stage, preview (dry run) and commit. */
+  statements: router({
+    list: p.read.query(({ ctx }) => listStatements(ctx.tx, ctx.viewer.scope)),
+    get: p.read.input(batchInputSchema).query(({ ctx, input }) => statementDetail(ctx.tx, ctx.viewer.scope, input.batchId)),
+    stage: p.reverse.input(stageInputSchema).mutation(({ ctx, input }) => stageStatement(procedureEnv(ctx), ctx.storage ?? defaultStorage(), ctx.viewer.scope, input)),
+    preview: p.reverse.input(batchInputSchema).query(({ ctx, input }) => previewStatement(ctx.tx, ctx.viewer.scope, input.batchId)),
+    commit: p.reverse.input(commitInputSchema).mutation(({ ctx, input }) => commitStatement(procedureEnv(ctx), ctx.viewer.scope, input)),
   }),
   receipts: router({
     /** P-09: a cashier records cash, cheque or bulk with channel and reference. Large ones wait for approval. */

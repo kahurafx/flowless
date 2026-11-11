@@ -322,3 +322,180 @@ export const reconciliationResolution = payments.table(
     tenantPolicy(t.organizationId),
   ],
 );
+
+/**
+ * Other references a provider reports one payment under (P6-5): an STK push is recorded under
+ * its CheckoutRequestID, and the same money later arrives as a C2B confirmation under the M-Pesa
+ * receipt number. Insert-only; a reference is an alias of at most one payment per organization.
+ */
+export const paymentAlias = payments.table(
+  "payment_alias",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    paymentEventId: uuid("payment_event_id").notNull(),
+    reference: text("reference").notNull(),
+    kind: text("kind").notNull().default("receipt_number"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("payment_alias_reference_unique").on(t.organizationId, t.reference),
+    foreignKey({ name: "payment_alias_event_fk", columns: [t.organizationId, t.paymentEventId], foreignColumns: [paymentEvent.organizationId, paymentEvent.id] }),
+    index("payment_alias_event_idx").on(t.organizationId, t.paymentEventId),
+    check("payment_alias_reference_present", sql`length(btrim(${t.reference})) > 0 and ${t.reference} = btrim(${t.reference})`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/** The channels a bank statement file may be recorded under (P-01): same channel as the API so a reference is one payment. */
+export const STATEMENT_CHANNELS = ["bank", "card", "mpesa_c2b"] as const;
+export const STATEMENT_OUTCOMES = ["recorded", "advanced", "duplicate", "rejected", "skipped", "failed"] as const;
+
+/**
+ * A bank statement upload (P-01, P-07), insert-only. `id` is minted by the client so staging
+ * again is a replay; `format` is the column mapping in force when the file was read (a later
+ * change of the setting does not rewrite history). The counts are of the parsed rows.
+ */
+export const statementBatch = payments.table(
+  "statement_batch",
+  {
+    id: uuid("id").primaryKey(),
+    organizationId: organizationId(),
+    /** The file in the kernel's file service (opaque). */
+    fileId: uuid("file_id").notNull(),
+    fileName: text("file_name").notNull(),
+    channel: text("channel", { enum: STATEMENT_CHANNELS }).notNull(),
+    format: jsonb("format").$type<Record<string, unknown>>().notNull(),
+    rowCount: integer("row_count").notNull(),
+    validCount: integer("valid_count").notNull(),
+    errorCount: integer("error_count").notNull(),
+    skippedCount: integer("skipped_count").notNull(),
+    createdByUserId: uuid("created_by_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("statement_batch_organization_id_id_unique").on(t.organizationId, t.id),
+    check("statement_batch_channel_valid", oneOf(t.channel, STATEMENT_CHANNELS)),
+    check("statement_batch_counts", sql`${t.rowCount} >= 0 and ${t.validCount} + ${t.errorCount} + ${t.skippedCount} = ${t.rowCount}`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/** One line of a staged statement: the raw text, what was read from it and what was wrong with it. Insert-only. */
+export const statementRow = payments.table(
+  "statement_row",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    batchId: uuid("batch_id").notNull(),
+    /** 1-based line number in the file. */
+    rowNumber: integer("row_number").notNull(),
+    raw: text("raw").notNull(),
+    reference: text("reference"),
+    amount: bigint("amount", { mode: "bigint" }),
+    currency: text("currency"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }),
+    accountReference: text("account_reference"),
+    payerName: text("payer_name"),
+    payerPhone: text("payer_phone"),
+    errors: jsonb("errors").$type<string[]>().notNull().default([]),
+    /** Set for a line that is not a payment (a debit, a blank). */
+    skipReason: text("skip_reason"),
+  },
+  (t) => [
+    unique("statement_row_unique").on(t.organizationId, t.batchId, t.rowNumber),
+    foreignKey({ name: "statement_row_batch_fk", columns: [t.organizationId, t.batchId], foreignColumns: [statementBatch.organizationId, statementBatch.id] }),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/** A batch is committed at most once. Insert-only. */
+export const statementCommit = payments.table(
+  "statement_commit",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    batchId: uuid("batch_id").notNull(),
+    committedByUserId: uuid("committed_by_user_id").notNull(),
+    committedAt: timestamp("committed_at", { withTimezone: true }).notNull().defaultNow(),
+    summary: jsonb("summary").$type<Record<string, number>>().notNull().default({}),
+  },
+  (t) => [
+    unique("statement_commit_batch_unique").on(t.organizationId, t.batchId),
+    foreignKey({ name: "statement_commit_batch_fk", columns: [t.organizationId, t.batchId], foreignColumns: [statementBatch.organizationId, statementBatch.id] }),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/** What committing did with each line (P-07): the payment it became, or why it did not. Insert-only. */
+export const statementRowOutcome = payments.table(
+  "statement_row_outcome",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    batchId: uuid("batch_id").notNull(),
+    rowNumber: integer("row_number").notNull(),
+    outcome: text("outcome", { enum: STATEMENT_OUTCOMES }).notNull(),
+    paymentEventId: uuid("payment_event_id"),
+    detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("statement_row_outcome_unique").on(t.organizationId, t.batchId, t.rowNumber),
+    foreignKey({ name: "statement_row_outcome_row_fk", columns: [t.organizationId, t.batchId, t.rowNumber], foreignColumns: [statementRow.organizationId, statementRow.batchId, statementRow.rowNumber] }),
+    check("statement_row_outcome_valid", oneOf(t.outcome, STATEMENT_OUTCOMES)),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * A claim by transaction code (P-07): someone says a provider code is their payment for an
+ * account. Insert-only; whether it is open is the absence of a resolution. The code may not
+ * have arrived yet, so there is no foreign key to a payment: the claim is matched to a payment
+ * by reference when read. `account_id` is the account the number resolved to when claimed.
+ */
+export const paymentClaim = payments.table(
+  "payment_claim",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    /** Trimmed, upper case. */
+    transactionCode: text("transaction_code").notNull(),
+    /** The account number as claimed, trimmed, upper case. */
+    accountNumber: text("account_number").notNull(),
+    accountId: uuid("account_id"),
+    claimedByUserId: uuid("claimed_by_user_id"),
+    source: text("source", { enum: PAYMENT_SOURCES }).notNull(),
+    note: text("note").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("payment_claim_organization_id_id_unique").on(t.organizationId, t.id),
+    index("payment_claim_code_idx").on(t.organizationId, t.transactionCode),
+    index("payment_claim_account_idx").on(t.organizationId, t.accountId).where(sql`${t.accountId} is not null`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+export const CLAIM_OUTCOMES = ["confirmed", "rejected", "superseded"] as const;
+
+/** How a claim ended (one per claim, insert-only). */
+export const paymentClaimResolution = payments.table(
+  "payment_claim_resolution",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    claimId: uuid("claim_id").notNull(),
+    outcome: text("outcome", { enum: CLAIM_OUTCOMES }).notNull(),
+    paymentEventId: uuid("payment_event_id"),
+    decidedByUserId: uuid("decided_by_user_id"),
+    reason: text("reason").notNull().default(""),
+    decidedAt: timestamp("decided_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("payment_claim_resolution_claim_unique").on(t.organizationId, t.claimId),
+    foreignKey({ name: "payment_claim_resolution_claim_fk", columns: [t.organizationId, t.claimId], foreignColumns: [paymentClaim.organizationId, paymentClaim.id] }),
+    check("payment_claim_resolution_outcome_valid", oneOf(t.outcome, CLAIM_OUTCOMES)),
+    tenantPolicy(t.organizationId),
+  ],
+);

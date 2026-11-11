@@ -34,8 +34,16 @@ describe("wiring", () => {
     expect(jobs.map((j) => j.type)).toContain("payments.reconcile_day");
   });
 
+  it("registers Payments' backstops: the polling job, its settings and the statement file subject", () => {
+    expect(jobs.map((j) => j.type)).toContain("payments.poll_provider");
+    const keys = settings.map((s) => s.key);
+    expect(keys).toContain("payments.polling");
+    expect(keys).toContain("payments.statement_format");
+    expect(fileSubjects.map((s) => s.kind)).toContain("payment_statement");
+  });
+
   it("registers file subjects, reports and approval kinds", () => {
-    expect(fileSubjects.map((s) => s.kind)).toHaveLength(3);
+    expect(fileSubjects.map((s) => s.kind)).toHaveLength(4);
     expect(fileSubjects.map((s) => s.kind)).toContain("reading");
     expect(fileSubjects.map((s) => s.kind)).toContain("work_order");
     expect(reports.map((r) => r.key)).toEqual([

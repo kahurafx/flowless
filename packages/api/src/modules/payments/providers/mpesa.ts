@@ -146,6 +146,7 @@ export const mpesaAdapter: ProviderAdapter<MpesaCredentials> = {
       const date = item("TransactionDate");
       if (amount === undefined) throw new Error("STK callback has no Amount");
       const phone = item("PhoneNumber");
+      const receipt = item("MpesaReceiptNumber");
       return {
         type: "payment",
         payment: {
@@ -158,6 +159,9 @@ export const mpesaAdapter: ProviderAdapter<MpesaCredentials> = {
           payload,
           occurredAt: date === undefined ? request.now : eatToDate(date),
           state: "received",
+          // The M-Pesa receipt number is the same money's name in a C2B confirmation: remembered as an alias (P6-5).
+          ...(receipt === undefined ? {} : { aliasReferences: [String(receipt)] }),
+          via: "callback",
         },
       };
     }

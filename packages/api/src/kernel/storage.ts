@@ -13,18 +13,32 @@ export interface Storage {
   /** null when there is no such object. */
   head(key: string): Promise<{ sizeBytes: number } | null>;
   delete(key: string): Promise<void>;
+  /** The object's bytes (server-side reads such as a statement import); null when there is no such object or only its size is known. */
+  get(key: string): Promise<Uint8Array | null>;
 }
 
-/** For tests: remembers what was "uploaded" via `put`. */
+/** For tests: remembers what was "uploaded" via `put` (size only) or `putBytes` (content too). */
 export function createMemoryStorage() {
   const objects = new Map<string, number>();
+  const contents = new Map<string, Uint8Array>();
   const storage: Storage = {
     presignPut: async (key) => ({ url: `memory://${key}`, headers: {} }),
     presignGet: async (key) => `memory://${key}`,
     head: async (key) => (objects.has(key) ? { sizeBytes: objects.get(key)! } : null),
-    delete: async (key) => void objects.delete(key),
+    delete: async (key) => {
+      objects.delete(key);
+      contents.delete(key);
+    },
+    get: async (key) => contents.get(key) ?? null,
   };
-  return { storage, put: (key: string, sizeBytes: number) => void objects.set(key, sizeBytes) };
+  return {
+    storage,
+    put: (key: string, sizeBytes: number) => void objects.set(key, sizeBytes),
+    putBytes: (key: string, bytes: Uint8Array) => {
+      objects.set(key, bytes.length);
+      contents.set(key, bytes);
+    },
+  };
 }
 
 export type S3StorageConfig = {
@@ -69,6 +83,15 @@ export function createS3Storage(config: S3StorageConfig): Storage {
     },
     async delete(key) {
       await client.send(new DeleteObjectCommand({ Bucket, Key: key }));
+    },
+    async get(key) {
+      try {
+        const out = await client.send(new GetObjectCommand({ Bucket, Key: key }));
+        return out.Body ? await out.Body.transformToByteArray() : null;
+      } catch (err) {
+        if (err instanceof S3ServiceException && (err.$metadata.httpStatusCode === 404 || err.name === "NoSuchKey")) return null;
+        throw err;
+      }
     },
   };
 }

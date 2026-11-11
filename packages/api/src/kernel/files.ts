@@ -231,3 +231,21 @@ export function createFilesRouter(subjects: readonly FileSubjectDef[]) {
 }
 
 export const filesRouter = createFilesRouter(fileSubjects);
+
+/**
+ * The published server-side read of an uploaded file (a statement import reads its CSV): the
+ * file must be `uploaded` and attached to exactly this subject, in the caller's organization
+ * (RLS). The caller has already authorized the subject. Returns the bytes.
+ */
+export async function readUploadedFile(
+  tx: Transaction,
+  storage: Storage,
+  where: { fileId: string; subjectKind: string; subjectId: string },
+): Promise<{ fileName: string; bytes: Uint8Array }> {
+  const [row] = await tx.select().from(file).where(and(eq(file.id, where.fileId), eq(file.subjectKind, where.subjectKind), eq(file.subjectId, where.subjectId)));
+  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "File not found" });
+  if (row.status !== "uploaded") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The file hasn't finished uploading" });
+  const bytes = await storage.get(row.storageKey);
+  if (!bytes) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The file's contents are not available" });
+  return { fileName: row.fileName, bytes };
+}
