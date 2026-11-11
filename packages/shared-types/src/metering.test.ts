@@ -32,9 +32,9 @@ describe("meter lifecycle (M-01)", () => {
 });
 
 describe("reading flags (M-05)", () => {
-  it("treats unknown flags as blocking and only the two advisory ones as not", () => {
+  it("treats unknown flags as blocking and only the advisory ones as not", () => {
     expect(isBlockingFlag("SOMETHING_NEW")).toBe(true);
-    expect(Object.entries(READING_FLAGS).filter(([, f]) => !f.blocking).map(([k]) => k).sort()).toEqual(["CLOSED_PERIOD", "ZERO_CONSUMPTION"]);
+    expect(Object.entries(READING_FLAGS).filter(([, f]) => !f.blocking).map(([k]) => k).sort()).toEqual(["AGREES_WITH_STAFF", "CLOSED_PERIOD", "ZERO_CONSUMPTION"]);
   });
 
   it("counts a wrap of the dial", () => {

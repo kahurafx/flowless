@@ -73,6 +73,8 @@ export const exceptionTypeLabel: Record<ExceptionType, string> = {
   IMPORT_FAILURE: "Data import",
   WEBHOOK_FAILURE: "Webhook delivery",
   READING_EXCEPTION: "Reading",
+  READING_DISAGREEMENT: "Reading disagreement",
+  COMPLAINT_OPEN: "Customer complaint",
   UNMATCHED_PAYMENT: "Unmatched payment",
   UNDELIVERED_MESSAGE: "Undelivered message",
   STALE_ACTIVATION: "Stale activation",

@@ -16,6 +16,7 @@
     "@flowless/typescript-config": "workspace:*",
     "@testcontainers/postgresql": "^12.2.1",
     "@types/node": "^24.19.2",
+    "fast-check": "^4.10.2",
     "eslint": "^9",
     "typescript": "^5",
     "vitest": "^5.1.0"

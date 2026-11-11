@@ -56,6 +56,7 @@ export const READING_FLAGS = {
   CYCLE_CONFLICT: { blocking: true, label: "Another reading already exists for this cycle" },
   ZERO_CONSUMPTION: { blocking: false, label: "No consumption since the previous reading" },
   CLOSED_PERIOD: { blocking: false, label: "Read inside a closed billing period" },
+  AGREES_WITH_STAFF: { blocking: false, label: "A customer's reading that agrees with the meter reader's, allowing for the days between" },
 } as const;
 export type ReadingFlag = keyof typeof READING_FLAGS;
 export const READING_FLAG_CODES = Object.keys(READING_FLAGS) as ReadingFlag[];
