@@ -39,6 +39,9 @@ Audit actions `accounts.customer_create/update`, `accounts.contact_add/update/re
 ### Tests
 Tests: `modules/accounts/test/test-support.ts` (`setupAccountsEnv`: tenants A, B and an unlicensed C, roles, a scheme > zone > DMA chain, routes); `test/customers.test.ts` covers customers, contacts (primary demotion and promotion, placeholders, audit only when changed) and duplicates; `test/accounts.test.ts` and `test/service-points.test.ts` the numbers and placement checks.
 
+### Import (Phase 8 M2)
+`import.ts` registers the `customers` and `contacts` loaders (see `modules/migration/CLAUDE.md`). Customers can be deleted only inside an import rollback (migration 0071); audit action `accounts.customer_remove`.
+
 ## Lifecycle (F3a: C-03, C-04, C-06, C-11)
 
 ### Procedures and commands

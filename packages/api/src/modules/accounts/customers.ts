@@ -17,7 +17,7 @@ import { findCustomer, presentAccounts, presentCustomers, toCustomerDto, type Cu
 
 const Name = z.string().trim().min(1).max(200);
 const IdNumber = z.string().trim().min(1).max(40);
-const Language = z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/, "Use a language code such as en, sw or en-KE");
+export const Language = z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/, "Use a language code such as en, sw or en-KE");
 const Notes = z.string().max(4000);
 
 /** National ids and registration numbers are compared without spaces, dots or dashes, in upper case. */

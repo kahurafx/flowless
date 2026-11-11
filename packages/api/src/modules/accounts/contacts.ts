@@ -68,7 +68,7 @@ export async function insertContact(
 }
 
 /** After the primary contact of a channel is removed or becomes a placeholder, the oldest real one takes over. */
-async function promoteNextPrimary(tx: Transaction, customerId: string, channel: ContactChannel): Promise<void> {
+export async function promoteNextPrimary(tx: Transaction, customerId: string, channel: ContactChannel): Promise<void> {
   const rows = await tx
     .select({ id: customerContact.id, isPrimary: customerContact.isPrimary })
     .from(customerContact)

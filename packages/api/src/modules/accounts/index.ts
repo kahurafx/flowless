@@ -1,5 +1,6 @@
 import type { KernelRegistrar } from "../../kernel/registrar";
 import { recordWriteOffDecision as writeOffConsumer, writeOffApproval as writeOffKind } from "./approvals";
+import { accountsImportLoaders } from "./import";
 import { findingsReport, summaryReport } from "./data-quality-queries";
 import { activationSetting as activation, applicationSetting as application, dataQualitySetting as dataQuality, membershipSetting as membership, numberingSetting as numbering, statusRulesSetting as statusRules } from "./settings";
 import { surveyApproval as surveyKind } from "./survey-approval";
@@ -107,4 +108,5 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.consumer(relocationConsumer);
   kernel.report(summaryReport);
   kernel.report(findingsReport);
+  for (const loader of accountsImportLoaders) kernel.importLoader(loader);
 }
