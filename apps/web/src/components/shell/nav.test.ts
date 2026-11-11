@@ -158,3 +158,30 @@ describe("navigation for Payments and Integrations (P6-8)", () => {
     expect(currentHref("/settings/payments/providers", items)).toBe("/settings/payments/providers");
   });
 });
+
+describe("navigation for Communications (C7)", () => {
+  const screens = ["/communications", "/communications/campaigns", "/communications/wallet", "/communications/fallback", "/communications/templates", "/communications/opt-outs"];
+
+  it("shows the Communications screens only with the module and communications:read", () => {
+    expect(hrefs(["communications"], ["communications:read"])).toEqual(expect.arrayContaining(screens));
+    for (const href of screens) {
+      expect(hrefs(["payments"], ["communications:read"])).not.toContain(href);
+      expect(hrefs(["communications"], ["payments:read"])).not.toContain(href);
+    }
+  });
+
+  it("gates settings by settings:manage and the SMS providers by communications:configure", () => {
+    expect(hrefs(["communications"], ["communications:read"])).not.toContain("/settings/communications");
+    expect(hrefs(["communications"], ["settings:manage"])).toContain("/settings/communications");
+    expect(hrefs(["payments"], ["settings:manage"])).not.toContain("/settings/communications");
+    expect(hrefs(["communications"], ["communications:read"])).not.toContain("/settings/communications/providers");
+    expect(hrefs(["communications"], ["communications:configure"])).toContain("/settings/communications/providers");
+  });
+
+  it("marks the most specific Communications item as current", () => {
+    const items = navFor(["communications"], ["communications:read", "settings:manage", "communications:configure"]);
+    expect(currentHref("/communications/abc", items)).toBe("/communications");
+    expect(currentHref("/communications/campaigns/abc", items)).toBe("/communications/campaigns");
+    expect(currentHref("/settings/communications/providers", items)).toBe("/settings/communications/providers");
+  });
+});
