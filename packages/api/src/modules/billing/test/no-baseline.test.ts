@@ -5,7 +5,7 @@ import { setEntitlements } from "../../../kernel/entitlement-store";
 import { drainOutbox } from "../../../kernel/events";
 import { runJobs } from "../../../kernel/jobs";
 import { consumers, jobs } from "../../../wiring";
-import { expectCode, setupBillingEnv, type BillingEnv } from "../../billing/test/test-support";
+import { expectCode, setupBillingEnv, type BillingEnv } from "./test-support";
 
 /*
  * Phase 8 M5, Q-08: an active metered account with no trusted last reading is held NO_BASELINE (an exception with an
