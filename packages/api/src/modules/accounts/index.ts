@@ -38,7 +38,7 @@ export {
 } from "./numbering";
 
 // Billing's reads and system steps (P4-4): status, charges applying now, scope visibility, application invoice and payment references.
-export { accountStatusOf, accountVisibleTo, chargesApplyingTo, recordApplicationInvoiced, recordApplicationPaid, routeServicePointFacts, servicePointOf, servicePointsOf, servicePointOwners, visibleAccountIds, type AccountStatusView, type RouteServicePointFact, type ServicePointView } from "./billing-reads";
+export { accountStatusOf, accountVisibleTo, chargesApplyingTo, recordApplicationInvoiced, recordApplicationPaid, routeServicePointFacts, servicePointCards, servicePointOf, servicePointsOf, servicePointOwners, visibleAccountIds, type AccountStatusView, type RouteServicePointFact, type ServicePointCard, type ServicePointView } from "./billing-reads";
 export type { Viewer } from "./access";
 // Payments (P-03): match on an account number; phone and name candidates are for staff display only.
 export { accountContacts, type AccountContact } from "./contact-reads";

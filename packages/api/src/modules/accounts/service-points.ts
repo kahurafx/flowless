@@ -153,6 +153,34 @@ export function servicePointsRouter(p: AccountsProcedures) {
         return dto;
       }),
 
+    /**
+     * The walking order of a route (U-02): the listed service points get 1, 2, 3 in that order and any other
+     * service point on the route goes back to unsequenced. Takes effect for snapshots taken afterwards; a
+     * snapshot already taken keeps the order it was taken with. Every id must be on the route and in the caller's scope.
+     */
+    setRouteOrder: p.update
+      .input(z.object({ routeId: z.uuid(), servicePointIds: z.array(z.uuid()).max(20_000) }))
+      .mutation(async ({ ctx, input }) => {
+        if (new Set(input.servicePointIds).size !== input.servicePointIds.length) throw new TRPCError({ code: "BAD_REQUEST", message: "A service point is listed twice" });
+        const onRoute = await ctx.tx
+          .select({ id: servicePoint.id, sequence: servicePoint.routeSequence })
+          .from(servicePoint)
+          .where(and(eq(servicePoint.routeId, input.routeId), servicePointInScope(ctx.viewer.scope)))
+          .for("update");
+        const known = new Map(onRoute.map((r) => [r.id, r.sequence]));
+        if (input.servicePointIds.some((id) => !known.has(id))) throw new TRPCError({ code: "NOT_FOUND", message: "Service point not found on that route" });
+        const wanted = new Map(input.servicePointIds.map((id, i) => [id, i + 1]));
+        let changed = 0;
+        for (const [id, was] of known) {
+          const next = wanted.get(id) ?? null;
+          if (next === was) continue;
+          await ctx.tx.update(servicePoint).set({ routeSequence: next, updatedAt: new Date() }).where(eq(servicePoint.id, id));
+          changed++;
+        }
+        if (changed > 0) await ctx.audit({ action: "accounts.route_order_set", subjectType: "route", subjectId: input.routeId, after: { sequenced: wanted.size, changed } });
+        return { routeId: input.routeId, sequenced: wanted.size, changed };
+      }),
+
     get: p.read.input(z.object({ id: z.uuid() })).query(async ({ ctx, input }) => toServicePointDto(await findServicePoint(ctx.tx, ctx.viewer, input.id))),
 
     /** Oldest first; pass the last id of a page as `after` for the next one. */

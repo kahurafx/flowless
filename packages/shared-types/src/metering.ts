@@ -53,6 +53,7 @@ export const READING_FLAGS = {
   BELOW_RANGE: { blocking: true, label: "Consumption is below the expected range" },
   SAME_DAY_DUPLICATE: { blocking: true, label: "Another reading exists for the same day" },
   OUT_OF_SEQUENCE: { blocking: true, label: "Higher than a later reading" },
+  CYCLE_CONFLICT: { blocking: true, label: "Another reader or the office already has a reading for this cycle" },
   ZERO_CONSUMPTION: { blocking: false, label: "No consumption since the previous reading" },
   CLOSED_PERIOD: { blocking: false, label: "Read inside a closed billing period" },
 } as const;

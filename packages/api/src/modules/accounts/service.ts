@@ -157,6 +157,8 @@ export function toServicePointDto(s: ServicePointRow) {
     connectionStatus: s.connectionStatus,
     /** GIS's service connection, by id only. */
     gisConnectionId: s.gisConnectionId,
+    /** Position on the route's walking order; null when unsequenced (U-02). */
+    routeSequence: s.routeSequence,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
   };

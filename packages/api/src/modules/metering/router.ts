@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { procedureEnv } from "../../kernel/action-env";
-import { accountVisibleTo, servicePointOf, visibleAccountIds, type Viewer } from "../accounts";
+import { accountVisibleTo, servicePointCards, servicePointOf, visibleAccountIds, type Viewer } from "../accounts";
 import { router } from "../../trpc";
 import { bulkDueInputSchema, bulkSchedule } from "./bulk";
 import { listSnapshots, readingTasks, snapshotById, snapshotFor, snapshotsInputSchema, takeSnapshot, takeSnapshotInputSchema, type SnapshotView } from "./eligibility";
@@ -186,7 +186,10 @@ export const meteringRouter = router({
       const found = await snapshotById(ctx.tx, input.snapshotId);
       if (!found) throw new TRPCError({ code: "NOT_FOUND", message: "Snapshot not found" });
       const visible = ctx.viewer.scope.kind === "all" ? undefined : new Set(await visibleAccountIds(ctx.tx, ctx.viewer));
-      return readingTasks(ctx.tx, found, visible);
+      const tasks = await readingTasks(ctx.tx, found, visible);
+      // U-02: the technician-safe card (display name and address) from Accounts' published read, scope applied again there.
+      const cards = await servicePointCards(ctx.tx, ctx.viewer, tasks.map((t) => t.servicePointId));
+      return tasks.map((t) => ({ ...t, customerName: cards.get(t.servicePointId)?.customerName ?? null, address: cards.get(t.servicePointId)?.address ?? null }));
     }),
   }),
 

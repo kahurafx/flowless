@@ -250,6 +250,8 @@ export const servicePoint = accounts.table(
     routeId: uuid("route_id"),
     connectionStatus: text("connection_status", { enum: SERVICE_POINT_STATUSES }).notNull().default("PLANNED"),
     gisConnectionId: uuid("gis_connection_id"),
+    /** Position on the route's walking order (U-02): lower is visited first; null means unsequenced. Configuration the organization sets, not a ledger fact. */
+    routeSequence: integer("route_sequence"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     createdByUserId: uuid("created_by_user_id").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -262,6 +264,7 @@ export const servicePoint = accounts.table(
     foreignKey({ name: "service_point_dma_fk", columns: [t.organizationId, t.dmaId], foreignColumns: [area.organizationId, area.id] }),
     foreignKey({ name: "service_point_route_fk", columns: [t.organizationId, t.routeId], foreignColumns: [route.organizationId, route.id] }),
     check("service_point_status_valid", oneOf(t.connectionStatus, SERVICE_POINT_STATUSES)),
+    check("service_point_sequence_positive", sql`${t.routeSequence} is null or ${t.routeSequence} > 0`),
     check("service_point_address_present", sql`length(btrim(${t.address})) > 0`),
     index("service_point_account_idx").on(t.organizationId, t.accountId),
     index("service_point_route_idx").on(t.organizationId, t.routeId).where(sql`${t.routeId} is not null`),

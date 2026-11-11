@@ -1,7 +1,7 @@
 import { meteringReports } from "./reports";
 import type { KernelRegistrar } from "../../kernel/registrar";
 import { meteringImportLoaders } from "./import";
-import { readingFileSubject } from "./files";
+import { attemptFileSubject, readingFileSubject } from "./files";
 import { meteringBulkSetting, meteringMissesSetting, meteringOutcomesSetting, meteringZeroSetting } from "./policy-settings";
 import { closeAndOpenOnRelocation, registerPorts } from "./ports";
 import { meteringValidationSetting } from "./settings";
@@ -41,6 +41,7 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(meteringZeroSetting);
   kernel.setting(meteringBulkSetting);
   kernel.fileSubject(readingFileSubject);
+  kernel.fileSubject(attemptFileSubject);
   for (const report of meteringReports) kernel.report(report);
   kernel.consumer(closeAndOpenOnRelocation);
   for (const loader of meteringImportLoaders) kernel.importLoader(loader);

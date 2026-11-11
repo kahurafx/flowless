@@ -1,0 +1,2 @@
+ALTER TABLE "accounts"."service_point" ADD COLUMN "route_sequence" integer;--> statement-breakpoint
+ALTER TABLE "accounts"."service_point" ADD CONSTRAINT "service_point_sequence_positive" CHECK ("accounts"."service_point"."route_sequence" is null or "accounts"."service_point"."route_sequence" > 0);

@@ -76,6 +76,8 @@ export interface RecordOptions {
    * `voided`, in which case its first status row is `voided`. Only the import loaders pass it.
    */
   legacy?: { voided: boolean };
+  /** Flags the caller found that validation cannot (the attempt flow's CYCLE_CONFLICT); a blocking one keeps the reading out of billing and raises the exception. */
+  extraFlags?: ReadingFlag[];
 }
 
 export type Recorded = { reading: ReadingView; replayed: boolean };
@@ -135,6 +137,14 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
   }
 
   const m = await lockMeter(env.tx, input.meterId);
+  if (input.id) {
+    // The same id may have been inserted while this call waited for the meter (a retry racing its own first try).
+    const [raced] = await env.tx.select().from(reading).where(eq(reading.id, input.id));
+    if (raced) {
+      if (raced.fingerprint !== fingerprint || raced.readerUserId !== env.actor.userId) throw new TRPCError({ code: "CONFLICT", message: ID_REUSED });
+      return { reading: (await readingById(env.tx, raced.id))!, replayed: true };
+    }
+  }
   if (input.readAt.getTime() > Date.now() + FUTURE_SLACK_MS) throw new TRPCError({ code: "BAD_REQUEST", message: "A reading cannot be dated in the future" });
   if (input.value >= 10 ** m.dialDigits) throw new TRPCError({ code: "BAD_REQUEST", message: `A ${m.dialDigits}-digit dial cannot show ${input.value}` });
 
@@ -170,6 +180,7 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
     );
     flags = verdict.flags;
     rollover = verdict.rollover;
+    if (options.extraFlags?.length) flags = [...new Set([...flags, ...options.extraFlags])].sort() as ReadingFlag[];
   }
   const cleared = legacy ? !legacy.voided : !blocks(flags);
 

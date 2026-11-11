@@ -1,10 +1,10 @@
 import type { Transaction } from "@flowless/db";
-import { account, servicePoint } from "@flowless/db/schema/accounts";
+import { account, customer, servicePoint } from "@flowless/db/schema/accounts";
 import type { CommercialStatus, ServiceState } from "@flowless/shared-types";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import type { ActionEnv } from "../../kernel/action-env";
 import { readSetting } from "../../kernel/config-store";
-import { accountVisible, type Viewer } from "./access";
+import { accountVisible, servicePointInScope, type Viewer } from "./access";
 import { advanceApplication } from "./application-steps";
 import { chargesApplying, type ChargesApplying } from "./status-rules";
 import { statusRulesSetting } from "./settings";
@@ -75,7 +75,7 @@ export interface RouteServicePointFact {
   serviceStatus: ServiceState;
   /** C-04: does the organization bill consumption for an account in this state? */
   billsConsumption: boolean;
-  /** Walking sequence on the route (S): Accounts holds none yet, so always null. */
+  /** Walking sequence on the route (U-02): the organization's order for the round, null when unsequenced. */
   walkingSequence: number | null;
 }
 
@@ -90,6 +90,7 @@ export async function routeServicePointFacts(tx: Transaction, routeId: string): 
       connectionStatus: servicePoint.connectionStatus,
       commercial: account.commercialStatus,
       service: account.serviceStatus,
+      sequence: servicePoint.routeSequence,
     })
     .from(servicePoint)
     .innerJoin(account, and(eq(account.organizationId, servicePoint.organizationId), eq(account.id, servicePoint.accountId)))
@@ -104,8 +105,35 @@ export async function routeServicePointFacts(tx: Transaction, routeId: string): 
     commercialStatus: r.commercial,
     serviceStatus: r.service,
     billsConsumption: chargesApplying(rules, r.commercial, r.service).billsConsumption,
-    walkingSequence: null,
+    walkingSequence: r.sequence,
   }));
+}
+
+/** What a reader needs to find a service point on the round: the account's display name and the address. Nothing else about the customer. */
+export interface ServicePointCard {
+  servicePointId: string;
+  customerName: string;
+  address: string;
+}
+
+/**
+ * Technician-safe minimal read (U-02): display name and address for the given service points, and
+ * only those inside the viewer's scope (K-03). The caller (Metering's reading tasks) has already
+ * limited the ids to its snapshot's rows; this checks scope again, so an id outside it is left out
+ * rather than trusted. No contact, balance, status or tariff is returned.
+ */
+export async function servicePointCards(tx: Transaction, viewer: Viewer, ids: readonly string[]): Promise<Map<string, ServicePointCard>> {
+  const out = new Map<string, ServicePointCard>();
+  for (let i = 0; i < ids.length; i += 5_000) {
+    const rows = await tx
+      .select({ id: servicePoint.id, address: servicePoint.address, name: customer.name })
+      .from(servicePoint)
+      .innerJoin(account, and(eq(account.organizationId, servicePoint.organizationId), eq(account.id, servicePoint.accountId)))
+      .innerJoin(customer, and(eq(customer.organizationId, account.organizationId), eq(customer.id, account.customerId)))
+      .where(and(inArray(servicePoint.id, ids.slice(i, i + 5_000)), servicePointInScope(viewer.scope)));
+    for (const r of rows) out.set(r.id, { servicePointId: r.id, customerName: r.name, address: r.address });
+  }
+  return out;
 }
 
 /** Which account owns each service point, and whether the point is still in use (not decommissioned); unknown ids are left out. */

@@ -50,6 +50,7 @@ describe("wiring", () => {
   it("registers file subjects, reports and approval kinds", () => {
     expect(fileSubjects.map((s) => s.kind)).toHaveLength(5);
     expect(fileSubjects.map((s) => s.kind)).toContain("reading");
+    expect(fileSubjects.map((s) => s.kind)).toContain("reading_attempt");
     expect(fileSubjects.map((s) => s.kind)).toContain("work_order");
     expect(reports.map((r) => r.key)).toEqual([
       "kernel.exceptions",

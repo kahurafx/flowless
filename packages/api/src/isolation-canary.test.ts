@@ -836,6 +836,7 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
     { id: b.accounts.servicePoint, patch: { address: "Renamed by A" } },
     { id: b.accounts.servicePoint, patch: { schemeId: b.scheme, routeId: b.route } },
   ],
+  "accounts.servicePoints.setRouteOrder": (b) => [{ routeId: b.route, servicePointIds: [b.accounts.servicePoint] }],
   "accounts.servicePoints.get": (b) => [{ id: b.accounts.servicePoint }],
   "accounts.servicePoints.list": (b) => [undefined, { accountId: b.accounts.account }, { areaId: b.scheme }, { routeId: b.route }, { after: b.accounts.servicePoint }],
   // Tariffs (Phase 3 F2): A's own calls, and calls aimed at B's category, tariff, charge items and invoice type.
