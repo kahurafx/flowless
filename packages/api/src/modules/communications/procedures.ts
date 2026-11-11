@@ -7,5 +7,7 @@ import { moduleProcedure } from "../../trpc";
  */
 export const communicationsProcedures = {
   read: moduleProcedure("communications", "communications:read"),
+  /** `communications:configure`: SMS provider credentials. */
+  configure: moduleProcedure("communications", "communications:read", "communications:configure"),
   send: moduleProcedure("communications", "communications:read", "communications:send"),
 };

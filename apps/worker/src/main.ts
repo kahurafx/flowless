@@ -3,7 +3,7 @@
 // job works inside its organization (RLS). Failures end up in the exception queue, and so
 // do approvals past their SLA (K-05), work orders past their due time (W-02) and accounts stuck in NEW or PENDING_PAYMENT (C-06), checked
 // once a minute; signed webhooks (K-11) are delivered, with retries, on every pass; data-quality findings the organization chose to raise (C-12) are swept hourly; yesterday's payment reconciliation is queued (once per organization and day) hourly.
-import { consumers, deliverDueWebhooks, dispatchOutbox, escalateApprovals, jobs, runJobs, scheduleReconciliation, sweepDataQuality, sweepOverdueWorkOrders, sweepProviderPolling, sweepStaleAccounts } from "@flowless/api";
+import { consumers, deliverDueWebhooks, dispatchOutbox, escalateApprovals, jobs, runJobs, scheduleReconciliation, sweepDataQuality, sweepMessageDelivery, sweepOverdueWorkOrders, sweepProviderPolling, sweepStaleAccounts } from "@flowless/api";
 import { createDatabase } from "@flowless/db";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -45,6 +45,8 @@ while (!stop.signal.aborted) {
       if (overdue) log({ msg: "work orders overdue", overdue });
       const polls = await sweepProviderPolling(db);
       if (polls) log({ msg: "payment status polls queued", polls });
+      const deliveries = await sweepMessageDelivery(db);
+      if (deliveries) log({ msg: "message delivery sweeps queued", deliveries });
       const stale = await sweepStaleAccounts(db);
       if (stale) log({ msg: "stale accounts raised", stale });
     }

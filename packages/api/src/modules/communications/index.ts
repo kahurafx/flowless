@@ -1,4 +1,7 @@
 import type { KernelRegistrar } from "../../kernel/registrar";
+import { notificationRequestedConsumer } from "./consume";
+import { deliverJob, processReceiptJob } from "./jobs";
+import { deliverySetting } from "./settings";
 
 /*
  * The Communications module's published interface (NF-30): what `root.ts` and the kernel
@@ -8,7 +11,14 @@ import type { KernelRegistrar } from "../../kernel/registrar";
 export { communicationsRouter } from "./router";
 export { messageFallbackQueued, messageStateChanged } from "./events";
 
-/** Consumers, settings and jobs for the kernel's registries; called in `wiring.ts`. C1 has none yet (C2 adds the delivery consumer and retry job). */
+export { receiveCallback, type CallbackInput, type CallbackResponse } from "./callbacks";
+export { sweepMessageDelivery } from "./jobs";
+export { adapterFor, adapters, fakeSms, getHttp, setHttp, type HttpClient, type SmsAdapter } from "./providers";
+
+/** The delivery consumer, the delivery and delivery-report jobs and their setting; called in `wiring.ts`. */
 export function registerKernel(kernel: KernelRegistrar) {
-  void kernel;
+  kernel.setting(deliverySetting);
+  kernel.consumer(notificationRequestedConsumer);
+  kernel.job(deliverJob);
+  kernel.job(processReceiptJob);
 }
