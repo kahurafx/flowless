@@ -153,6 +153,16 @@ describe("outbox", () => {
     expect(projection.seen.filter((s) => s.replay).map((s) => s.n)).toEqual([n, n + 1]);
   });
 
+  it("delivers a replay-only event (written by an import) as a replay, once, with a receipt", async () => {
+    const projection = recorder("test.replay_only");
+    await publish(clerkA, n);
+    await t.admin.execute(sql`update kernel.outbox_event set replay_only = true`);
+    await drainOutbox(t.app, [projection.consumer]);
+    await drainOutbox(t.app, [projection.consumer]);
+    expect(projection.seen).toEqual([{ n, organizationId: tenants.a.id, replay: true }]);
+    expect(await t.admin.select().from(consumerReceipt)).toHaveLength(1);
+  });
+
   it("consumers can only touch their event's tenant (NF-01)", async () => {
     const intruder = defineConsumer({
       name: "test.intruder",

@@ -54,6 +54,7 @@ type ClaimedEvent = {
   version: number;
   payload: unknown;
   attempts: number;
+  replay_only: boolean;
 };
 
 export interface DispatchOptions {
@@ -86,10 +87,12 @@ async function deliver(
   consumer: Consumer,
   event: { id: string; organizationId: string; version: number; payload: unknown },
   replay: boolean,
+  /** Replay-only events (written by an import) are handed over as replays but still get a receipt, so they are delivered once. */
+  receipt = !replay,
 ): Promise<boolean> {
   return withTenant(db, event.organizationId, async (tx) => {
     if (consumer.module !== "kernel" && !(await loadEntitlements(tx)).includes(consumer.module)) return false;
-    if (!replay) {
+    if (receipt) {
       const fresh = await tx
         .insert(consumerReceipt)
         .values({ organizationId: event.organizationId, consumer: consumer.name, eventId: event.id })
@@ -125,7 +128,7 @@ export async function dispatchOutbox(
     for (const consumer of consumers) {
       if (consumer.event.type !== row.type) continue;
       try {
-        await deliver(db, consumer, event, false);
+        await deliver(db, consumer, event, row.replay_only, true);
       } catch (error) {
         errors.push(`${consumer.name}: ${message(error)}`);
       }

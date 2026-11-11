@@ -59,7 +59,7 @@ export function systemEnv(tx: Transaction, organizationId: string): ActionEnv {
 
 /**
  * The env for rows an import writes (Q-05): the person who ran it acts, the audit source is `import`, and the
- * module's own audit and event steps apply unchanged. No notifications are sent from here.
+ * module's own audit and event steps apply unchanged. Its events are replay-only (`outbox_event.replay_only`).
  */
 export function importEnv(tx: Transaction, organizationId: string, actor: { userId: string; label?: string }): UserActionEnv {
   return {
@@ -68,6 +68,7 @@ export function importEnv(tx: Transaction, organizationId: string, actor: { user
     actor: { userId: actor.userId },
     source: "import",
     audit: (note) => recordAudit(tx, { ...note, organizationId, source: "import", actorUserId: actor.userId, actorLabel: actor.label ?? "Data import" }),
-    publish: (event, payload) => enqueueEvent(tx, { organizationId, type: event.type, version: event.version, payload: event.schema.parse(payload) }),
+    // Replay-only: consumers see the event with replay = true, so no notification, webhook or billing runs for imported records.
+    publish: (event, payload) => enqueueEvent(tx, { organizationId, type: event.type, version: event.version, payload: event.schema.parse(payload), replayOnly: true }),
   };
 }
