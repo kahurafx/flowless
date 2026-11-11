@@ -59,3 +59,6 @@ Dial values are whole numbers (bigint); decimal dials are not modelled. An accou
 
 ## Published for Billing (P5-5, `final-reading.ts`)
 `currentMeterOf(tx, servicePointId)` (the installed customer meter) and `recordFinalReading(env, { id, meterId, value, readAt, rolloverConfirmed })` (a `final` reading through `recordReading`, so validation, exception and event are the same); `readingById` is published too. Billing consumes `reading_recorded` (CLOSED_PERIOD flag, `replacesReadingId`) and `reading_status_changed` (voided) for its correction-needed exceptions.
+
+## Import (Phase 8 M4)
+`reading_history` (`import.ts`): older readings of a meter through `recordReading` with `legacy`; must be older than the meter's valid last reading, duplicates (meter, day, value, voided) are skipped, rollback voids only readings written with the note `HISTORY_NOTE`. The last reading stays the single trusted baseline.
