@@ -89,18 +89,35 @@ export async function commitBatch(
     const { loader } = usable;
     let lastRow = 0;
     let index = 0;
+    const seen = new Set<string>();
     for (;;) {
       const done = await ctx.withTenant(async (tx) => {
         const current = await batchRow(tx, batchId, true);
         if (current.status !== "committing") return "stop" as const;
-        const rows = await tx
+        const page = await tx
           .select()
           .from(stagedRow)
           .where(and(eq(stagedRow.batchId, batchId), eq(stagedRow.entity, entity), inArray(stagedRow.status, ["valid", "failed"]), gt(stagedRow.rowNumber, lastRow)))
           .orderBy(asc(stagedRow.rowNumber))
           .limit(size);
-        if (!rows.length) return "done" as const;
-        lastRow = rows[rows.length - 1]!.rowNumber;
+        if (!page.length) return "done" as const;
+        lastRow = page[page.length - 1]!.rowNumber;
+        let rows = page.filter((r) => !seen.has(r.id));
+        // A group (the lines of one invoice) is never split across chunks: bring in the rest of every group the page touches.
+        if (loader.group && rows.length) {
+          const key = loader.group.key;
+          const values = [...new Set(rows.map((r) => String((r.mapped as Record<string, unknown> | null)?.[key] ?? "")))];
+          const groupValue = sql<string>`${stagedRow.mapped} ->> ${key}`;
+          const extra = await tx
+            .select()
+            .from(stagedRow)
+            .where(and(eq(stagedRow.batchId, batchId), eq(stagedRow.entity, entity), inArray(stagedRow.status, ["valid", "failed"]), inArray(groupValue, values)))
+            .orderBy(asc(stagedRow.rowNumber));
+          const have = new Set(rows.map((r) => r.id));
+          rows = [...rows, ...extra.filter((r) => !have.has(r.id) && !seen.has(r.id))].sort((a, b) => a.rowNumber - b.rowNumber);
+        }
+        if (!rows.length) return "more" as const;
+        for (const r of rows) seen.add(r.id);
         await commitChunk(tx, current, entity, rows, loader, summary);
         return "more" as const;
       });

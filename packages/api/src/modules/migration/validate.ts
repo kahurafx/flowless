@@ -2,7 +2,7 @@ import type { Transaction } from "@flowless/db";
 import { importError, stagedRow } from "@flowless/db/schema/migration";
 import { LEGACY_ID_COLUMN, importEntityOrder, type ImportEntity } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { chunks } from "../../kernel/chunk";
 import type { EntityLoader, ImportRowIssue, ValidateContext } from "../../kernel/import-loader-registry";
 import { applyMapping, templateColumns } from "./templates";
@@ -103,6 +103,46 @@ async function markDuplicates(tx: Transaction, batch: BatchRow, entity: ImportEn
   await tx.execute(sql`update migration.staged_row set status = 'invalid' where id in (select id from (${dup}) d where d.nth > 1)`);
 }
 
+/**
+ * Rows that belong together (the loader's `group`): a row of a group with an invalid row is invalid too, and the
+ * loader's group check runs on every group whose rows are all valid. Group membership is read from the raw cells
+ * through the mapping, so invalid rows are part of their group as well.
+ */
+async function checkGroups(tx: Transaction, batch: BatchRow, entity: ImportEntity, loader: EntityLoader, mapping: Readonly<Record<string, string>>) {
+  const group = loader.group!;
+  const rows = await tx.select().from(stagedRow).where(and(eq(stagedRow.batchId, batch.id), eq(stagedRow.entity, entity), inArray(stagedRow.status, ["valid", "invalid"]))).orderBy(asc(stagedRow.rowNumber));
+  const groups = new Map<string, (typeof rows)[number][]>();
+  for (const row of rows) {
+    const key = (applyMapping(loader, mapping, row.raw)[group.key] ?? "").trim();
+    if (!key) continue;
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  const bad = new Map<string, { row: (typeof rows)[number]; column?: string; message: string }>();
+  const vctx = makeContext(tx, batch);
+  for (const [key, members] of groups) {
+    const invalid = members.find((m) => m.status === "invalid");
+    if (invalid) {
+      for (const m of members) {
+        if (m.status === "valid") bad.set(m.id, { row: m, message: `Row ${invalid.sourceRow} of the same ${group.key.replace(/_legacy_id$/, "").replace("_", " ")} (${key}) has a problem, so none of its rows can be imported` });
+      }
+      continue;
+    }
+    if (!group.check) continue;
+    const issues = await group.check(members.map((m) => ({ rowNumber: m.rowNumber, legacyId: m.legacyId ?? "", mapped: (m.mapped ?? {}) as Record<string, unknown> })), vctx);
+    for (const issue of issues) {
+      const m = members.find((x) => x.legacyId === issue.legacyId) ?? members[0]!;
+      if (!bad.has(m.id)) bad.set(m.id, { row: m, ...(issue.column ? { column: issue.column } : {}), message: issue.message });
+    }
+    // The other rows of a group with a problem are not imported either.
+    if (issues.length) for (const m of members) if (!bad.has(m.id)) bad.set(m.id, { row: m, message: `Another row of ${key} has a problem (${issues[0]!.message}), so none of its rows can be imported` });
+  }
+  if (!bad.size) return;
+  const ids = [...bad.keys()];
+  for (const part of chunks(ids, 1000)) await tx.update(stagedRow).set({ status: "invalid" }).where(and(inArray(stagedRow.id, part), eq(stagedRow.status, "valid")));
+  const errors = [...bad.values()].map(({ row, column, message }) => ({ organizationId: batch.organizationId, batchId: batch.id, entity, stagedRowId: row.id, rowNumber: row.rowNumber, sourceRow: row.sourceRow, legacyId: row.legacyId, column: column ?? null, message: message.slice(0, 500), run: batch.validationRun, stage: "validate" as const }));
+  for (const part of chunks(errors, 2000)) await tx.insert(importError).values(part);
+}
+
 export interface ValidateSummary {
   skipped: boolean;
   valid: number;
@@ -159,6 +199,7 @@ export async function validateBatch(ctx: PipelineContext, batchId: string, optio
       if (!more) break;
     }
     await ctx.withTenant((tx) => markDuplicates(tx, batch, entity));
+    if (prep.group) await ctx.withTenant((tx) => checkGroups(tx, batch, entity, prep, mapping));
   }
 
   return ctx.withTenant(async (tx) => {

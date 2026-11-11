@@ -94,7 +94,7 @@ export async function stageBatch(
         continue;
       }
       if (!tierAllows(batch.tier, entity)) {
-        problems.push({ fileName: where, message: `Tier ${batch.tier} does not include ${entity.replace("_", " ")}; history needs tier B or C` });
+        problems.push({ fileName: where, message: `This batch is tier A (opening balances and the last reading only), which does not include ${entity.replace("_", " ")}. History (readings, invoices, payments, adjustments) needs a tier B or C batch: create one with that tier, or leave this file out` });
         continue;
       }
       const usable = await ctx.withTenant((tx) => usableLoader(tx, entity, licensed));

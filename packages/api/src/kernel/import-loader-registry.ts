@@ -74,8 +74,35 @@ export interface RollbackResult {
   blocked: readonly { legacyId: string; reason: string }[];
 }
 
+/** One staged row as a group check sees it. */
+export interface GroupRow {
+  rowNumber: number;
+  legacyId: string;
+  /** What `validate` returned. */
+  mapped: Record<string, unknown>;
+}
+
+export interface GroupIssue {
+  legacyId: string;
+  column?: string;
+  message: string;
+}
+
+/**
+ * Rows that belong together (the lines of one invoice, the rows of one account): `key` is a template column; the
+ * validated `mapped` values must repeat it under the same name. The pipeline never splits a group across commit
+ * chunks, marks every row of a group invalid when one of them is, and runs `check` once per group whose rows are all
+ * valid, after the entity's rows have been validated one by one (sums, repeated header fields, duplicates).
+ */
+export interface LoaderGroup {
+  key: string;
+  check?(rows: readonly GroupRow[], ctx: ValidateContext): Promise<readonly GroupIssue[]> | readonly GroupIssue[];
+}
+
 export interface EntityLoader {
   readonly entity: ImportEntity;
+  /** Optional grouping of rows that are validated and committed together. */
+  readonly group?: LoaderGroup;
   /** The loader is offered while this module is licensed. */
   readonly module: ModuleKey | "kernel";
   readonly columns: readonly ImportColumn[];
