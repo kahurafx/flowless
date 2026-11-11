@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkMeterChange } from "./meter-change";
-import { afterMeterChange, afterVisit, assembleTasks, baselineOf, checkVisit, cleanTags, countByState, inChunks, latestPerRoute, orderTasks, searchTasks, type RoundTask } from "./readings";
+import { afterMeterChange, afterVisit, assembleTasks, baselineOf, checkVisit, cleanTags, countByState, inChunks, latestPerRoute, mergeTasks, orderTasks, searchTasks, type RoundTask } from "./readings";
 import { meterChangeOps, readingOps, visitOps, type UploadSpec } from "./sync/build";
 import type { Op, SyncItem } from "./sync/ops";
 import { runQueue } from "./sync/queue";
@@ -226,5 +226,17 @@ describe("sync of readings", () => {
     const out: Record<string, string> = {};
     await runQueue([item("bad", ops), item("ok", [{ ...ops[0]!, input: { ...(ops[0] as Extract<Op, { proc: "metering.attempts.record" }>).input, id: "at2" } } as Op])], t, (id, p) => (out[id] = p.status));
     expect(out).toEqual({ bad: "rejected", ok: "applied" });
+  });
+});
+
+describe("a miss and its retry (P1c)", () => {
+  it("a pull after a confirmed miss keeps the task as missed; an unsent retry keeps the phone's state over a stale pull", () => {
+    const missed = task({ state: "missed", lastOutcome: "locked_premises" });
+    // The miss is confirmed and not unsent: the server's view (missed) stands.
+    expect(mergeTasks([missed], [missed], [{ status: "applied", taskId: missed.id }])).toEqual([missed]);
+    // The technician then reads the meter; the retry is unsent and a stale pull still says "missed": the phone wins.
+    const read = afterVisit(missed, "read_ok");
+    const merged = mergeTasks([missed], [read], [{ status: "applied", taskId: missed.id }, { status: "queued", taskId: missed.id }]);
+    expect(merged[0]).toMatchObject({ state: "read", pending: true });
   });
 });

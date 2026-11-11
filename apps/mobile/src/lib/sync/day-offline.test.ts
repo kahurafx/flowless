@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { visitOps } from "./build";
 import type { SyncItem } from "./ops";
 import type { RoundTask } from "../readings";
-import { settleTasks, type StoreState } from "../settle";
+import { confirmedTaskIds, isConfirmed, settleTasks, type StoreState } from "../settle";
 import { pruneQueue } from "./prune";
 import { isUnsent, runQueue, type ItemUpdate } from "./queue";
 // vi.mock calls below are hoisted above this import by Vitest, so the real transport sees the fake server.
@@ -336,7 +336,7 @@ describe("clearing the phone after the day (P1b)", () => {
     const remaining = new Set(out.tasks.map((t) => t.id));
     // After the day only the unconfirmed remain: the unsent, the refused and those under review. Everything else is gone, once.
     for (const i of items) {
-      const kept = stuck.has(i.id) || i.taskId === rejectedTask || disk.find((d) => d.id === i.id)?.status === "conflict" || disk.find((d) => d.id === i.id)?.status === "stale";
+      const kept = stuck.has(i.id) || i.taskId === rejectedTask || i.kind === "attempt" || disk.find((d) => d.id === i.id)?.status === "conflict" || disk.find((d) => d.id === i.id)?.status === "stale";
       expect(remaining.has(i.taskId!), i.id).toBe(kept);
     }
     expect(out.tasks.length + out.removed.length).toBe(tasks.length);
@@ -344,7 +344,11 @@ describe("clearing the phone after the day (P1b)", () => {
     expect(out.tasks.some((t) => disk.find((i) => i.taskId === t.id)?.status === "conflict")).toBe(true);
     // The server has one attempt per visit it accepted: nothing the phone cleared was lost, nothing doubled.
     expect(sim.db.attempts.size).toBe(items.length - stuck.size - 1);
-    expect(out.done.length).toBe(out.removed.length + out.tasks.filter((t) => disk.find((i) => i.taskId === t.id)?.status === "conflict").length);
+    // A confirmed miss is on the day's list and its task is still on the round (a retry is possible).
+    const confirmedMisses = disk.filter((i) => i.kind === "attempt" && isConfirmed(i) && i.taskId !== rejectedTask);
+    expect(confirmedMisses.length).toBeGreaterThan(0);
+    for (const i of confirmedMisses) expect(remaining.has(i.taskId!), i.id).toBe(true);
+    expect(out.done.length).toBe(items.length - stuck.size - 1);
     // Settling again changes nothing, and pruning the queue much later cannot bring a task back.
     expect(settleTasks(out, queue, when).tasks).toEqual(out.tasks);
     expect(settleTasks(out, pruneQueue(queue, Date.parse("2026-03-20T00:00:00Z")), when).tasks).toEqual(out.tasks);
@@ -363,5 +367,71 @@ describe("a day with no faults", () => {
     const order = sim.db.log.filter((l) => l.startsWith("record:")).map((l) => l.slice(7));
     expect(order).toEqual(visits.map((v) => v.id));
     expect([...sim.db.files.values()].every((f) => f.announces === 1 && f.confirmations === 1)).toBe(true);
+  });
+});
+
+describe("misses stay on the phone until a reading is confirmed (P1c)", () => {
+  const taskFor = (i: SyncItem): RoundTask => ({ id: i.taskId!, snapshotId: "snap", routeId: "r", cycleDate: "2026-03-31", servicePointId: i.key!, accountId: "a", accountNumber: i.key!, meterId: `m-${i.key}`, walkingSequence: null, state: "missed", lastOutcome: "locked_premises", meter: { serial: "S", dialDigits: 5 }, previous: null, history: [] });
+  const retryOf = (miss: SyncItem, n: number, read: boolean): SyncItem => ({
+    ...miss,
+    id: `retry-${n}-${read ? "r" : "m"}`,
+    kind: read ? "reading" : "attempt",
+    status: "queued",
+    at: new Date(Date.UTC(2026, 2, 10, 9, 0, n % 3600)).toISOString(),
+    ops: visitOps({ attemptId: uuid(n, read ? 11 : 13), servicePointId: miss.key!, outcome: read ? "read_ok" : "customer_refused", tags: [], note: "", attemptedAt: "2026-03-10T09:00:00.000Z", cycleDate: "2026-03-31", ...(read ? { reading: { id: uuid(n, 12), value: 500 + n, quality: "good" as const, rolloverConfirmed: false } } : {}), files: [] }),
+  });
+
+  it("keeps a confirmed miss, lets it be retried (also after sync) and settles it only when a reading is confirmed, under faults and duplicate sends", async () => {
+    const rng = mulberry32(77);
+    const sim = new Sim(rng, { loseRequest: 0.02, loseResponse: 0.03, fivexx: 0.02, kill: 0.002, restart: 0.001, duplicate: 0.1 });
+    h.sim = sim;
+    const N = 200;
+    const base = makeDay(N, rng, sim).items;
+    // Every visit is a miss first (the day's first pass found nobody home).
+    const misses = base.map((i, n): SyncItem => ({ ...i, kind: "attempt", ops: visitOps({ attemptId: uuid(n, 1), servicePointId: i.key!, outcome: "locked_premises", tags: [], note: "", attemptedAt: "2026-03-10T07:00:00.000Z", cycleDate: "2026-03-31", files: [] }) }));
+    sim.db.taken.clear();
+    sim.rejects.clear();
+    const when = new Date("2026-03-10T10:00:00.000Z");
+    let state: StoreState = { tasks: misses.map(taskFor), removed: [], lastReadings: [], done: [] };
+
+    // 1. The misses sync. Every task is still on the phone, and each miss is on the day's list.
+    const first = await liveThroughTheDay(sim, misses, rng);
+    state = settleTasks(state, first.disk, when);
+    expect(first.disk.every(isConfirmed)).toBe(true);
+    expect(state.tasks).toHaveLength(N);
+    expect(state.removed).toEqual([]);
+    expect(state.done).toHaveLength(N);
+    expect(state.done.every((d) => d.value === null && d.outcome === "locked_premises" && d.taskId)).toBe(true);
+    expect(sim.db.readings.size).toBe(0);
+
+    // 2. A retry of a miss after it synced is another miss: the task still stays.
+    const again = misses.slice(0, 50).map((m, n) => retryOf(m, n, false));
+    const second = await liveThroughTheDay(sim, again, rng);
+    state = settleTasks(state, [...first.disk, ...second.disk], when);
+    expect(state.tasks).toHaveLength(N);
+    expect(state.done).toHaveLength(N + 50);
+
+    // 3. A reading for the first 120: the retry succeeds, with duplicate sends in flight. Those tasks settle, the rest stay.
+    const reads = misses.slice(0, 120).map((m, n) => retryOf(m, 100 + n, true));
+    const third = await liveThroughTheDay(sim, reads, rng);
+    expect(sim.duplicates).toBeGreaterThan(0);
+    state = settleTasks(state, [...first.disk, ...second.disk, ...third.disk], when);
+    const settled = new Set(reads.map((r) => r.taskId));
+    expect(state.tasks.map((t) => t.id).sort()).toEqual(misses.filter((m) => !settled.has(m.taskId)).map((m) => m.taskId!).sort());
+    expect(state.removed.map((r) => r.id).sort()).toEqual([...settled].sort());
+    expect(state.done).toHaveLength(N + 50 + 120);
+    // The server: one reading per read retry, one attempt per visit, nothing doubled.
+    expect(sim.db.readings.size).toBe(120);
+    expect(sim.db.attempts.size).toBe(N + 50 + 120);
+    // Settling again changes nothing.
+    expect(settleTasks(state, [...first.disk, ...second.disk, ...third.disk], when).tasks).toEqual(state.tasks);
+  }, 60_000);
+
+  it("keeps a task whose miss is confirmed but whose retry reading is still unsent", () => {
+    const miss = { id: "m", kind: "attempt", status: "applied", taskId: "snap:sp", key: "sp" } as SyncItem;
+    const read = { id: "r", kind: "reading", status: "queued", taskId: "snap:sp", key: "sp" } as SyncItem;
+    expect([...confirmedTaskIds([miss])]).toEqual([]);
+    expect([...confirmedTaskIds([miss, read])]).toEqual([]);
+    expect([...confirmedTaskIds([miss, { ...read, status: "applied" }])]).toEqual(["snap:sp"]);
   });
 });

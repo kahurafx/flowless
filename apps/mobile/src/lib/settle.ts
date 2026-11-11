@@ -7,9 +7,10 @@ import type { Op, SyncItem } from "./sync/ops";
  *
  * A finished reading task or work order leaves the local store only when the server has CONFIRMED
  * everything the phone sent for it, photos included. Never on a timer, and never while any item for
- * it is unsent, failed, refused or under review. A re-read is a NEW task from the office (a new
- * snapshot, whose task id differs), never the removed one reopened; a tombstone stops a stale pull from
- * bringing the removed one back.
+ * it is unsent, failed, refused or under review. A confirmed MISSED visit (kind `attempt`, no reading)
+ * does not finish a task: the task stays, showing its miss, so the technician can retry; only a confirmed
+ * reading visit settles it (owner decision, Phase 9 P1c). A new snapshot from the office has new task ids,
+ * so it replaces the round; a tombstone stops a stale pull from bringing a removed task back.
  */
 
 const DAY_MS = 86_400_000;
@@ -63,6 +64,8 @@ export type DoneVisit = {
   /** When the visit happened (ISO). */
   at: string;
   sync: "synced" | "review";
+  /** The reading task this visit was for (a miss leaves it open: the screen checks whether it is still on the round). */
+  taskId?: string | null;
 };
 
 /** Local calendar day (device time zone) as a comparable key. */
@@ -105,6 +108,7 @@ export function collectDone(done: readonly DoneVisit[], queue: readonly SyncItem
       value: op.input.reading?.value ?? null,
       at,
       sync: isConfirmed(item) ? "synced" : "review",
+      taskId: item.taskId ?? null,
     });
   }
   return added.length === 0 ? (done as DoneVisit[]) : clearYesterday([...done, ...added], now);
@@ -113,15 +117,16 @@ export function collectDone(done: readonly DoneVisit[], queue: readonly SyncItem
 /* ---------- settling reading tasks ---------- */
 
 /**
- * Task ids whose visit the server has confirmed in full: at least one visit item confirmed and every
+ * Task ids whose READING the server has confirmed in full: at least one reading item confirmed and every
  * other item for the task confirmed or discarded. One unsent, failed, refused or reviewed item keeps it.
+ * A confirmed miss alone never settles a task (it stays for a retry).
  */
 export function confirmedTaskIds(queue: readonly SyncItem[]): Set<string> {
   const state = new Map<string, { visit: boolean; open: boolean }>();
   for (const item of queue) {
     if (!item.taskId || item.status === "dropped") continue;
     const s = state.get(item.taskId) ?? { visit: false, open: false };
-    if (isConfirmed(item)) s.visit ||= isVisit(item);
+    if (isConfirmed(item)) s.visit ||= item.kind === "reading";
     else s.open = true;
     state.set(item.taskId, s);
   }

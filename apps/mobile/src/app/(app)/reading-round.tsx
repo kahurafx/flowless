@@ -41,8 +41,8 @@ const TaskRow = memo(function TaskRow({ task: t, onOpen }: { task: RoundTask; on
   );
 });
 
-/** A finished visit, read-only: synced today, so it has left the task list (display data only). */
-const DoneRow = memo(function DoneRow({ visit: v }: { visit: DoneVisit }) {
+/** A finished visit, read-only: synced today. A read has left the task list; a miss shows as a miss and its task stays open for a retry (display data only). */
+const DoneRow = memo(function DoneRow({ visit: v, open }: { visit: DoneVisit; open: boolean }) {
   const time = new Date(v.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return (
     <Row accessibilityLabel={`${v.customerName ?? v.accountNumber ?? "Service point"}, done at ${time}`}>
@@ -56,7 +56,7 @@ const DoneRow = memo(function DoneRow({ visit: v }: { visit: DoneVisit }) {
           {` · ${v.value !== null ? `Dial ${v.value}` : OUTCOME_LABEL[v.outcome]} · ${time}`}
         </Text>
       </View>
-      <StatusPill label={v.sync === "synced" ? "Synced" : "Under review"} tone={v.sync === "synced" ? "ok" : "warn"} />
+      {v.value === null && open ? <StatusPill label="Missed, still to read" tone="warn" /> : <StatusPill label={v.sync === "synced" ? "Synced" : "Under review"} tone={v.sync === "synced" ? "ok" : "warn"} />}
     </Row>
   );
 });
@@ -78,6 +78,7 @@ export default function ReadingRound() {
 
   // Checked on every render, so a list left open past midnight empties without waiting for the next foreground.
   const done = visibleDone(doneToday, new Date());
+  const openTaskIds = useMemo(() => new Set(tasks.map((t) => t.id)), [tasks]);
 
   const open = useCallback((id: string) => router.push({ pathname: "/reading/[taskId]", params: { taskId: id } }), [router]);
   const renderItem = useCallback(({ item }: { item: RoundTask }) => <TaskRow task={item} onOpen={open} />, [open]);
@@ -121,7 +122,7 @@ export default function ReadingRound() {
               <FlatList
                 data={done}
                 keyExtractor={(v) => v.id}
-                renderItem={({ item }) => <DoneRow visit={item} />}
+                renderItem={({ item }) => <DoneRow visit={item} open={!!item.taskId && openTaskIds.has(item.taskId)} />}
                 refreshControl={refreshControl}
                 ListEmptyComponent={<EmptyState icon={Gauge} title="Nothing yet today" body="Visits the server has received show here until midnight." />}
               />

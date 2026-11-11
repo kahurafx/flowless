@@ -15,6 +15,7 @@ import { loadMeta, loadRows, openUserDb, saveChanges, stringifyMeta, type Collec
 import { clearLastUser, readLastUser, writeLastUser, writeOrgCode } from "../lib/storage/last-user";
 import type { SyncItem, Transport } from "../lib/sync/ops";
 import { pruneQueue } from "../lib/sync/prune";
+import { shouldSendAfterCapture } from "../lib/sync/auto";
 import { clearYesterday, pruneTombstones, removedIds, settleOrders, settleTasks, type DoneVisit, type LastReading, type Tombstone } from "../lib/settle";
 import { isUnsent, runQueue, syncMessage, type ItemUpdate } from "../lib/sync/queue";
 import { trpcTransport } from "../lib/sync/transport";
@@ -608,6 +609,20 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     if (online && !wasOnline.current && unsentCount > 0 && session.signedIn) void actions.syncNow();
     wasOnline.current = online;
   }, [online, unsentCount, session.signedIn, actions]);
+  // Right after a visit or edit is captured while online: send it without waiting for a button.
+  const unsentSeen = useRef(unsentCount);
+  const capturedWhileBusy = useRef(false);
+  useEffect(() => {
+    const before = unsentSeen.current;
+    unsentSeen.current = unsentCount;
+    // A visit captured while a sync was running waits for it to end, then goes once (a failed item does not loop).
+    const send = shouldSendAfterCapture({ online, signedIn: session.signedIn, syncing: sync.syncing, unsentBefore: before, unsentNow: unsentCount });
+    if (unsentCount > before && sync.syncing) capturedWhileBusy.current = true;
+    if (send || (capturedWhileBusy.current && !sync.syncing && online && session.signedIn && unsentCount > 0)) {
+      capturedWhileBusy.current = false;
+      void actions.syncNow();
+    }
+  }, [unsentCount, online, session.signedIn, sync.syncing, actions]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       // A new local day: yesterday's finished visits go (P1b).
