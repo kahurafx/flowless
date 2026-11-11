@@ -166,11 +166,11 @@ describe("a day's visits synced with retries", () => {
     const results = await Promise.all(visits.map((v) => tech.metering.attempts.record(v)));
     expect(results.every((r) => r.replayed)).toBe(true);
     const ids = visits.map((v) => `'${v.id}'`).join(",");
-    const [{ n: attempts }] = await env.t.admin.execute<{ n: string }>(sql.raw(`select count(*) n from metering.read_attempt where id in (${ids})`));
-    expect(Number(attempts)).toBe(40);
+    const [attempts] = await env.t.admin.execute<{ n: string }>(sql.raw(`select count(*) n from metering.read_attempt where id in (${ids})`));
+    expect(Number(attempts?.n)).toBe(40);
     const readingIds = visits.flatMap((v) => (v.reading ? [`'${v.reading.id}'`] : [])).join(",");
-    const [{ n: readings }] = await env.t.admin.execute<{ n: string }>(sql.raw(`select count(*) n from metering.reading where id in (${readingIds})`));
-    expect(Number(readings)).toBe(30);
+    const [readings] = await env.t.admin.execute<{ n: string }>(sql.raw(`select count(*) n from metering.reading where id in (${readingIds})`));
+    expect(Number(readings?.n)).toBe(30);
     // A different request under a used id is refused, not merged.
     await expectCode(tech.metering.attempts.record({ ...visits[1]!, outcome: "meter_faulty", reading: undefined }), "CONFLICT");
   });
