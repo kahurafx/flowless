@@ -1,5 +1,6 @@
 import type { KernelRegistrar } from "../../kernel/registrar";
 import { seedDefaultsOnCreation as creationConsumer, seedDefaultsOnLicence as licenceConsumer } from "./events";
+import { tariffsImportLoaders } from "./import";
 import { tariffPolicySetting as policy } from "./settings";
 
 /*
@@ -63,4 +64,5 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(policy);
   kernel.consumer(creationConsumer);
   kernel.consumer(licenceConsumer);
+  for (const loader of tariffsImportLoaders) kernel.importLoader(loader);
 }

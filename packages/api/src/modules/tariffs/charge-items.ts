@@ -39,7 +39,7 @@ async function present(ctx: { tx: Transaction }, rows: readonly ChargeItemRow[])
 }
 
 /** Appends an amount version to an item (T-07, T-03) and publishes the change. */
-async function appendAmount(env: UserActionEnv, item: ChargeItemRow, input: { amount: bigint; effectiveFrom?: string | undefined; reason?: string | undefined }) {
+export async function appendAmount(env: UserActionEnv, item: ChargeItemRow, input: { amount: bigint; effectiveFrom?: string | undefined; reason?: string | undefined }) {
   if (item.type === "usage") throw new TRPCError({ code: "BAD_REQUEST", message: "A usage item is priced by a tariff, not by an amount" });
   const history = await amountsOf(env.tx, [item.id]);
   const effectiveFrom = await chooseEffectiveDate(env.tx, env.organizationId, { requested: input.effectiveFrom, existing: history.map((a) => a.effectiveFrom), first: history.length === 0 });
@@ -67,6 +67,40 @@ async function appendAmount(env: UserActionEnv, item: ChargeItemRow, input: { am
     createdByUserId: env.actor.userId,
   });
   return toAmountDto(row!, null);
+}
+
+/** Creates a charge item and, when given, its first amount, audited and announced (T-07). Used by the procedure and the data import. */
+export async function createChargeItem(
+  env: UserActionEnv,
+  input: { code: string; name: string; type: (typeof CHARGE_TYPES)[number]; recurrence?: (typeof CHARGE_RECURRENCES)[number] | undefined; inventoryItemRef?: string | undefined; amount?: bigint | undefined; effectiveFrom?: string | undefined },
+): Promise<ChargeItemRow> {
+  if (input.type !== "recurring" && input.recurrence) throw new TRPCError({ code: "BAD_REQUEST", message: "Only a recurring item has a recurrence" });
+  if (input.type === "usage" && input.amount !== undefined) throw new TRPCError({ code: "BAD_REQUEST", message: "A usage item is priced by a tariff, not by an amount" });
+  const [row] = await env.tx
+    .insert(chargeItem)
+    .values({
+      organizationId: env.organizationId,
+      code: input.code,
+      name: tidy(input.name),
+      type: input.type,
+      recurrence: input.type === "recurring" ? (input.recurrence ?? "monthly") : null,
+      inventoryItemRef: input.inventoryItemRef ?? null,
+      createdByUserId: env.actor.userId,
+    })
+    .returning()
+    .catch((error: unknown) => {
+      if (isUniqueViolation(error)) throw new TRPCError({ code: "CONFLICT", message: `A charge item with code "${input.code}" already exists` });
+      throw error;
+    });
+  await env.audit({
+    action: "tariffs.charge_item_create",
+    subjectType: "charge_item",
+    subjectId: row!.id,
+    after: { code: row!.code, name: row!.name, type: row!.type, recurrence: row!.recurrence, inventoryItemRef: row!.inventoryItemRef },
+  });
+  await env.publish(chargeItemCreated, { chargeItemId: row!.id, code: row!.code, type: row!.type, revenueKind: revenueKindOf(row!.type), createdByUserId: env.actor.userId });
+  if (input.amount !== undefined) await appendAmount(env, row!, { amount: input.amount, effectiveFrom: input.effectiveFrom });
+  return row!;
 }
 
 /** The charge catalog (T-07): `tariffs.chargeItems.*`. */
@@ -105,35 +139,7 @@ export function chargeItemsRouter(p: TariffsProcedures) {
           effectiveFrom: isoDateSchema.optional(),
         }),
       )
-      .mutation(async ({ ctx, input }) => {
-        if (input.type !== "recurring" && input.recurrence) throw new TRPCError({ code: "BAD_REQUEST", message: "Only a recurring item has a recurrence" });
-        if (input.type === "usage" && input.amount !== undefined) throw new TRPCError({ code: "BAD_REQUEST", message: "A usage item is priced by a tariff, not by an amount" });
-        const [row] = await ctx.tx
-          .insert(chargeItem)
-          .values({
-            organizationId: ctx.organizationId,
-            code: input.code,
-            name: tidy(input.name),
-            type: input.type,
-            recurrence: input.type === "recurring" ? (input.recurrence ?? "monthly") : null,
-            inventoryItemRef: input.inventoryItemRef ?? null,
-            createdByUserId: ctx.session.user.id,
-          })
-          .returning()
-          .catch((error: unknown) => {
-            if (isUniqueViolation(error)) throw new TRPCError({ code: "CONFLICT", message: `A charge item with code "${input.code}" already exists` });
-            throw error;
-          });
-        await ctx.audit({
-          action: "tariffs.charge_item_create",
-          subjectType: "charge_item",
-          subjectId: row!.id,
-          after: { code: row!.code, name: row!.name, type: row!.type, recurrence: row!.recurrence, inventoryItemRef: row!.inventoryItemRef },
-        });
-        await ctx.publish(chargeItemCreated, { chargeItemId: row!.id, code: row!.code, type: row!.type, revenueKind: revenueKindOf(row!.type), createdByUserId: ctx.session.user.id });
-        if (input.amount !== undefined) await appendAmount(procedureEnv(ctx), row!, { amount: input.amount, effectiveFrom: input.effectiveFrom });
-        return (await present(ctx, [row!]))[0]!;
-      }),
+      .mutation(async ({ ctx, input }) => (await present(ctx, [await createChargeItem(procedureEnv(ctx), input)]))[0]!),
 
     /** Renames an item, changes its recurrence (recurring items only) or its inventory link (`null` unlinks). */
     update: p.manage
@@ -172,7 +178,7 @@ export function chargeItemsRouter(p: TariffsProcedures) {
   };
 }
 
-async function setActive(env: UserActionEnv, id: string, active: boolean) {
+export async function setActive(env: UserActionEnv, id: string, active: boolean) {
   const before = await findChargeItem(env.tx, { id }, true);
   if (before.active === active) return (await present(env, [before]))[0]!;
   const [row] = await env.tx.update(chargeItem).set({ active, updatedAt: new Date() }).where(eq(chargeItem.id, id)).returning();

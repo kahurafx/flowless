@@ -62,6 +62,52 @@ async function checkReferences(env: UserActionEnv, refs: { tariffId: string | nu
   await item(refs.discountItemId, "adjustment", "A discount");
 }
 
+/** Creates a category, audited (T-02). Used by the procedure and by the data import. */
+export async function createCategory(env: UserActionEnv, input: { code: string; name: string }): Promise<CategoryRow> {
+  const [row] = await env.tx
+    .insert(category)
+    .values({ organizationId: env.organizationId, code: input.code, name: tidy(input.name), createdByUserId: env.actor.userId })
+    .returning()
+    .catch((error: unknown) => {
+      if (isUniqueViolation(error)) throw new TRPCError({ code: "CONFLICT", message: `A category with code "${input.code}" already exists` });
+      throw error;
+    });
+  await env.audit({ action: "tariffs.category_create", subjectType: "category", subjectId: row!.id, after: { code: row!.code, name: row!.name } });
+  return row!;
+}
+
+/** Points a category at a tariff, standing charge, meter rent and discount from a date (T-02, T-03). Insert-only. */
+export async function assignToCategory(
+  env: UserActionEnv,
+  input: { categoryId: string; tariffId?: string | null | undefined; standingChargeItemId?: string | null | undefined; meterRentItemId?: string | null | undefined; discountItemId?: string | null | undefined; effectiveFrom?: string | undefined; reason?: string | undefined },
+) {
+  const cat = await findCategory(env.tx, input.categoryId, true);
+  const history = await assignmentsOf(env.tx, [cat.id]);
+  const effectiveFrom = await chooseEffectiveDate(env.tx, env.organizationId, {
+    requested: input.effectiveFrom,
+    existing: history.map((a) => a.effectiveFrom),
+    first: history.length === 0,
+  });
+  const base = versionInForce(history, effectiveFrom);
+  const pick = <K extends "tariffId" | "standingChargeItemId" | "meterRentItemId" | "discountItemId">(key: K): string | null => (input[key] !== undefined ? input[key] : (base?.[key] ?? null));
+  const refs = { tariffId: pick("tariffId"), standingChargeItemId: pick("standingChargeItemId"), meterRentItemId: pick("meterRentItemId"), discountItemId: pick("discountItemId") };
+  await checkReferences(env, refs);
+  const versionNo = history.reduce((max, a) => Math.max(max, a.versionNo), 0) + 1;
+  const [row] = await env.tx
+    .insert(categoryAssignment)
+    .values({ organizationId: env.organizationId, categoryId: cat.id, versionNo, effectiveFrom, ...refs, reason: input.reason || null, createdByUserId: env.actor.userId })
+    .returning();
+  await env.audit({
+    action: "tariffs.category_assign",
+    subjectType: "category",
+    subjectId: cat.id,
+    before: plain(base ? toAssignmentDto(base) : null),
+    after: plain(toAssignmentDto(row!)),
+    reason: input.reason || null,
+  });
+  return toAssignmentDto(row!);
+}
+
 /** Customer categories (T-02): `tariffs.categories.*`. */
 export function categoriesRouter(p: TariffsProcedures) {
   return {
@@ -77,18 +123,7 @@ export function categoriesRouter(p: TariffsProcedures) {
       return { ...view!, history: (await assignmentsOf(ctx.tx, [row.id])).map(toAssignmentDto) };
     }),
 
-    create: p.manage.input(z.object({ code: CODE, name: Name })).mutation(async ({ ctx, input }) => {
-      const [row] = await ctx.tx
-        .insert(category)
-        .values({ organizationId: ctx.organizationId, code: input.code, name: tidy(input.name), createdByUserId: ctx.session.user.id })
-        .returning()
-        .catch((error: unknown) => {
-          if (isUniqueViolation(error)) throw new TRPCError({ code: "CONFLICT", message: `A category with code "${input.code}" already exists` });
-          throw error;
-        });
-      await ctx.audit({ action: "tariffs.category_create", subjectType: "category", subjectId: row!.id, after: { code: row!.code, name: row!.name } });
-      return (await present(ctx, [row!]))[0]!;
-    }),
+    create: p.manage.input(z.object({ code: CODE, name: Name })).mutation(async ({ ctx, input }) => (await present(ctx, [await createCategory(procedureEnv(ctx), input)]))[0]!),
 
     /** Renames a category. Its code never changes. */
     update: p.manage.input(z.object({ id: z.uuid(), name: Name })).mutation(async ({ ctx, input }) => {
@@ -122,37 +157,11 @@ export function categoriesRouter(p: TariffsProcedures) {
           reason: z.string().trim().max(500).optional(),
         }),
       )
-      .mutation(async ({ ctx, input }) => {
-        const cat = await findCategory(ctx.tx, input.categoryId, true);
-        const history = await assignmentsOf(ctx.tx, [cat.id]);
-        const effectiveFrom = await chooseEffectiveDate(ctx.tx, ctx.organizationId, {
-          requested: input.effectiveFrom,
-          existing: history.map((a) => a.effectiveFrom),
-          first: history.length === 0,
-        });
-        const base = versionInForce(history, effectiveFrom);
-        const pick = <K extends "tariffId" | "standingChargeItemId" | "meterRentItemId" | "discountItemId">(key: K): string | null => (input[key] !== undefined ? input[key] : (base?.[key] ?? null));
-        const refs = { tariffId: pick("tariffId"), standingChargeItemId: pick("standingChargeItemId"), meterRentItemId: pick("meterRentItemId"), discountItemId: pick("discountItemId") };
-        await checkReferences(procedureEnv(ctx), refs);
-        const versionNo = history.reduce((max, a) => Math.max(max, a.versionNo), 0) + 1;
-        const [row] = await ctx.tx
-          .insert(categoryAssignment)
-          .values({ organizationId: ctx.organizationId, categoryId: cat.id, versionNo, effectiveFrom, ...refs, reason: input.reason || null, createdByUserId: ctx.session.user.id })
-          .returning();
-        await ctx.audit({
-          action: "tariffs.category_assign",
-          subjectType: "category",
-          subjectId: cat.id,
-          before: plain(base ? toAssignmentDto(base) : null),
-          after: plain(toAssignmentDto(row!)),
-          reason: input.reason || null,
-        });
-        return toAssignmentDto(row!);
-      }),
+      .mutation(async ({ ctx, input }) => assignToCategory(procedureEnv(ctx), input)),
   };
 }
 
-async function setActive(env: UserActionEnv, id: string, active: boolean) {
+export async function setActive(env: UserActionEnv, id: string, active: boolean) {
   const before = await findCategory(env.tx, id, true);
   if (before.active === active) return toCategoryDto(before);
   const [row] = await env.tx.update(category).set({ active, updatedAt: new Date() }).where(eq(category.id, id)).returning();

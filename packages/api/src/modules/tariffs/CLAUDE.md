@@ -23,5 +23,8 @@ Published reads in `index.ts`: `categoryExists`, `categoriesById`, `categoryPric
 ## Events
 Events (`events.ts`): `tariffs.tariff_version_created`, `.charge_item_created`, `.charge_item_amount_changed`, `.invoice_type_changed`.
 
+## Import (Phase 8 M2)
+`import.ts` registers the `categories`, `tariffs` and `charge_items` loaders (see `modules/migration/CLAUDE.md`). `createCategory`, `assignToCategory`, `createChargeItem`, `appendAmount`, `createTariff` and `setActive` were extracted so the procedures and the import share them. Rollback retires (deactivates) because pricing history is append-only.
+
 ## Tests
 Tests: `modules/tariffs/test/test-support.ts` (`setupTariffsEnv`: tenants A and B with Accounts and Tariffs, C with Accounts only, roles).

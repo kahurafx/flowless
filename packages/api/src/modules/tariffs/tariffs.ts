@@ -57,6 +57,26 @@ export async function appendTariffVersion(env: UserActionEnv, t: TariffRow, inpu
   return { id: version!.id, versionNo, effectiveFrom };
 }
 
+/** Creates the tariff itself (its type and basis never change), checking the content fits; versions are added with `appendTariffVersion`. */
+export async function createTariff(env: UserActionEnv, input: { name: string; type: (typeof TARIFF_TYPES)[number]; flatBasis?: (typeof FLAT_BASES)[number] | undefined; content: TariffContent }): Promise<TariffRow> {
+  const flatBasis = input.type === "flat_rate" ? (input.flatBasis ?? "none") : "none";
+  if (input.type !== "flat_rate" && input.flatBasis && input.flatBasis !== "none") {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Only a flat-rate tariff has a basis" });
+  }
+  const checked = validateTariffContent({ type: input.type, flatBasis }, input.content);
+  if (!checked.ok) throw new TRPCError({ code: "BAD_REQUEST", message: checked.problems.join("; ") });
+  const [row] = await env.tx
+    .insert(tariff)
+    .values({ organizationId: env.organizationId, name: tidy(input.name), type: input.type, flatBasis, createdByUserId: env.actor.userId })
+    .returning()
+    .catch((error: unknown) => {
+      if (isUniqueViolation(error)) throw new TRPCError({ code: "CONFLICT", message: "A tariff with that name already exists" });
+      throw error;
+    });
+  await env.audit({ action: "tariffs.tariff_create", subjectType: "tariff", subjectId: row!.id, after: { name: row!.name, type: row!.type, flatBasis: row!.flatBasis } });
+  return row!;
+}
+
 /** Tariffs (T-01, T-03), mounted at the module's root: `tariffs.list`, `tariffs.create`, `tariffs.addVersion`, ... */
 export function tariffProcedureSet(p: TariffsProcedures) {
   return {
@@ -106,23 +126,10 @@ export function tariffProcedureSet(p: TariffsProcedures) {
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        const flatBasis = input.type === "flat_rate" ? (input.flatBasis ?? "none") : "none";
-        if (input.type !== "flat_rate" && input.flatBasis && input.flatBasis !== "none") {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "Only a flat-rate tariff has a basis" });
-        }
-        const checked = validateTariffContent({ type: input.type, flatBasis }, input.content);
-        if (!checked.ok) throw new TRPCError({ code: "BAD_REQUEST", message: checked.problems.join("; ") });
-        const [row] = await ctx.tx
-          .insert(tariff)
-          .values({ organizationId: ctx.organizationId, name: tidy(input.name), type: input.type, flatBasis, createdByUserId: ctx.session.user.id })
-          .returning()
-          .catch((error: unknown) => {
-            if (isUniqueViolation(error)) throw new TRPCError({ code: "CONFLICT", message: "A tariff with that name already exists" });
-            throw error;
-          });
-        await ctx.audit({ action: "tariffs.tariff_create", subjectType: "tariff", subjectId: row!.id, after: { name: row!.name, type: row!.type, flatBasis: row!.flatBasis } });
-        const version = await appendTariffVersion(procedureEnv(ctx), row!, { content: checked.content, effectiveFrom: input.effectiveFrom, note: input.note });
-        return { ...toTariffDto(row!), firstVersion: version };
+        const env = procedureEnv(ctx);
+        const row = await createTariff(env, input);
+        const version = await appendTariffVersion(env, row, { content: input.content, effectiveFrom: input.effectiveFrom, note: input.note });
+        return { ...toTariffDto(row), firstVersion: version };
       }),
 
     /** Renames a tariff or switches it off (or on). Its type, basis and versions never change. */
