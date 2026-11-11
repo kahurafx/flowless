@@ -71,6 +71,28 @@ async function checkRouteParent(tx: Transaction, parentId: string | null, selfId
   }
 }
 
+/** What the create use cases need: the transaction, the organization and the audit step (a procedure's context, or an import's env). */
+export interface HierarchyEnv {
+  tx: Transaction;
+  organizationId: string;
+  audit(note: { action: string; subjectType: string; subjectId: string; after?: unknown }): Promise<void>;
+}
+
+/** Creates an area under a checked parent, audited (K-02). Used by the procedure and by the data import. */
+export async function createArea(env: HierarchyEnv, input: { level: AreaLevel; code: string; name: string; parentId: string | null }): Promise<Area> {
+  await checkAreaParent(env.tx, input.level, input.parentId);
+  const [created] = await write("area", () => env.tx.insert(area).values({ ...input, organizationId: env.organizationId }).returning(areaColumns));
+  await env.audit({ action: "hierarchy.create_area", subjectType: "area", subjectId: created!.id, after: created });
+  return created!;
+}
+
+export async function createRoute(env: HierarchyEnv, input: { code: string; name: string; parentId: string | null; areaId: string | null }): Promise<Route> {
+  await checkRouteParent(env.tx, input.parentId);
+  const [created] = await write("route", () => env.tx.insert(route).values({ ...input, organizationId: env.organizationId }).returning(routeColumns));
+  await env.audit({ action: "hierarchy.create_route", subjectType: "route", subjectId: created!.id, after: created });
+  return created!;
+}
+
 /** Organization hierarchy and routes (K-02). Everyone reads; changing them needs `settings:manage`. */
 export const hierarchyRouter = router({
   areas: tenantProcedure.input(listInput).query(
@@ -84,17 +106,7 @@ export const hierarchyRouter = router({
 
   createArea: permittedProcedure("settings:manage")
     .input(z.object({ level: z.enum(AREA_LEVELS), code, name, parentId: z.uuid().nullable().default(null) }))
-    .mutation(async ({ ctx, input }) => {
-      await checkAreaParent(ctx.tx, input.level, input.parentId);
-      const [created] = await write("area", () =>
-        ctx.tx
-          .insert(area)
-          .values({ ...input, organizationId: ctx.organizationId })
-          .returning(areaColumns),
-      );
-      await ctx.audit({ action: "hierarchy.create_area", subjectType: "area", subjectId: created!.id, after: created });
-      return created!;
-    }),
+    .mutation(({ ctx, input }) => createArea(ctx, input)),
 
   /** Renames, recodes or moves an area. Its level never changes: accounts and reports key on it. */
   updateArea: permittedProcedure("settings:manage")
@@ -154,17 +166,7 @@ export const hierarchyRouter = router({
 
   createRoute: permittedProcedure("settings:manage")
     .input(z.object({ code, name, parentId: z.uuid().nullable().default(null), areaId: z.uuid().nullable().default(null) }))
-    .mutation(async ({ ctx, input }) => {
-      await checkRouteParent(ctx.tx, input.parentId);
-      const [created] = await write("route", () =>
-        ctx.tx
-          .insert(route)
-          .values({ ...input, organizationId: ctx.organizationId })
-          .returning(routeColumns),
-      );
-      await ctx.audit({ action: "hierarchy.create_route", subjectType: "route", subjectId: created!.id, after: created });
-      return created!;
-    }),
+    .mutation(({ ctx, input }) => createRoute(ctx, input)),
 
   updateRoute: permittedProcedure("settings:manage")
     .input(

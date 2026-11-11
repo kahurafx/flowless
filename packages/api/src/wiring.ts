@@ -1,4 +1,5 @@
 import { exceptionsReport } from "./kernel/exception-report";
+import { hierarchyLoader } from "./kernel/hierarchy-import";
 import { kernelRegistrar } from "./kernel/registrar";
 import { reports } from "./kernel/report-registry";
 import { WorkRegistry } from "./kernel/work";
@@ -34,6 +35,7 @@ function wire(): WorkRegistry {
   registerAccounts(registry);
 
   kernelRegistrar.report(exceptionsReport);
+  kernelRegistrar.importLoader(hierarchyLoader);
   registerWorkOrdersKernel(kernelRegistrar);
   registerGisKernel(kernelRegistrar);
   registerTariffsKernel(kernelRegistrar);
