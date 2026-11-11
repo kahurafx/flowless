@@ -81,7 +81,7 @@ describe("the first loaders through the pipeline (Q-01 to Q-07)", () => {
 
   it("offers templates only for licensed modules and describes every column", async () => {
     const listA = await as(owner).migration.templates.list();
-    expect(listA.map((x) => x.entity)).toEqual(["hierarchy", "categories", "tariffs", "charge_items", "customers", "contacts"]);
+    expect(listA.map((x) => x.entity)).toEqual(["hierarchy", "categories", "tariffs", "charge_items", "customers", "contacts", "accounts", "service_points"]);
     const tariffs = listA.find((x) => x.entity === "tariffs")!;
     expect(tariffs.columns[0]).toMatchObject({ key: "legacy_id", required: true });
     expect(tariffs.columns.find((c) => c.key === "bands")).toMatchObject({ required: false, example: expect.stringContaining("0-6=") });
@@ -89,7 +89,7 @@ describe("the first loaders through the pipeline (Q-01 to Q-07)", () => {
     const csv = await as(owner).migration.templates.download({ entity: "contacts" });
     expect(csv.csv).toContain("legacy_id,customer_legacy_id,channel,value,kind,is_primary");
     // Tenant B has no Tariffs: its entities are not offered.
-    expect((await as(ownerB).migration.templates.list()).map((x) => x.entity)).toEqual(["hierarchy", "customers", "contacts"]);
+    expect((await as(ownerB).migration.templates.list()).map((x) => x.entity)).toEqual(["hierarchy", "customers", "contacts", "accounts", "service_points"]);
     await expect(as(ownerB).migration.templates.download({ entity: "tariffs" })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 

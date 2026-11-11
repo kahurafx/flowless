@@ -2,7 +2,7 @@ import { meter, meterEvent, reading } from "@flowless/db/schema/metering";
 import { canMoveMeter, MAX_DIAL_DIGITS, MIN_DIAL_DIGITS, READING_QUALITIES, type MeterStatus } from "@flowless/shared-types";
 import type { Transaction } from "@flowless/db";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { servicePointOwners } from "../accounts";
 import type { UserActionEnv } from "../../kernel/action-env";
@@ -64,13 +64,16 @@ interface MeterMapped {
 const NOT_INSTALLED_TARGETS: readonly MeterStatus[] = ["procured", "in_stock", "issued", "tested", "disposed"];
 const REMOVAL_TARGETS: readonly MeterStatus[] = ["in_stock", "tested", "replaced", "disposed"];
 
-/** A meter an earlier import rollback disposed: the same serial may be imported again and adopts it. */
+/**
+ * A meter an import left disposed (a rollback disposed it, or the legacy system had disposed it) and that nobody
+ * touched since: every step of its log came from an import. The same serial imported again takes it back.
+ */
 async function retiredBy(tx: Transaction, serial: string) {
   const [row] = await tx.select().from(meter).where(sql`lower(btrim(${meter.serial})) = lower(btrim(${serial}))`);
   if (!row) return { row: null, retired: false };
   if (row.status !== "disposed") return { row, retired: false };
-  const [last] = await tx.select().from(meterEvent).where(eq(meterEvent.meterId, row.id)).orderBy(desc(meterEvent.occurredAt), desc(meterEvent.id)).limit(1);
-  return { row, retired: last?.source === "import" && last.reason === IMPORT_ROLLBACK_REASON };
+  const others = await tx.select({ id: meterEvent.id }).from(meterEvent).where(and(eq(meterEvent.meterId, row.id), ne(meterEvent.source, "import"))).limit(1);
+  return { row, retired: others.length === 0 };
 }
 
 export const metersLoader = defineImportLoader({

@@ -1,0 +1,7 @@
+legacy_id,account_number,customer_legacy_id,category_legacy_id,parent_account_legacy_id,commercial_status,service_status,service_status_reason,opened_date,membership_class
+A1,1008,C1,K1,,Active,Connected,,2019-04-15,
+A2,1009,C2,K1,,live,on,,15/08/2020,
+A3,1010,C3,K3,,Dormant,Off,Seasonal closure,2021-01-10,
+A4,1011,C4,K2,,Terminated,,,2018-02-01,
+A5,1012,C1,K1,A1,Active,,,2022-05-05,
+A6,1013,C2,K1,,Pending,,,2024-03-01,

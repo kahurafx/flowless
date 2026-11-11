@@ -50,7 +50,16 @@ BEGIN
     RAISE EXCEPTION '% rows are never deleted, except by rolling back the import that created them', TG_TABLE_NAME
       USING ERRCODE = '42501';
   END IF;
-  IF TG_TABLE_NAME = 'account_command' AND OLD.kind <> 'import' THEN
+  RETURN OLD;
+END;
+$$;--> statement-breakpoint
+
+CREATE FUNCTION "accounts"."guard_command_import_delete"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF current_setting('flowless.import_rollback', true) IS DISTINCT FROM 'on' OR OLD.kind <> 'import' THEN
     RAISE EXCEPTION 'Only the import row of an account''s command log can be deleted, and only by an import rollback'
       USING ERRCODE = '42501';
   END IF;
@@ -61,4 +70,4 @@ $$;--> statement-breakpoint
 CREATE TRIGGER "account_guard_delete" BEFORE DELETE ON "accounts"."account" FOR EACH ROW EXECUTE FUNCTION "accounts"."guard_import_rollback_delete"();--> statement-breakpoint
 CREATE TRIGGER "service_point_guard_delete" BEFORE DELETE ON "accounts"."service_point" FOR EACH ROW EXECUTE FUNCTION "accounts"."guard_import_rollback_delete"();--> statement-breakpoint
 CREATE TRIGGER "account_holder_guard_delete" BEFORE DELETE ON "accounts"."account_holder" FOR EACH ROW EXECUTE FUNCTION "accounts"."guard_import_rollback_delete"();--> statement-breakpoint
-CREATE TRIGGER "account_command_guard_delete" BEFORE DELETE ON "accounts"."account_command" FOR EACH ROW EXECUTE FUNCTION "accounts"."guard_import_rollback_delete"();
+CREATE TRIGGER "account_command_guard_delete" BEFORE DELETE ON "accounts"."account_command" FOR EACH ROW EXECUTE FUNCTION "accounts"."guard_command_import_delete"();

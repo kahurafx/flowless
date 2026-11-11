@@ -42,6 +42,9 @@ Phase 5 steps P5-1a (M-01 to M-05, M-07 data side, M-11) and P5-1b (M-06, M-08 t
 ## Assumptions
 Dial values are whole numbers (bigint); decimal dials are not modelled. An account is stored on the reading as it was at reading time. `read_at` may not be more than ten minutes in the future. A service point may have only one meter at a time (a bulk meter sits on its own service point). A miss is any visit without `read_ok`, whatever its disposition. The estimate cap counts estimates the module is given (Billing's policy runner records them with `recordEstimate`).
 
+## Import (Phase 8 M3)
+`import.ts` registers the `meters` and `last_readings` loaders (module `metering`; see `modules/migration/CLAUDE.md`) and publishes `metersWithoutBaseline(tx)`. `recordReading` takes `legacy: { voided }` (import only): no validation, no exception, no policy hooks, valid and cleared (a baseline) or stored voided.
+
 ## Tests
 `validate.test.ts` and `eligibility.test.ts` (pure), `test/policy.test.ts` (P5-1b integration: outcomes, misses, estimate cap, zero streak, snapshot, bulk, the Accounts ports with Metering licensed and not), `test/metering.test.ts` (integration on `test/test-support.ts`: A with Accounts and Metering, B, C unlicensed); the isolation canary and the module matrix cover every procedure; `packages/db/src/metering.test.ts` covers the append-only and trigger guarantees.
 

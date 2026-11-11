@@ -42,6 +42,9 @@ Tests: `modules/accounts/test/test-support.ts` (`setupAccountsEnv`: tenants A, B
 ### Import (Phase 8 M2)
 `import.ts` registers the `customers` and `contacts` loaders (see `modules/migration/CLAUDE.md`). Customers can be deleted only inside an import rollback (migration 0071); audit action `accounts.customer_remove`.
 
+### Import (Phase 8 M3)
+`import-accounts.ts` registers `accounts` and `service_points` (see `modules/migration/CLAUDE.md`). `openAccount` takes `number` and `openedAt` for imports only; the command kind `import` starts an imported account's log; accounts, service points, holder rows and `import` command rows can be deleted only inside an import rollback (migration 0072); audit actions `accounts.account_remove`, `accounts.service_point_remove`.
+
 ## Lifecycle (F3a: C-03, C-04, C-06, C-11)
 
 ### Procedures and commands

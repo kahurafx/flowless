@@ -210,7 +210,7 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
     await resolveByDedupeKey(env.tx, `reading:${options.replaces}`, "The reading was corrected");
   }
 
-  if (!cleared) {
+  if (!cleared && !legacy) {
     const why = flags.filter((f) => READING_FLAGS[f].blocking).map((f) => READING_FLAGS[f].label);
     await raiseException(env.tx, env.organizationId, {
       type: "READING_EXCEPTION",

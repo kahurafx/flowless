@@ -1,0 +1,6 @@
+legacy_id,meter_legacy_id,value,read_at,quality,voided
+R1,M1,18420,2024-06-28,good,no
+R2,M2,9210,2024-06-30,doubtful,no
+R3,M3,310,2024-06-29,good,no
+R4,M4,4400,2020-06-30,good,no
+R5,M2,9000,2024-05-30,good,yes

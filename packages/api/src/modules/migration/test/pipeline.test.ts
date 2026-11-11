@@ -465,7 +465,7 @@ describe("staging problems", () => {
 
 describe("templates (Q-01)", () => {
   it("offers templates only for entities with a loader whose module is licensed", async () => {
-    expect((await as(owner).migration.templates.list()).map((e) => e.entity)).toEqual(["hierarchy", "categories", "customers", "contacts", "accounts"]);
+    expect((await as(owner).migration.templates.list()).map((e) => e.entity)).toEqual(["hierarchy", "categories", "customers", "contacts", "accounts", "service_points"]);
     expect((await as(ownerB).migration.templates.list()).map((e) => e.entity)).toEqual(["hierarchy", "categories", "customers"]);
     const download = await as(owner).migration.templates.download({ entity: "accounts" });
     expect(download).toEqual({ fileName: "accounts-template.csv", csv: "\uFEFFlegacy_id,customer_legacy_id,balance\r\n" });
