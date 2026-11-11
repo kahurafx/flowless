@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { kernelRegistrar } from "./kernel/registrar";
+import { defineImportLoader, unregisterImportLoader } from "./kernel/import-loader-registry";
 import { approvals, consumers, fileSubjects, jobs, reports, settings } from "./wiring";
 
 // The kernel imports no module: everything below arrives through `wiring.ts`.
@@ -46,7 +47,7 @@ describe("wiring", () => {
   });
 
   it("registers file subjects, reports and approval kinds", () => {
-    expect(fileSubjects.map((s) => s.kind)).toHaveLength(4);
+    expect(fileSubjects.map((s) => s.kind)).toHaveLength(5);
     expect(fileSubjects.map((s) => s.kind)).toContain("reading");
     expect(fileSubjects.map((s) => s.kind)).toContain("work_order");
     expect(reports.map((r) => r.key)).toEqual([
@@ -87,6 +88,15 @@ describe("wiring", () => {
     expect(settings.map((s) => s.key)).toContain("communications.delivery");
     expect(settings.map((s) => s.key)).toContain("communications.triggers");
     expect(settings.map((s) => s.key)).toEqual(expect.arrayContaining(["communications.wallet", "communications.reminderFee"]));
+  });
+
+  it("registers Migration's pipeline: the three jobs and the batch upload subject, and a loader registry that refuses doubles", () => {
+    expect(jobs.map((j) => j.type)).toEqual(expect.arrayContaining(["migration.stage", "migration.validate", "migration.commit"]));
+    expect(fileSubjects.map((f) => f.kind)).toContain("import_batch");
+    const loader = defineImportLoader({ entity: "meters", module: "kernel", columns: [], validate: () => ({ ok: true, mapped: {} }), commit: async () => [], rollback: async () => ({ blocked: [] }) });
+    kernelRegistrar.importLoader(loader);
+    expect(() => kernelRegistrar.importLoader(loader)).toThrow(/registered twice/);
+    unregisterImportLoader("meters");
   });
 
   it("refuses a name, key or type registered twice", () => {

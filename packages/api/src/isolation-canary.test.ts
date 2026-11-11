@@ -41,6 +41,8 @@ interface Canary {
   payments: { allocated: string; unmatched: string; run: string; claim: string; statement: string };
   /** Tenant B's message, campaign, template, wallet entry, fallback entry and opt-out (Phase 7 C1). */
   communications: { message: string; campaign: string; fallback: string };
+  /** Tenant B's committed import batch with its file, a staged row, an error and a legacy map entry (Phase 8 M1). */
+  migration: { batch: string };
   /** Tenant B's meters, installation and readings, through the Metering API (Phase 5 P5-1a). */
   metering: { meter: string; spare: string; servicePoint: string; installation: string; reading: string; flagged: string; attempt: string; snapshot: string; route: string; handover: string };
 }
@@ -112,7 +114,7 @@ let bIdentifiers: Set<string>;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 /** Schemas holding tenant tables: the kernel and every module schema. */
-const TENANT_SCHEMAS = ["kernel", "gis", "work_orders", "accounts", "tariffs", "billing", "metering", "payments", "communications"];
+const TENANT_SCHEMAS = ["kernel", "gis", "work_orders", "accounts", "tariffs", "billing", "metering", "payments", "communications", "migration"];
 
 async function tenantTables(): Promise<{ schema: string; table: string }[]> {
   const rows = await t.admin.execute<{ table_schema: string; table_name: string }>(sql`
@@ -213,6 +215,7 @@ async function seedB(): Promise<Canary> {
   const payments = await seedPayments(billing.account);
   const integrations = await seedIntegrations(asB);
   const communications = await seedCommunications();
+  const migration = await seedMigration();
   const [notification] = await asB.notifications.list();
   return {
     scheme: scheme.id,
@@ -230,6 +233,7 @@ async function seedB(): Promise<Canary> {
     metering,
     payments,
     communications,
+    migration,
     integrations,
     ...seeded,
   };
@@ -316,6 +320,20 @@ async function seedCommunications(): Promise<{ message: string; campaign: string
   await t.admin.execute(sql`insert into communications.provider_credential (organization_id, provider, version, ciphertext, masked) values (${org}, 'fake', 1, ${`${MARK}-sealed`}, ${JSON.stringify({ mark: MARK })}::jsonb)`);
   await t.admin.execute(sql`insert into communications.callback_inbox (organization_id, provider, kind, dedupe_key, raw_body) values (${org}, 'fake', 'delivery', ${`${MARK}-cb`}, ${`${MARK} body`})`);
   return { message, campaign, fallback };
+}
+
+/** Tenant B's Migration rows: one of every table (Phase 8 M1). */
+async function seedMigration(): Promise<{ batch: string }> {
+  const org = tenants.b.id;
+  const batch = randomUUID();
+  const file = randomUUID();
+  const row = randomUUID();
+  await t.admin.execute(sql`insert into migration.import_batch (id, organization_id, name, tier, status, created_by_user_id) values (${batch}, ${org}, ${`${MARK} batch`}, 'A', 'committed', ${randomUUID()})`);
+  await t.admin.execute(sql`insert into migration.import_file (id, organization_id, batch_id, file_id, file_name, entity, part, headers, row_count) values (${file}, ${org}, ${batch}, ${randomUUID()}, ${`${MARK}.csv`}, 'customers', 1, ${JSON.stringify([`${MARK}-header`])}::jsonb, 1)`);
+  await t.admin.execute(sql`insert into migration.staged_row (id, organization_id, batch_id, import_file_id, entity, row_number, source_row, legacy_id, raw, status, flowless_id) values (${row}, ${org}, ${batch}, ${file}, 'customers', 1, 2, ${`${MARK}-legacy`}, ${JSON.stringify({ mark: MARK })}::jsonb, 'committed', ${randomUUID()})`);
+  await t.admin.execute(sql`insert into migration.import_error (organization_id, batch_id, entity, staged_row_id, row_number, source_row, legacy_id, message, run, stage) values (${org}, ${batch}, 'customers', ${row}, 1, 2, ${`${MARK}-legacy`}, ${`${MARK} problem`}, 0, 'validate')`);
+  await t.admin.execute(sql`insert into migration.legacy_map (organization_id, entity, legacy_id, flowless_id, batch_id) values (${org}, 'customers', ${`${MARK}-legacy`}, ${randomUUID()}, ${batch})`);
+  return { batch };
 }
 
 /** Tenant B's meters, an installation and readings (one flagged, so it also holds an exception), through the Metering API. */
@@ -1023,6 +1041,19 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "communications.templates.save": () => [{ key: "canary.hello", language: "en", body: "A overwrites", expectedVersion: 1 }],
   "communications.templates.seedDefaults": () => [undefined],
   "communications.reminders.requestForRoute": (b) => [{ routeId: b.metering.route, cycleDate: "2026-05-31" }],
+  "migration.templates.list": () => [undefined],
+  "migration.templates.download": () => [{ entity: "accounts" }, { entity: "customers" }],
+  "migration.batches.list": () => [undefined, { limit: 5 }],
+  "migration.batches.get": (b) => [{ batchId: b.migration.batch }],
+  "migration.batches.create": (b) => [{ id: b.migration.batch, name: "A takes B's id", tier: "A" }],
+  "migration.batches.stage": (b) => [{ batchId: b.migration.batch }],
+  "migration.batches.setMapping": (b) => [{ batchId: b.migration.batch, entity: "customers", mapping: { legacy_id: "id" } }],
+  "migration.batches.validate": (b) => [{ batchId: b.migration.batch }],
+  "migration.batches.dryRun": (b) => [{ batchId: b.migration.batch }],
+  "migration.batches.commit": (b) => [{ batchId: b.migration.batch }, { batchId: b.migration.batch, allowErrors: true }],
+  "migration.batches.rollback": (b) => [{ batchId: b.migration.batch, reason: "A rolls back B's batch" }],
+  "migration.errors.list": (b) => [{ batchId: b.migration.batch }],
+  "migration.errors.report": (b) => [{ batchId: b.migration.batch }],
   "payments.queue": (b) => [{}, { states: ["unmatched"] }, { accountId: b.billing.account }, { search: "REF" }, { channels: ["bank"], limit: 5 }],
   "payments.counts": () => [undefined],
   "payments.get": (b) => [{ paymentEventId: b.payments.allocated }, { paymentEventId: b.payments.unmatched }],
@@ -1114,8 +1145,8 @@ describe("isolation canary", () => {
     const empty = Object.entries(await snapshotB()).filter(([, rows]) => rows.length === 0).map(([table]) => table);
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
-    // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering, payments and communications table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(95);
+    // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering, payments communications and migration table is covered ("the canary covers every table").
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(100);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {
@@ -1174,6 +1205,7 @@ describe("isolation canary", () => {
       "payments.queue",
       "communications.messages.list",
       "communications.fallback.list",
+      "migration.batches.list",
     ]) {
       for (const id of leaks(JSON.stringify(superjson.serialize(await callPath(caller, path, undefined)).json), null)) seen.add(id);
     }
@@ -1183,7 +1215,7 @@ describe("isolation canary", () => {
     }
     expect(seen).toContain(MARK);
     expect(seen).toContain(b.accounts.customer);
-    expect([b.scheme, b.exception, b.notification, b.grant, b.workOrder, b.crew, b.gis.valve.id, b.gis.dma.id, b.gis.conditionLog, b.accounts.customer, b.accounts.account, b.accounts.child, b.accounts.servicePoint, b.accounts.application, b.accounts.relocation, b.tariffs.tariff, b.tariffs.category, b.tariffs.chargeItem, b.tariffs.invoiceType, b.billing.document, b.billing.cycle, b.billing.case, b.metering.meter, b.metering.reading, b.metering.attempt, b.metering.snapshot, b.metering.handover, b.communications.message, b.communications.fallback, b.integrations.key, b.integrations.endpoint, b.integrations.delivery].filter((id) => !seen.has(id))).toEqual([]);
+    expect([b.scheme, b.exception, b.notification, b.grant, b.workOrder, b.crew, b.gis.valve.id, b.gis.dma.id, b.gis.conditionLog, b.accounts.customer, b.accounts.account, b.accounts.child, b.accounts.servicePoint, b.accounts.application, b.accounts.relocation, b.tariffs.tariff, b.tariffs.category, b.tariffs.chargeItem, b.tariffs.invoiceType, b.billing.document, b.billing.cycle, b.billing.case, b.metering.meter, b.metering.reading, b.metering.attempt, b.metering.snapshot, b.metering.handover, b.communications.message, b.communications.fallback, b.migration.batch, b.integrations.key, b.integrations.endpoint, b.integrations.delivery].filter((id) => !seen.has(id))).toEqual([]);
     expect(bIdentifiers.size).toBeGreaterThan(10);
   });
 

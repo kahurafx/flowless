@@ -18,7 +18,7 @@ afterAll(() => t?.stop());
 const asA = <T>(fn: (tx: Transaction) => Promise<T>) => withTenant(t.app, tenants.a.id, fn);
 const asB = <T>(fn: (tx: Transaction) => Promise<T>) => withTenant(t.app, tenants.b.id, fn);
 
-async function newBatch(org = tenants.a.id) {
+async function newBatch(org: string = tenants.a.id) {
   const id = randomUUID();
   await withTenant(t.app, org, (tx) => tx.insert(importBatch).values({ id, organizationId: org, name: "Legacy", tier: "A", createdByUserId: randomUUID() }));
   return id;
@@ -66,7 +66,7 @@ describe("migration staging and legacy_map (Q-07)", () => {
 
   it("is unique per organization, entity and live legacy id; a rollback frees the id once", async () => {
     const batch = await newBatch();
-    const map = (legacyId: string) => ({ organizationId: tenants.a.id, entity: "customers" as const, legacyId, flowlessId: randomUUID(), batchId: batch });
+    const map = (legacyId: string) => ({ organizationId: tenants.a.id as string, entity: "customers" as const, legacyId, flowlessId: randomUUID(), batchId: batch });
     const [first] = await asA((tx) => tx.insert(legacyMap).values(map("L1")).returning());
     await expect(asA((tx) => tx.insert(legacyMap).values(map("L1")))).rejects.toMatchObject(pgError(/legacy_map_live_unique|duplicate key/));
     expect(await asA((tx) => tx.insert(legacyMap).values(map("L1")).onConflictDoNothing().returning())).toEqual([]);
