@@ -393,5 +393,5 @@ export async function parallelRunCsv(tx: Transaction, input: PeriodInput) {
       cell(r.readings.flowless),
     ]),
   );
-  return { csv: `﻿${csvLine(header)}\r\n${lines.map((l) => `${l}\r\n`).join("")}`, fileName: `parallel-run-${input.period}.csv` };
+  return { csv: `\uFEFF${csvLine(header)}\r\n${lines.map((l) => `${l}\r\n`).join("")}`, fileName: `parallel-run-${input.period}.csv` };
 }
