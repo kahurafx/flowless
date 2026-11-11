@@ -4,6 +4,7 @@ import { z } from "zod";
 import { procedureEnv } from "../../kernel/action-env";
 import { router } from "../../trpc";
 import { portalAccounts, portalCustomers } from "../accounts";
+import { balances, claimInput, getBill, getPayment, listBills, listPayments, pageInput, payInput, paymentStatus, printBill, startPayment, statementInput, statementOf, submitClaim } from "./customer";
 import { CLAIM_REASONS, issueClaim, listClaims, revokeClaim } from "./claims";
 import { codeInput, normalizePhone, phoneInput, requestOtp, smsAvailable, startClaim, verifyOtp } from "./otp";
 import { portalProcedures as p } from "./procedures";
@@ -77,6 +78,32 @@ export const portalRouter = router({
     list: p.staffManage.input(customerId).query(({ ctx, input }) => identitiesOf(ctx.tx, input.customerId)),
     unlink: p.staffManage.input(z.object({ identityId: z.uuid(), customerId: z.uuid(), reason })).mutation(({ ctx, input }) => unlinkIdentity(procedureEnv(ctx), input)),
     setStatus: p.staffManage.input(z.object({ identityId: z.uuid(), status: z.enum(["active", "disabled"]), reason })).mutation(({ ctx, input }) => setIdentityStatus(procedureEnv(ctx), input)),
+  }),
+  /** A signed-in customer's bills, statements and balances (U-04, B-11, B-17): their accounts and the periods they held them only. Needs Billing. */
+  bills: router({
+    list: p.customer.input(pageInput).query(({ ctx, input }) => listBills(ctx, input)),
+    get: p.customer.input(z.object({ id: z.uuid() })).query(({ ctx, input }) => getBill(ctx, input.id)),
+    /** The bill as printable data (sender, billed-to, lines); a PDF is rendered from it. */
+    print: p.customer.input(z.object({ id: z.uuid() })).query(({ ctx, input }) => printBill(ctx, input.id)),
+    statement: p.customer.input(statementInput).query(({ ctx, input }) => statementOf(ctx, input)),
+  }),
+  accounts: router({
+    /** Balance, due now and ageing per account. Needs Billing. */
+    balance: p.customer.input(z.object({ accountId: z.uuid().optional() }).optional()).query(({ ctx, input }) => balances(ctx, input?.accountId)),
+  }),
+  /** Payment history and receipts (P-10). Needs Payments. */
+  payments: router({
+    list: p.customer.input(pageInput).query(({ ctx, input }) => listPayments(ctx, input)),
+    get: p.customer.input(z.object({ id: z.uuid() })).query(({ ctx, input }) => getPayment(ctx, input.id)),
+  }),
+  /** Paying an account by M-Pesa push (P-01). Needs Payments. Card payments are not offered. */
+  pay: router({
+    initiate: p.customer.input(payInput).mutation(({ ctx, input }) => startPayment(ctx, input)),
+    status: p.customer.input(z.object({ requestId: z.uuid() })).query(({ ctx, input }) => paymentStatus(ctx, input.requestId)),
+  }),
+  /** "This transaction code was my payment" (P-07). Needs Payments. */
+  claim: router({
+    submit: p.customer.input(claimInput).mutation(({ ctx, input }) => submitClaim(ctx, input)),
   }),
 });
 

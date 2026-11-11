@@ -33,7 +33,7 @@ export const phoneInput = z.string().trim().min(3).max(32);
 export const codeInput = z.string().trim().min(3).max(16);
 
 /** The phone as 254-format digits, or BAD_REQUEST. A placeholder is as invalid as a typo: it never gets a code and never matches. */
-export async function normalizePhone(env: PortalEnv, raw: string): Promise<string> {
+export async function normalizePhone(env: Pick<PortalEnv, "tx">, raw: string): Promise<string> {
   const { locale } = (await readSetting(env.tx, regionalSetting)).value;
   const parsed = parsePhone(raw, callingCodeOf(locale));
   if (parsed.kind !== "valid") throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a valid mobile number" });

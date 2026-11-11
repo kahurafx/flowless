@@ -23,8 +23,11 @@ export const securitySettingSchema = z.object({
       failuresPerAddress: z.number().int().min(1).max(1000).default(20),
       /** Wrong codes against one phone number. */
       failuresPerPhone: z.number().int().min(1).max(1000).default(15),
+      /** Claims by transaction code a signed-in customer may submit an hour (every attempt counts, found or not). */
+      claimsPerIdentity: z.number().int().min(1).max(1000).default(10),
+      claimsPerAddress: z.number().int().min(1).max(1000).default(30),
     })
-    .default({ otpPerPhone: 5, otpPerAddress: 30, otpPerOrganization: 500, failuresPerAddress: 20, failuresPerPhone: 15 }),
+    .default({ otpPerPhone: 5, otpPerAddress: 30, otpPerOrganization: 500, failuresPerAddress: 20, failuresPerPhone: 15, claimsPerIdentity: 10, claimsPerAddress: 30 }),
   session: z.object({ ttlHours: z.number().int().min(1).max(24 * 365).default(24 * 30) }).default({ ttlHours: 24 * 30 }),
   claim: z
     .object({

@@ -220,7 +220,7 @@ async function seedB(): Promise<Canary> {
   const integrations = await seedIntegrations(asB);
   const communications = await seedCommunications();
   const migration = await seedMigration();
-  const portal = await seedPortal(accounts.customer);
+  const portal = await seedPortal(accounts.customer, billing.account, payments.allocated);
   const [notification] = await asB.notifications.list();
   return {
     scheme: scheme.id,
@@ -332,7 +332,7 @@ async function seedCommunications(): Promise<{ message: string; campaign: string
 const B_CLAIM_CODE = "BBBBB-BBBBB";
 
 /** Tenant B's portal rows: one of every table (Phase 9 P2), including a live session whose token the customer canary replays. */
-async function seedPortal(customer: string): Promise<{ identity: string; claim: string; challenge: string; session: string; claimCode: string; token: string }> {
+async function seedPortal(customer: string, account: string, paymentEvent: string): Promise<{ identity: string; claim: string; challenge: string; session: string; claimCode: string; token: string }> {
   const org = tenants.b.id;
   const identity = randomUUID();
   const claim = randomUUID();
@@ -346,6 +346,7 @@ async function seedPortal(customer: string): Promise<{ identity: string; claim: 
   await t.admin.execute(sql`insert into portal.portal_session (id, organization_id, identity_id, token_hash, expires_at) values (${session}, ${org}, ${identity}, ${hash}, now() + interval '1 day')`);
   await t.admin.execute(sql`insert into portal.branding (organization_id, display_name) values (${org}, ${`${MARK} branding`})`);
   await t.admin.execute(sql`insert into portal.rate_event (organization_id, kind, key_hash) values (${org}, 'otp_request', ${"cd".repeat(32)})`);
+  await t.admin.execute(sql`insert into portal.payment_request (organization_id, identity_id, account_id, idempotency_key, amount, currency, payment_event_id) values (${org}, ${identity}, ${account}, ${`${MARK}-key`}, 1000, 'KES', ${paymentEvent})`);
   return { identity, claim, challenge, session, claimCode: B_CLAIM_CODE, token };
 }
 
@@ -1081,6 +1082,17 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "portal.identities.setStatus": (b) => [{ identityId: b.portal.identity, status: "disabled", reason: "canary check" }],
   "portal.me": () => [undefined],
   "portal.signOut": () => [{ everywhere: true }],
+  // Phase 9 P3. The customer-side procedures take a customer token, so a staff session is refused; the customer-scope canary below calls them as a customer.
+  "portal.bills.list": (b) => [{ accountId: b.billing.account }],
+  "portal.bills.get": (b) => [{ id: b.billing.document }],
+  "portal.bills.print": (b) => [{ id: b.billing.document }],
+  "portal.bills.statement": (b) => [{ accountId: b.billing.account }],
+  "portal.accounts.balance": (b) => [{ accountId: b.billing.account }],
+  "portal.payments.list": (b) => [{ accountId: b.billing.account }],
+  "portal.payments.get": (b) => [{ id: b.payments.allocated }],
+  "portal.pay.initiate": (b) => [{ accountId: b.billing.account, amount: 10_000n, idempotencyKey: "canary-key-0001" }],
+  "portal.pay.status": (b) => [{ requestId: b.payments.allocated }],
+  "portal.claim.submit": (b) => [{ transactionCode: "CANARYCODE1", accountNumber: b.accounts.accountNumber }],
   "portal.public.branding": () => [{ orgCode: tenants.a.slug }],
   "portal.public.otpRequest": () => [{ orgCode: tenants.a.slug, phone: "0700000777" }],
   "portal.public.otpVerify": (b) => [{ orgCode: tenants.a.slug, challengeId: b.portal.challenge, code: "123456" }],
@@ -1203,6 +1215,9 @@ function leaks(text: string, input: unknown): string[] {
   return found;
 }
 
+/** The portal's customer-side procedures: a customer token (or an organization code), never a staff session. */
+const customerSide = (path: string) => path.startsWith("portal.public.") || ["portal.me", "portal.signOut"].includes(path) || /^portal\.(bills|accounts|payments|pay|claim)\./.test(path);
+
 // NF-02: with two tenants seeded, every endpoint run as tenant A returns zero tenant B identifiers.
 describe("isolation canary", () => {
   it("covers every endpoint", () => {
@@ -1214,7 +1229,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering, payments communications and migration table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(112);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(113);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {
@@ -1306,6 +1321,27 @@ describe("isolation canary", () => {
     expect(me.customers).toEqual([]);
     expect(me.accounts).toEqual([]);
 
+    // Phase 9 P3: aimed at B's account, bills, payments, requests and codes, every customer read finds nothing and every write changes nothing.
+    const aimed: [string, unknown][] = [
+      ["portal.bills.list", { accountId: b.billing.account }],
+      ["portal.bills.get", { id: b.billing.document }],
+      ["portal.bills.print", { id: b.billing.document }],
+      ["portal.bills.statement", { accountId: b.billing.account }],
+      ["portal.accounts.balance", { accountId: b.billing.account }],
+      ["portal.payments.get", { id: b.payments.allocated }],
+      ["portal.pay.initiate", { accountId: b.billing.account, amount: 10_000n, idempotencyKey: "canary-key-0002" }],
+      ["portal.pay.status", { requestId: b.payments.allocated }],
+    ];
+    for (const [path, input] of aimed) {
+      await expect(callPath(asCustomer, path, input), path).rejects.toMatchObject({ code: "NOT_FOUND" });
+    }
+    for (const path of ["portal.bills.list", "portal.payments.list", "portal.accounts.balance"]) {
+      const out = await callPath(asCustomer, path, undefined);
+      expect(JSON.stringify(superjson.serialize(out).json) ?? "[]", path).toBe("[]");
+    }
+    const claimed = await callPath(asCustomer, "portal.claim.submit", { transactionCode: "CANARYCODE1", accountNumber: b.accounts.accountNumber });
+    expect(claimed).toMatchObject({ outcome: "not_found" });
+
     // B's token under A's organization id, and A's token under B's, are no sessions.
     const secret = b.portal.token.split("_")[2]!;
     await expect(createCaller({ db: t.app, session: null, customerToken: `pls_${orgA.replace(/-/g, "")}_${secret}` }).portal.me()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
@@ -1314,7 +1350,7 @@ describe("isolation canary", () => {
     // Every other procedure answers a customer token with UNAUTHORIZED (staff) or does only its own work (public gateway calls need an organization code, not a session).
     const wrong: string[] = [];
     for (const { path } of procedures()) {
-      if (path === "health" || path.startsWith("portal.public.") || path === "portal.me" || path === "portal.signOut") continue;
+      if (path === "health" || customerSide(path)) continue;
       const input = CALLS[path]?.(b)[0];
       const code = await callPath(asCustomer, path, input).then(
         () => "OK",

@@ -47,7 +47,7 @@ const modulesOf = (path: string): readonly ModuleKey[] | undefined => {
 };
 
 /** The portal's customer-side procedures: they take a customer token or an organization code, never a staff session. */
-const CUSTOMER_SIDE = (path: string) => path === "portal.me" || path === "portal.signOut" || path.startsWith("portal.public.");
+const CUSTOMER_SIDE = (path: string) => path === "portal.me" || path === "portal.signOut" || path.startsWith("portal.public.") || /^portal\.(bills|accounts|payments|pay|claim)\./.test(path);
 
 let t: TestDatabase;
 let owner: Member;
@@ -126,6 +126,36 @@ describe("module combination matrix", () => {
         if (portalOn && (code === "INTERNAL_SERVER_ERROR" || code === "NOT_A_TRPC_ERROR" || code === "NOT_FOUND")) portalBroken.push(`${path}: ${code} while portal is licensed`);
       }
       expect(portalBroken).toEqual([]);
+
+      // Phase 9 P3: bills, statements and balances need Billing; payment history, paying and claiming need Payments. Without the module
+      // the call is a plain NOT_FOUND ("...not available here"), with it nothing errors internally, and the rest of the portal is unaffected.
+      const missing = "00000000-0000-4000-8000-000000000001";
+      const needs: [string, unknown, "billing" | "payments"][] = [
+        ["portal.bills.list", {}, "billing"],
+        ["portal.bills.get", { id: missing }, "billing"],
+        ["portal.bills.print", { id: missing }, "billing"],
+        ["portal.bills.statement", { accountId: missing }, "billing"],
+        ["portal.accounts.balance", undefined, "billing"],
+        ["portal.payments.list", {}, "payments"],
+        ["portal.payments.get", { id: missing }, "payments"],
+        ["portal.pay.initiate", { accountId: missing, amount: 10_000n, idempotencyKey: "matrix-key-0001" }, "payments"],
+        ["portal.pay.status", { requestId: missing }, "payments"],
+        ["portal.claim.submit", { transactionCode: "MATRIX123", accountNumber: "NOPE" }, "payments"],
+      ];
+      const dependent: string[] = [];
+      for (const [path, input, module] of needs) {
+        const error = await callPath(customerCaller, path, input).then(
+          () => null,
+          (e: unknown) => e,
+        );
+        const code = error === null ? "OK" : error instanceof TRPCError ? error.code : "NOT_A_TRPC_ERROR";
+        const message = error instanceof Error ? error.message : "";
+        const unavailable = code === "NOT_FOUND" && message.includes("not available here");
+        if (!portalOn && code !== "NOT_FOUND") dependent.push(`${path}: ${code} while portal is unlicensed`);
+        if (portalOn && !combo.modules.includes(module) && !unavailable) dependent.push(`${path}: ${code} ${message}, expected "not available" while ${module} is unlicensed`);
+        if (portalOn && combo.modules.includes(module) && (code === "INTERNAL_SERVER_ERROR" || code === "NOT_A_TRPC_ERROR" || unavailable)) dependent.push(`${path}: ${code} ${message} while ${module} is licensed`);
+      }
+      expect(dependent).toEqual([]);
 
       await expect(dispatchOutbox(t.app, consumers)).resolves.toBeTruthy();
       await expect(runJobs(t.app, jobs)).resolves.toMatchObject({ failed: 0 });
