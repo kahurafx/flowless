@@ -39,34 +39,47 @@ export const billReadyConsumer = defineConsumer({
     if (ctx.replay || payload.kind !== "invoice") return;
     const { tx, organizationId } = ctx;
     if (!(await readSetting(tx, triggersSetting)).value.billReady.enabled) return;
-    const contact = await contactFor(tx, payload.accountId);
-    await requestMessage(tx, organizationId, {
-      subjectType: "invoice",
-      subjectRef: payload.documentId,
-      channel: "sms",
-      to: { phone: contact?.phone ?? null },
-      template: BILL_TEMPLATE,
-      topic: "billing.invoice_issued",
-      purpose: "invoice",
-      accountId: payload.accountId,
-      data: {
-        name: contact?.customerName ?? "",
-        accountNumber: contact?.number ?? "",
-        invoiceNumber: payload.number,
-        amount: toDecimalString({ amountMinor: BigInt(payload.total), currency: payload.currency }),
-        currency: payload.currency,
-        // An invoice with no due date is due when issued.
-        dueDate: payload.dueOn ?? payload.issuedOn,
-      },
-    });
+    await requestBill(tx, organizationId, { accountId: payload.accountId, invoiceId: payload.documentId, number: payload.number, total: payload.total, currency: payload.currency, issuedOn: payload.issuedOn, dueOn: payload.dueOn });
   },
 });
 
-async function remind(tx: Transaction, organizationId: string, input: { accountId: string; servicePointId: string; cycleDate: string | null }): Promise<RequestOutcome> {
+/** The one way a bill message is asked for (the trigger and bill campaigns share it, so they share the key: subject invoice, ref = invoice id). */
+export async function requestBill(
+  tx: Transaction,
+  organizationId: string,
+  input: { accountId: string; invoiceId: string; number: string; total: string; currency: string; issuedOn: string; dueOn: string | null; campaignId?: string | null },
+): Promise<RequestOutcome> {
+  const contact = await contactFor(tx, input.accountId);
+  return requestMessage(tx, organizationId, {
+    subjectType: "invoice",
+    subjectRef: input.invoiceId,
+    campaignId: input.campaignId ?? null,
+    channel: "sms",
+    to: { phone: contact?.phone ?? null },
+    template: BILL_TEMPLATE,
+    topic: "billing.invoice_issued",
+    purpose: "invoice",
+    accountId: input.accountId,
+    data: {
+      name: contact?.customerName ?? "",
+      accountNumber: contact?.number ?? "",
+      invoiceNumber: input.number,
+      amount: toDecimalString({ amountMinor: BigInt(input.total), currency: input.currency }),
+      currency: input.currency,
+      // An invoice with no due date is due when issued.
+      dueDate: input.dueOn ?? input.issuedOn,
+    },
+  });
+}
+
+export const reminderSubjectRef = (servicePointId: string, cycleDate: string | null) => `${servicePointId}:${cycleDate ?? "prompt"}`;
+
+export async function remind(tx: Transaction, organizationId: string, input: { accountId: string; servicePointId: string; cycleDate: string | null; campaignId?: string | null }): Promise<RequestOutcome> {
   const contact = await contactFor(tx, input.accountId);
   return requestMessage(tx, organizationId, {
     subjectType: "reading_reminder",
-    subjectRef: `${input.servicePointId}:${input.cycleDate ?? "prompt"}`,
+    subjectRef: reminderSubjectRef(input.servicePointId, input.cycleDate),
+    campaignId: input.campaignId ?? null,
     channel: "sms",
     to: { phone: contact?.phone ?? null },
     template: READING_REMINDER_TEMPLATE,

@@ -28,12 +28,16 @@ export const fakeSms: {
   sent: FakeSent[];
   behavior: (to: string, attempt: number) => Behavior;
   statuses: Map<string, StatusResult>;
+  /** What the fake says its balance is (null: it cannot say). */
+  providerBalance: { amount: bigint; currency: string } | null;
   reset(): void;
 } = {
   sent: [],
   behavior: () => "accept",
   statuses: new Map(),
+  providerBalance: null,
   reset() {
+    this.providerBalance = null;
     this.sent = [];
     this.behavior = () => "accept";
     this.statuses = new Map();
@@ -74,6 +78,9 @@ export const fakeAdapter: SmsAdapter<FakeCredentials> = {
     const providerReference = `fake-${randomUUID()}`;
     fakeSms.sent.push({ to: request.to, body: request.body, messageId: request.messageId, providerReference });
     return { kind: "accepted", providerReference, cost: BigInt(c.unitCost), currency: c.currency, detail: {} };
+  },
+  async queryBalance() {
+    return fakeSms.providerBalance;
   },
   async queryStatus(_http, _c, providerReference) {
     return fakeSms.statuses.get(providerReference) ?? { state: "pending" };

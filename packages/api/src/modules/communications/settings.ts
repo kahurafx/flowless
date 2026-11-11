@@ -1,3 +1,4 @@
+import { REMINDER_FEE_MODES } from "@flowless/shared-types";
 import { z } from "zod";
 import { defineSetting } from "../../kernel/config-store";
 
@@ -55,6 +56,48 @@ export const triggersSetting = defineSetting<TriggersSetting>({
   description: "Bill-ready and reading-reminder messages, resends customers ask for, and the keywords that opt a sender out or back in.",
   schema: triggersSettingSchema,
   default: triggersSettingSchema.parse({}),
+});
+
+/** N-05: the SMS wallet's alert and reconciliation limits, per organization. Amounts are integer minor units. */
+export const walletSettingSchema = z.object({
+  /** Alert when a currency's balance falls below this. 0 switches the alert off. */
+  lowBalanceThreshold: z.number().int().min(0).max(1_000_000_000_000).default(0),
+  /** The currency the threshold is in. */
+  currency: z.string().regex(/^[A-Z]{3}$/).default("KES"),
+  /** A difference between ledger and provider at or under this is not a variance. */
+  varianceTolerance: z.number().int().min(0).max(1_000_000_000).default(0),
+});
+export type WalletSetting = z.infer<typeof walletSettingSchema>;
+
+export const walletSetting = defineSetting<WalletSetting>({
+  key: "communications.wallet",
+  module: "communications",
+  label: "SMS wallet",
+  description: "The low-balance alert threshold and how much difference to the provider's figures is tolerated.",
+  schema: walletSettingSchema,
+  default: walletSettingSchema.parse({}),
+});
+
+/** N-06: the fee charged to a customer for a reading reminder. Off by default. */
+export const reminderFeeSettingSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    /** Integer minor units. */
+    amount: z.number().int().min(0).max(1_000_000_000).default(0),
+    currency: z.string().regex(/^[A-Z]{3}$/).default("KES"),
+    /** When the fee comes due: when the provider confirms delivery (default) or when the message is accepted. */
+    mode: z.enum(REMINDER_FEE_MODES).default("confirmed_delivery"),
+  })
+  .refine((v) => !v.enabled || v.amount > 0, { message: "A fee needs an amount above zero", path: ["amount"] });
+export type ReminderFeeSetting = z.infer<typeof reminderFeeSettingSchema>;
+
+export const reminderFeeSetting = defineSetting<ReminderFeeSetting>({
+  key: "communications.reminderFee",
+  module: "communications",
+  label: "Reading-reminder fee",
+  description: "A fee for a reading reminder, due on confirmed delivery (or on submission). Off by default.",
+  schema: reminderFeeSettingSchema,
+  default: reminderFeeSettingSchema.parse({}),
 });
 
 export const retryDelayMinutes = (s: DeliverySetting, attempts: number) => Math.min(s.retryBackoffMinutes * 2 ** Math.max(0, attempts - 1), 60);

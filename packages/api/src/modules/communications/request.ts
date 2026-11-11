@@ -30,6 +30,8 @@ export interface MessageRequest {
   accountId?: string | null;
   /** Fixes the purpose; otherwise it comes from the data, the template or the topic. */
   purpose?: MessagePurpose;
+  /** The campaign this request belongs to (N-03); kept on the message and the fallback entry. */
+  campaignId?: string | null;
 }
 
 export type RequestOutcome = { kind: "queued"; messageId: string } | { kind: "exists" } | { kind: "fallback"; reason: FallbackReason };
@@ -47,7 +49,7 @@ export async function requestMessage(tx: Transaction, organizationId: string, re
   const accountId = req.accountId ?? null;
   let purpose = req.purpose ?? purposeOf(req.topic, req.data);
   const fallback = async (reason: FallbackReason, route: FallbackRoute, detail: string): Promise<RequestOutcome> => {
-    await queueFallback(tx, organizationId, { subjectType, subjectRef, purpose, accountId, reason, route, detail });
+    await queueFallback(tx, organizationId, { subjectType, subjectRef, purpose, accountId, campaignId: req.campaignId ?? null, reason, route, detail });
     return { kind: "fallback", reason };
   };
 
@@ -81,7 +83,7 @@ export async function requestMessage(tx: Transaction, organizationId: string, re
 
   const [created] = await tx
     .insert(message)
-    .values({ organizationId, channel: "sms", purpose, subjectType, subjectRef, accountId, recipient, templateKey: tpl.key, language: tpl.language, body: rendered.text, nextAttemptAt: new Date() })
+    .values({ organizationId, channel: "sms", purpose, subjectType, subjectRef, campaignId: req.campaignId ?? null, accountId, recipient, templateKey: tpl.key, language: tpl.language, body: rendered.text, nextAttemptAt: new Date() })
     .onConflictDoNothing()
     .returning();
   if (!created) return { kind: "exists" };

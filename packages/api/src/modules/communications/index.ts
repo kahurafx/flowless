@@ -1,7 +1,9 @@
 import type { KernelRegistrar } from "../../kernel/registrar";
 import { notificationRequestedConsumer } from "./consume";
 import { deliverJob, processReceiptJob } from "./jobs";
-import { deliverySetting, triggersSetting } from "./settings";
+import { deliverySetting, reminderFeeSetting, triggersSetting, walletSetting } from "./settings";
+import { runCampaignJob } from "./campaigns";
+import { reconcileWalletJob } from "./wallet";
 import { billReadyConsumer, readingRemindersJob, selfReadPromptConsumer } from "./triggers";
 
 /*
@@ -10,7 +12,7 @@ import { billReadyConsumer, readingRemindersJob, selfReadPromptConsumer } from "
  * and the events below; this module reads no other module's tables.
  */
 export { communicationsRouter } from "./router";
-export { messageFallbackQueued, messageStateChanged, optOutChanged, resendRequested } from "./events";
+export { campaignChanged, messageFallbackQueued, reminderFeeDue, messageStateChanged, optOutChanged, resendRequested } from "./events";
 
 export { receiveCallback, type CallbackInput, type CallbackResponse } from "./callbacks";
 export { sweepMessageDelivery } from "./jobs";
@@ -20,10 +22,14 @@ export { adapterFor, adapters, fakeSms, getHttp, setHttp, type HttpClient, type 
 export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(deliverySetting);
   kernel.setting(triggersSetting);
+  kernel.setting(walletSetting);
+  kernel.setting(reminderFeeSetting);
   kernel.consumer(notificationRequestedConsumer);
   kernel.consumer(billReadyConsumer);
   kernel.consumer(selfReadPromptConsumer);
   kernel.job(deliverJob);
   kernel.job(processReceiptJob);
   kernel.job(readingRemindersJob);
+  kernel.job(runCampaignJob);
+  kernel.job(reconcileWalletJob);
 }

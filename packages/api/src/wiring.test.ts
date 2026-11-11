@@ -83,9 +83,10 @@ describe("wiring", () => {
   });
 
   it("registers Communications' delivery: the consumer, both jobs and the delivery setting", () => {
-    expect(jobs.map((j) => j.type)).toEqual(expect.arrayContaining(["communications.deliver", "communications.process_receipt", "communications.reading_reminders"]));
+    expect(jobs.map((j) => j.type)).toEqual(expect.arrayContaining(["communications.deliver", "communications.process_receipt", "communications.reading_reminders", "communications.run_campaign", "communications.reconcile_wallet"]));
     expect(settings.map((s) => s.key)).toContain("communications.delivery");
     expect(settings.map((s) => s.key)).toContain("communications.triggers");
+    expect(settings.map((s) => s.key)).toEqual(expect.arrayContaining(["communications.wallet", "communications.reminderFee"]));
   });
 
   it("refuses a name, key or type registered twice", () => {

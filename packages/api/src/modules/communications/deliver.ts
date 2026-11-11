@@ -6,6 +6,8 @@ import { raiseException, resolveByDedupeKey } from "../../kernel/exception-store
 import { activeProvider, loadCredentials } from "./credentials";
 import { adapterFor, getHttp } from "./providers";
 import { retryDelayMinutes, type DeliverySetting } from "./settings";
+import { dueReminderFee } from "./fees";
+import { checkLowBalance } from "./wallet";
 import { failMessage, moveMessage, patchMessage, queueFallback, type MessageRow } from "./store";
 
 /*
@@ -116,6 +118,8 @@ export async function deliverOne(tx: Transaction, organizationId: string, messag
       .values({ organizationId, kind: "charge", amount: -cost, currency, messageId: row.id, note: `SMS to ${row.recipient}` })
       .onConflictDoNothing();
   }
+  await dueReminderFee(tx, organizationId, submitted, "on_submit");
+  await checkLowBalance(tx, organizationId);
   await resolveByDedupeKey(tx, holdKey("provider"), "A message was sent");
   await resolveByDedupeKey(tx, holdKey("wallet"), "A message was sent");
   return "submitted";
@@ -138,7 +142,8 @@ export async function applyReceipt(
   if (!stored) return "repeat";
   if (row.status !== "submitted") return "recorded";
   if (input.outcome === "delivered") {
-    await moveMessage(tx, organizationId, row, "delivered", { deliveredAt: new Date(), lastError: null });
+    const delivered = await moveMessage(tx, organizationId, row, "delivered", { deliveredAt: new Date(), lastError: null });
+    if (delivered) await dueReminderFee(tx, organizationId, delivered, "confirmed_delivery");
     return "moved";
   }
   if (input.outcome === "failed") {

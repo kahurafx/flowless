@@ -6,6 +6,8 @@ import { router } from "../../trpc";
 import { communicationsProcedures as p } from "./procedures";
 import { enqueueJob } from "../../kernel/jobs";
 import { readingRemindersInput, readingRemindersJob } from "./triggers";
+import { campaignInput, campaignListInput, campaignView, campaignViewInput, cancelCampaign, createCampaign, listCampaigns, requestRun } from "./campaigns";
+import { ledgerInput, listLedger, reconcileWallet, topUp, topUpInput } from "./wallet";
 import { listMessages, listMessagesInput, walletBalance } from "./service";
 import { CATALOG, listTemplates, previewTemplate, saveTemplate, saveTemplateInput, seedDefaultTemplates, templateVersions } from "./templates";
 import { addOptOut, fallbackListInput, liftOptOut, listFallbackEntries, listOptOuts, normalizeAddress, optOutInput, optOutListInput, printList, resendBill, resolveFallback, resolveFallbackInput, retryMessage } from "./worklists";
@@ -36,6 +38,22 @@ export const communicationsRouter = router({
   }),
   wallet: router({
     balance: p.read.query(({ ctx }) => walletBalance(ctx.tx)),
+    /** N-05: the append-only ledger, newest first. */
+    ledger: p.read.input(ledgerInput.optional()).query(({ ctx, input }) => listLedger(ctx.tx, input ?? ledgerInput.parse({}))),
+    /** N-05: adds money to the wallet; the same reference twice changes nothing. */
+    topUp: p.configure.input(topUpInput).mutation(({ ctx, input }) => topUp(procedureEnv(ctx), input)),
+    /** N-05: compares the ledger with the provider's reported cost (and balance, where it can be asked); a variance is an exception. */
+    reconcile: p.configure.mutation(({ ctx }) => reconcileWallet(procedureEnv(ctx))),
+  }),
+  campaigns: router({
+    list: p.read.input(campaignListInput.optional()).query(({ ctx, input }) => listCampaigns(ctx.tx, input ?? campaignListInput.parse({}))),
+    /** N-03: counts and every expected account without a message on its way, each with its reason. */
+    get: p.read.input(campaignViewInput).query(({ ctx, input }) => campaignView(ctx.tx, input)),
+    /** N-03: prepares a campaign and fixes its expected set from Billing's or Metering's published reads. */
+    create: p.send.input(campaignInput).mutation(({ ctx, input }) => createCampaign(procedureEnv(ctx), input)),
+    /** N-03: queues a run (a worker job); running again sends nothing twice. */
+    run: p.send.input(z.object({ campaignId: z.uuid() })).mutation(({ ctx, input }) => requestRun(procedureEnv(ctx), input.campaignId)),
+    cancel: p.send.input(z.object({ campaignId: z.uuid() })).mutation(({ ctx, input }) => cancelCampaign(procedureEnv(ctx), input.campaignId)),
   }),
   fallback: router({
     /** N-04: entries by route (portal, email, print, technician) and state. */

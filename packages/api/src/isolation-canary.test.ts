@@ -307,6 +307,8 @@ async function seedCommunications(): Promise<{ message: string; campaign: string
   await t.admin.execute(sql`insert into communications.campaign (id, organization_id, name, template_key, channel) values (${campaign}, ${org}, ${`${MARK} campaign`}, 'canary.hello', 'sms')`);
   await t.admin.execute(sql`insert into communications.message (id, organization_id, channel, purpose, subject_type, subject_ref, campaign_id, recipient, template_key, language, body)
     values (${message}, ${org}, 'sms', 'campaign', 'account', ${`${MARK}-subject`}, ${campaign}, '254700000001', 'canary.hello', 'en', ${`${MARK} body`})`);
+  await t.admin.execute(sql`insert into communications.campaign_member (organization_id, campaign_id, account_id, subject_ref, label) values (${org}, ${campaign}, ${randomUUID()}, ${`${MARK}-subject`}, ${`${MARK} member`})`);
+  await t.admin.execute(sql`insert into communications.reminder_fee (organization_id, message_id, account_id, amount, currency, mode) values (${org}, ${message}, ${randomUUID()}, 50, 'KES', 'confirmed_delivery')`);
   await t.admin.execute(sql`insert into communications.provider_receipt (organization_id, message_id, provider, outcome, payload, dedupe_key) values (${org}, ${message}, 'canary', 'accepted', ${JSON.stringify({ mark: MARK })}::jsonb, ${`${MARK}-r1`})`);
   await t.admin.execute(sql`insert into communications.wallet_ledger (organization_id, kind, amount, currency, reference, note) values (${org}, 'top_up', 5000, 'KES', ${`${MARK}-topup`}, ${`${MARK} top-up`})`);
   await t.admin.execute(sql`insert into communications.fallback_queue (id, organization_id, subject_type, subject_ref, purpose, reason, route, detail) values (${fallback}, ${org}, 'account', ${`${MARK}-fb`}, 'campaign', 'no_phone', 'print', ${`${MARK} fallback`})`);
@@ -993,6 +995,14 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "metering.bulk.schedule": () => [{}],
   "communications.messages.list": (b) => [undefined, { campaignId: b.communications.campaign }, { statuses: ["queued"], channels: ["sms"], limit: 5 }],
   "communications.wallet.balance": () => [undefined],
+  "communications.wallet.ledger": () => [undefined, { currency: "KES", limit: 5 }],
+  "communications.wallet.topUp": () => [{ amount: 100n, currency: "KES", reference: `${MARK}-topup` }],
+  "communications.wallet.reconcile": () => [undefined],
+  "communications.campaigns.list": () => [undefined, { limit: 5 }],
+  "communications.campaigns.get": (b) => [{ campaignId: b.communications.campaign }, { campaignId: b.communications.campaign, limit: 5, offset: 1 }],
+  "communications.campaigns.create": (b) => [{ kind: "bill_ready", name: "A tries", cycleId: b.billing.cycle }, { kind: "reading_reminder", name: "A tries", routeId: b.metering.route, cycleDate: "2026-04-30" }],
+  "communications.campaigns.run": (b) => [{ campaignId: b.communications.campaign }],
+  "communications.campaigns.cancel": (b) => [{ campaignId: b.communications.campaign }],
   "communications.providers.list": () => [undefined],
   "communications.providers.set": () => [{ provider: "fake", credentials: { unitCost: 1 }, expectedVersion: 1, reason: "A tries" }],
   "communications.providers.setEnabled": () => [{ provider: "fake", enabled: false, reason: "A tries" }],

@@ -73,6 +73,8 @@ export interface SmsAdapter<Input extends object = object> {
   parseInbound?(credentials: Input, request: CallbackRequest): ParsedInbound[];
   acknowledge(outcome: "accepted" | "rejected"): { status: number; body: unknown };
   send(http: HttpClient, credentials: Input, request: SendRequest): Promise<SendResult>;
+  /** The provider's own balance for this account, where it can be asked (N-05 reconciliation); null when it cannot say. */
+  queryBalance?(http: HttpClient, credentials: Input, now: Date): Promise<{ amount: bigint; currency: string } | null>;
   queryStatus?(http: HttpClient, credentials: Input, providerReference: string, now: Date): Promise<StatusResult>;
 }
 
