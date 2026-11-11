@@ -1,0 +1,7 @@
+legacy_id,account_legacy_id,address,scheme_legacy_id,zone_legacy_id,dma_legacy_id,route_legacy_id,connection_status,latitude,longitude
+MG-SP1,MG-A1,"Plot 14, Kahawa West",MG-H1,MG-H2,MG-H4,MG-H5,connected,-1.1802,36.9255
+MG-SP2,MG-A2,Plot 22 Githurai Road,MG-H1,MG-H3,,MG-H6,Connected,-1.1750,36.9300
+MG-SP3,MG-A3,Kahawa Primary School,MG-H1,MG-H2,,MG-H5,disconnected,,
+MG-SP4,MG-A4,Plot 3 Old Estate,MG-H1,MG-H2,,MG-H5,decommissioned,,
+MG-SP5,MG-A5,Plot 14 Annex,MG-H1,MG-H2,MG-H4,MG-H5,connected,,
+MG-SP6,MG-A6,Plot 31 Phase 2,MG-H1,MG-H3,,MG-H6,planned,,

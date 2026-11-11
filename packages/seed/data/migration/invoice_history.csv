@@ -1,0 +1,7 @@
+legacy_id,invoice_legacy_id,account_legacy_id,invoice_number,issue_date,due_date,period_from,period_to,status,invoice_type_code,invoice_total,invoice_total_minor,line_description,line_type,amount,amount_minor,quantity,tariff_legacy_id,charge_item_legacy_id
+MG-L1,MG-INV1,MG-A1,KW/2024/0001,2024-01-31,2024-02-14,2024-01-01,2024-01-31,paid,,1300.50,,Water 42 m3,consumption,1180.00,,42,MG-T1,
+MG-L2,MG-INV1,MG-A1,KW/2024/0001,2024-01-31,2024-02-14,2024-01-01,2024-01-31,paid,,1300.50,,Standing charge,standing,120.50,,,,MG-CI2
+MG-L3,MG-INV2,MG-A1,KW/2024/0002,2024-02-29,2024-03-14,2024-02-01,2024-02-29,paid,,,102050,Water 30 m3,consumption,,90000,30,MG-T1,
+MG-L4,MG-INV2,MG-A1,KW/2024/0002,2024-02-29,2024-03-14,2024-02-01,2024-02-29,paid,,,102050,Standing charge,standing,120.50,,,,
+MG-L5,MG-INV3,MG-A2,KW/2024/0003,2024-01-31,2024-02-14,2024-01-01,2024-01-31,overdue,,820.50,,Water 25 m3,consumption,700.00,,25,MG-T1,
+MG-L6,MG-INV3,MG-A2,KW/2024/0003,2024-01-31,2024-02-14,2024-01-01,2024-01-31,overdue,,820.50,,Standing charge,standing,120.50,,,,

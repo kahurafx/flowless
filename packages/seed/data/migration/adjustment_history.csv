@@ -1,0 +1,6 @@
+legacy_id,account_legacy_id,adjustment_date,type,amount,amount_minor,reason,description,reference
+MG-AD1,MG-A1,2024-03-15,credit note,-200.00,,Meter fault,,CN-0042
+MG-AD2,MG-A2,2024-04-02,write off,-150.00,,,,
+MG-AD3,MG-A1,2024-04-10,debit_note,75.00,,Late payment charge,,DN-0007
+MG-AD4,MG-A5,2024-05-12,rebate,-40.00,,Burst main rebate,,
+MG-AD5,MG-A2,2024-05-20,other,30.00,,,REINSTATE FEE,

@@ -20,6 +20,7 @@ export { defineFileSubject, type FileSubjectDef } from "./kernel/file-subjects";
 export { sweepOverdueWorkOrders } from "./modules/work-orders";
 export { sweepDataQuality, sweepStaleAccounts } from "./modules/accounts";
 export { scheduleReconciliation } from "./modules/payments";
+export { stageBatch } from "./modules/migration";
 export { receiveCallback, sweepProviderPolling, type CallbackInput, type CallbackResponse } from "./modules/payments";
 export { receiveCallback as receiveSmsCallback, sweepMessageDelivery } from "./modules/communications";
 export { createMemoryStorage, createS3Storage, storageFromEnv, type Storage } from "./kernel/storage";

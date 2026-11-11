@@ -1,0 +1,7 @@
+legacy_id,account_number,customer_legacy_id,category_legacy_id,parent_account_legacy_id,commercial_status,service_status,service_status_reason,opened_date,membership_class
+MG-A1,MG-1008,MG-C1,MG-K1,,Active,Connected,,2019-04-15,
+MG-A2,MG-1009,MG-C2,MG-K1,,live,on,,15/08/2020,
+MG-A3,MG-1010,MG-C3,MG-K3,,Dormant,Off,Seasonal closure,2021-01-10,
+MG-A4,MG-1011,MG-C4,MG-K2,,Terminated,,,2018-02-01,
+MG-A5,MG-1012,MG-C1,MG-K1,MG-A1,Active,,,2022-05-05,
+MG-A6,MG-1013,MG-C2,MG-K1,,Pending,,,2024-03-01,

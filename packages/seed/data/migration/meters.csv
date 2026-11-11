@@ -1,0 +1,7 @@
+legacy_id,serial,model,dial_digits,status,service_point_legacy_id,installed_at,removed_at
+MG-M1,MG-KW-0001,Zenner MTK,5,installed,MG-SP1,2019-04-20,
+MG-M2,MG-KW-0002,Zenner MTK,5,Installed,MG-SP2,2020-08-20,
+MG-M3,MG-KW-0003,Itron,6,installed,MG-SP5,2022-05-10,
+MG-M4,MG-KW-0004,Itron,5,disposed,MG-SP4,2018-03-01,2020-06-30
+MG-M5,MG-KW-0005,Zenner MTK,5,in stock,,,
+MG-M6,MG-KW-0006,Itron,5,installed,MG-SP3,2021-01-15,

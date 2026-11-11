@@ -1,0 +1,6 @@
+legacy_id,account_legacy_id,cutover_date,opening_date,opening_balance,opening_balance_minor,closing_balance,closing_balance_minor
+MG-OB1,MG-A1,2024-06-30,2023-12-31,1250.50,,1196.00,
+MG-OB2,MG-A2,2024-06-30,2023-12-31,,80000,1050.50,
+MG-OB3,MG-A3,2024-06-30,,-300.00,,-300.00,
+MG-OB4,MG-A4,30/06/2024,,0,,0,
+MG-OB5,MG-A5,2024-06-30,2023-12-31,640.00,,575.00,

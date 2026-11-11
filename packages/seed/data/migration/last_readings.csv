@@ -1,0 +1,6 @@
+legacy_id,meter_legacy_id,value,read_at,quality,voided
+MG-R1,MG-M1,18420,2024-06-28,good,no
+MG-R2,MG-M2,9210,2024-06-30,doubtful,no
+MG-R3,MG-M3,310,2024-06-29,good,no
+MG-R4,MG-M4,4400,2020-06-30,good,no
+MG-R5,MG-M2,9000,2024-05-30,good,yes

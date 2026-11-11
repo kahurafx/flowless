@@ -1,0 +1,4 @@
+legacy_id,code,name
+MG-K1,mg_dom_metered,Legacy Domestic metered
+MG-K2,mg_comm_metered,Legacy Commercial metered
+MG-K3,mg_kiosk_vendor,Legacy Water kiosk vendor
