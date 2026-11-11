@@ -19,7 +19,7 @@ export const PERMISSION_STATEMENTS = {
   work_orders: ["read", "assign", "execute", "review", "cancel"],
   gis: ["read", "edit", "delete", "post", "configure"],
   inventory: ["read", "manage"],
-  communications: ["read", "send"],
+  communications: ["read", "send", "configure"],
   exceptions: ["read", "resolve"],
   reports: ["read", "export"],
   audit: ["read"],

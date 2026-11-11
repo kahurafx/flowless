@@ -43,3 +43,11 @@ export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number];
 /** Languages templates are written in. */
 export const TEMPLATE_LANGUAGES = ["en", "sw"] as const;
 export type TemplateLanguage = (typeof TEMPLATE_LANGUAGES)[number];
+
+/** N-02: the SMS providers an organization can configure. `fake` records messages and never leaves the process (development and tests). */
+export const SMS_PROVIDERS = ["africastalking", "fake"] as const;
+export type SmsProvider = (typeof SMS_PROVIDERS)[number];
+
+/** N-02: what a provider receipt says, normalized from the provider's own words. */
+export const RECEIPT_OUTCOMES = ["accepted", "delivered", "failed", "other"] as const;
+export type ReceiptOutcome = (typeof RECEIPT_OUTCOMES)[number];

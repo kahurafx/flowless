@@ -7,6 +7,7 @@ import {
   MESSAGE_CHANNELS,
   MESSAGE_PURPOSES,
   MESSAGE_STATES,
+  SMS_PROVIDERS,
   WALLET_ENTRY_KINDS,
 } from "@flowless/shared-types";
 import { tenantPolicy } from "../tenant";
@@ -264,6 +265,57 @@ export const optOut = communications.table(
       .where(sql`${t.liftedAt} is null`),
     check("opt_out_address_present", sql`length(btrim(${t.address})) > 0`),
     check("opt_out_channel_valid", oneOf(t.channel, MESSAGE_CHANNELS)),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * Per-organization SMS provider credentials (N-02, NF-04), the same shape as Payments': each
+ * save is a new row, the whole credential object is sealed with AES-256-GCM bound to the
+ * organization and provider, and `masked` holds what staff may see. The newest version is in
+ * force; disabling is a new version with `enabled = false`. Insert-only.
+ */
+export const smsProviderCredential = communications.table(
+  "provider_credential",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    provider: text("provider", { enum: SMS_PROVIDERS }).notNull(),
+    version: integer("version").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    ciphertext: text("ciphertext").notNull(),
+    masked: jsonb("masked").$type<Record<string, string>>().notNull().default({}),
+    reason: text("reason").notNull().default(""),
+    createdByUserId: uuid("created_by_user_id"),
+    createdAt: stamp(),
+  },
+  (t) => [
+    unique("comms_credential_version_unique").on(t.organizationId, t.provider, t.version),
+    check("comms_credential_provider_valid", oneOf(t.provider, SMS_PROVIDERS)),
+    check("comms_credential_version_positive", sql`${t.version} >= 1`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * Delivery-receipt callbacks exactly as received (NF-20): the route handler verifies the
+ * secret in the URL, inserts the raw body here and queues a job. Insert-only; one row per
+ * (organization, provider, dedupe key) so a provider that retries is stored once.
+ */
+export const smsCallbackInbox = communications.table(
+  "callback_inbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    provider: text("provider", { enum: SMS_PROVIDERS }).notNull(),
+    kind: text("kind").notNull(),
+    dedupeKey: text("dedupe_key").notNull(),
+    rawBody: text("raw_body").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("comms_callback_inbox_dedupe_unique").on(t.organizationId, t.provider, t.dedupeKey),
+    check("comms_callback_inbox_provider_valid", oneOf(t.provider, SMS_PROVIDERS)),
     tenantPolicy(t.organizationId),
   ],
 );
