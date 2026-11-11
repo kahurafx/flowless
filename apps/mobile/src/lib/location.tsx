@@ -1,11 +1,12 @@
 import * as Location from "expo-location";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Linking } from "react-native";
+import { AppState, Linking } from "react-native";
+import { fixForVisit, type RawFix } from "./gps";
 import type { LatLng } from "./types";
 
 export type LocationStatus = "unknown" | "granted" | "denied";
 
-type Fix = { point: LatLng; accuracyM: number | null };
+type Fix = { point: LatLng; accuracyM: number | null; ageS?: number };
 type Value = {
   status: LocationStatus;
   /** Latest fix, or null before there is one. */
@@ -42,8 +43,19 @@ export function LocationProvider({ children }: { children: ReactNode }) {
 
   const startWatching = useCallback(async () => {
     if (watcher.current) return;
-    watcher.current = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, distanceInterval: 15, timeInterval: 10_000 }, (loc) => setFix(toFix(loc)));
+    watcher.current = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, distanceInterval: 50, timeInterval: 30_000 }, (loc) => setFix(toFix(loc)));
   }, []);
+
+  // The watcher serves the map and Home's nearest job; it stops while the app is in the background (battery, NF-41).
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") {
+        watcher.current?.remove();
+        watcher.current = null;
+      } else if (status === "granted") void startWatching();
+    });
+    return () => sub.remove();
+  }, [status, startWatching]);
 
   useEffect(() => {
     let alive = true;
@@ -81,13 +93,19 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   }, [startWatching]);
 
   const refresh = useCallback(async () => {
-    try {
-      const next = toFix(await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }));
-      setFix(next);
-      return next;
-    } catch {
-      return null;
-    }
+    const raw = (loc: Location.LocationObject): RawFix => ({ lat: loc.coords.latitude, lng: loc.coords.longitude, accuracyM: loc.coords.accuracy ?? null, takenAt: loc.timestamp });
+    const found = await fixForVisit({
+      lastKnown: async () => {
+        const loc = await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 50 });
+        return loc ? raw(loc) : null;
+      },
+      current: async () => raw(await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })),
+      now: Date.now,
+    });
+    if (!found) return null;
+    const next: Fix = { point: found.point, accuracyM: found.accuracyM, ageS: found.ageS };
+    setFix(next);
+    return next;
   }, []);
 
   const value = useMemo<Value>(() => ({ status, point: fix?.point ?? null, accuracyM: fix?.accuracyM ?? null, request, refresh }), [status, fix, request, refresh]);

@@ -66,7 +66,7 @@ export default function ReadingVisit() {
 
   function saveMiss() {
     if (!outcome || !task) return;
-    finish(() => recordVisit({ task, outcome, tags, note }));
+    finish(() => recordVisit({ task, outcome, tags, note, files }));
   }
 
   const toggleTag = (t: string) => setTags((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]));
@@ -78,6 +78,8 @@ export default function ReadingVisit() {
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 18 }} keyboardShouldPersistTaps="handled">
           <Card style={{ gap: 4, padding: 14 }}>
+            {task.customerName ? <Text bold numberOfLines={1}>{task.customerName}</Text> : null}
+            {task.address ? <Text v="small" tone="muted" numberOfLines={2}>{task.address}</Text> : null}
             <Text bold>{task.meter ? `Meter ${task.meter.serial}` : "No meter on the phone"}</Text>
             <Text v="small" tone="muted">
               {task.previous ? `Last reading ${task.previous.value} (${timeAgo(task.previous.readAt)})` : "No earlier reading: this will be the first."}
@@ -193,7 +195,7 @@ export default function ReadingVisit() {
                 </View>
               </View>
               <Field label="Note (optional)" value={note} onChangeText={setNote} multiline maxLength={1000} hint={`${note.length}/1000`} />
-              <Notice tone="info">Photos can only be attached to a reading, so a visit with no reading is saved without one. Put what you saw in the note.</Notice>
+              <AttachmentPicker items={files} onChange={setFiles} hint="Photograph what stopped you: the locked gate, the dog, the buried meter." />
             </>
           )}
         </ScrollView>

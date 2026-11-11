@@ -68,7 +68,7 @@ describe("queue ordering", () => {
       update,
     );
     expect(received).toEqual(["gis.logs.recordCondition:c1", "workOrders.linkLog:e1", "gis.logs.recordCondition:c2", "workOrders.linkLog:e2"]);
-    expect(run).toEqual({ sent: 2, stoppedAt: null, refused: false });
+    expect(run).toMatchObject({ sent: 2, stoppedAt: null, refused: false });
     expect(updates).toMatchObject({ one: { status: "applied" }, two: { status: "applied" } });
   });
 
@@ -87,7 +87,7 @@ describe("queue ordering", () => {
     const { update, updates } = collect();
     const run = await runQueue([item("one", [cond("bad"), link("e1", "bad")]), item("two", [cond("c2")])], transport, update);
     expect(received).toEqual(["gis.logs.recordCondition:c2"]);
-    expect(updates.one).toEqual({ status: "rejected", error: "Asset not found" });
+    expect(updates.one).toMatchObject({ status: "rejected", error: "Asset not found" });
     expect(updates.two).toMatchObject({ status: "applied" });
     expect(run.refused).toBe(true);
   });
@@ -132,7 +132,7 @@ describe("replay of client-minted ids", () => {
     };
     const { update, updates } = collect();
     const run = await runQueue([item("one", [cond("c1"), link("e1", "c1")])], transport, update);
-    expect(updates.one).toEqual({ status: "stale", error: "This job is completed" });
+    expect(updates.one).toMatchObject({ status: "stale", error: "This job is completed" });
     expect(run.refused).toBe(true);
   });
 });
@@ -156,7 +156,7 @@ describe("photos before the completing event", () => {
     const { update, updates } = collect();
     await runQueue([item("finish", finishOps(complete("done-1"), [photo("p1")]))], server.transport, update);
     expect(server.received).toEqual([]);
-    expect(updates.finish).toEqual({ status: "rejected", error: "At most 10 photos can be attached" });
+    expect(updates.finish).toMatchObject({ status: "rejected", error: "At most 10 photos can be attached" });
   });
 
   it("puts the files of a new record after the record, because the server must know it first", () => {

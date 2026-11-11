@@ -12,7 +12,7 @@ export type UploadSpec = {
   capturedAt?: string;
 };
 
-type UploadSubject = { kind: "work_order" | "gis_asset" | "reading"; id: string };
+type UploadSubject = { kind: "work_order" | "gis_asset" | "reading" | "reading_attempt"; id: string };
 
 export const uploadOps = (files: readonly UploadSpec[], subject: UploadSubject): Op[] =>
   files.map((f) => ({ proc: "files.upload", input: { ...f, subjectKind: subject.kind, subjectId: subject.id } }));
@@ -52,12 +52,12 @@ export type VisitSpec = {
   cycleDate?: string;
   /** Only for `read_ok`. */
   reading?: { id: string; value: number; quality: ReadingQuality; rolloverConfirmed: boolean; position?: Located };
-  /** Photos travel only with a reading: a file needs a subject, and a visit without a reading has none. */
+  /** A photo of the dial rides on the reading; a photo of a gate, dog or buried meter rides on the visit itself (file subject `reading_attempt`). */
   files: readonly UploadSpec[];
 };
 
 export function visitOps(v: VisitSpec): Op[] {
-  const photo = v.reading ? v.files[0] : undefined;
+  const photo = v.files[0];
   const attempt: Op = {
     proc: "metering.attempts.record",
     input: {
@@ -74,7 +74,8 @@ export function visitOps(v: VisitSpec): Op[] {
         : {}),
     },
   };
-  return [attempt, ...(v.reading ? uploadOps(v.files, { kind: "reading", id: v.reading.id }) : [])];
+  // The record goes first: a file needs an existing subject. The photo ids were sent up front in `photoFileId`.
+  return [attempt, ...uploadOps(v.files, v.reading ? { kind: "reading", id: v.reading.id } : { kind: "reading_attempt", id: v.attemptId })];
 }
 
 export function readingOps(input: Extract<Op, { proc: "metering.readings.record" }>["input"], files: readonly UploadSpec[]): Op[] {

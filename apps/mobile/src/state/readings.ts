@@ -57,12 +57,15 @@ export function useReadingsState(deps: { enqueue: Enqueue }) {
 
   const recordVisit: ReadingsValue["recordVisit"] = ({ task, outcome, tags = [], note = "", files = [], reading }) => {
     const at = now();
-    const specs = outcome === "read_ok" ? files.map(toUploadSpec) : [];
+    // A photo goes with any visit: on the reading when there is one, otherwise on the visit itself (file subject reading_attempt).
+    const specs = files.map(toUploadSpec);
     patch(task.id, (t) => afterVisit(t, outcome));
     deps.enqueue(
       {
         kind: outcome === "read_ok" ? "reading" : "attempt",
         assetId: null,
+        key: task.servicePointId,
+        taskId: task.id,
         title: outcome === "read_ok" ? "Meter reading" : OUTCOME_LABEL[outcome],
         assetName: task.accountNumber ?? "Service point",
         detail: outcome === "read_ok" && reading ? `Dial ${reading.value}` : cleanTags(tags).join(", ") || OUTCOME_LABEL[outcome],
@@ -87,7 +90,7 @@ export function useReadingsState(deps: { enqueue: Enqueue }) {
     const at = now();
     patch(task.id, (t) => afterMeterChange(t, newMeter, { value: input.initialValue, readAt: new Date(at) }));
     deps.enqueue(
-      { kind: "meter", assetId: null, title: "Meter change", assetName: task.accountNumber ?? "Service point", detail: `${task.meter?.serial ?? "Old meter"} to ${newMeter.serial}` },
+      { kind: "meter", assetId: null, key: task.servicePointId, taskId: task.id, title: "Meter change", assetName: task.accountNumber ?? "Service point", detail: `${task.meter?.serial ?? "Old meter"} to ${newMeter.serial}` },
       meterChangeOps({
         id: uid(),
         oldMeterId: task.meterId,

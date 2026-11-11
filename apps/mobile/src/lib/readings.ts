@@ -9,6 +9,8 @@ import {
   type ReadingNeighbour,
   type ReadingOutcome,
 } from "@flowless/shared-types";
+import type { SyncItem } from "./sync/ops";
+import { isUnsent } from "./sync/queue";
 
 /*
  * The reading round (M-06, M-08, M-09), free of React and of the network so it is testable in Node.
@@ -29,6 +31,9 @@ export type RoundTask = {
   servicePointId: string;
   accountId: string;
   accountNumber: string | null;
+  /** Display name and address from Accounts' technician-safe card (U-02); null when the server did not send one. */
+  customerName?: string | null;
+  address?: string | null;
   meterId: string | null;
   walkingSequence: number | null;
   state: TaskState;
@@ -59,10 +64,17 @@ export function orderTasks<T extends Pick<RoundTask, "walkingSequence" | "accoun
 }
 
 /** Search by account number, meter serial or the start of a service point id. Blank matches everything. */
-export function searchTasks<T extends Pick<RoundTask, "accountNumber" | "meter" | "servicePointId">>(tasks: readonly T[], query: string): T[] {
+export function searchTasks<T extends Pick<RoundTask, "accountNumber" | "customerName" | "address" | "meter" | "servicePointId">>(tasks: readonly T[], query: string): T[] {
   const q = query.trim().toLowerCase();
   if (!q) return [...tasks];
-  return tasks.filter((t) => (t.accountNumber ?? "").toLowerCase().includes(q) || (t.meter?.serial ?? "").toLowerCase().includes(q) || t.servicePointId.toLowerCase().startsWith(q));
+  return tasks.filter(
+    (t) =>
+      (t.accountNumber ?? "").toLowerCase().includes(q) ||
+      (t.customerName ?? "").toLowerCase().includes(q) ||
+      (t.address ?? "").toLowerCase().includes(q) ||
+      (t.meter?.serial ?? "").toLowerCase().includes(q) ||
+      t.servicePointId.toLowerCase().startsWith(q),
+  );
 }
 
 export function countByState(tasks: readonly Pick<RoundTask, "state">[]): Record<TaskState, number> {
@@ -179,6 +191,8 @@ export function afterMeterChange(task: RoundTask, meter: { id: string; serial: s
 export type ServerTaskLike = {
   accountId: string;
   accountNumber?: string | undefined;
+  customerName?: string | null | undefined;
+  address?: string | null | undefined;
   servicePointId: string;
   routeId: string;
   meterId: string | null;
@@ -204,6 +218,8 @@ export function assembleTasks(
       servicePointId: t.servicePointId,
       accountId: t.accountId,
       accountNumber: t.accountNumber ?? null,
+      customerName: t.customerName ?? null,
+      address: t.address ?? null,
       meterId: t.meterId,
       walkingSequence: t.walkingSequence,
       state: t.state,
@@ -220,4 +236,22 @@ export async function inChunks<T, R>(items: readonly T[], size: number, fn: (ite
   const out: R[] = [];
   for (let i = 0; i < items.length; i += size) out.push(...(await Promise.all(items.slice(i, i + size).map(fn))));
   return out;
+}
+
+/**
+ * A pull gives the server's view of the round; a visit recorded on this phone and not yet answered must
+ * not vanish under it (U-02). For each task with an unsent item the phone's own state wins (state, last
+ * outcome, and the meter after a change); everything else is the server's. A rejected item is not unsent,
+ * so its task goes back to what the server says (to read again). Tasks the server no longer lists are dropped:
+ * the visit itself is safe in the queue.
+ */
+export function mergeTasks(server: readonly RoundTask[], local: readonly RoundTask[], queue: readonly Pick<SyncItem, "status" | "taskId">[]): RoundTask[] {
+  const unsent = new Set<string>();
+  for (const item of queue) if (item.taskId && isUnsent(item)) unsent.add(item.taskId);
+  if (unsent.size === 0) return [...server];
+  const mine = new Map(local.filter((t) => unsent.has(t.id)).map((t) => [t.id, t]));
+  return server.map((t) => {
+    const l = mine.get(t.id);
+    return l ? { ...t, state: l.state, lastOutcome: l.lastOutcome, meterId: l.meterId, meter: l.meter, previous: l.previous, history: l.history, pending: true } : t;
+  });
 }

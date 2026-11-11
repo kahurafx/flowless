@@ -98,7 +98,7 @@ export type Op =
       proc: "files.upload";
       input: {
         id: string;
-        subjectKind: "work_order" | "gis_asset" | "reading";
+        subjectKind: "work_order" | "gis_asset" | "reading" | "reading_attempt";
         subjectId: string;
         fileName: string;
         mimeType: "image/jpeg" | "image/png" | "image/webp" | "image/heic" | "application/pdf";
@@ -130,14 +130,56 @@ export type OpName = Op["proc"];
  * How the server answered. Logs answer applied / unchanged / stale / replayed; work-order actions add
  * rejected (with a reason the person needs to see). Creates answer with the entity, which counts as applied.
  */
-export type OpOutcome = { outcome: "applied" | "unchanged" | "stale" | "replayed" | "rejected"; reason?: string };
+export type OpOutcome = { outcome: "applied" | "unchanged" | "stale" | "replayed" | "conflict" | "rejected"; reason?: string };
 
-/** Delivers one operation. Throwing means "didn't get through" (offline, timeout, 5xx): the op is retried. */
+/**
+ * Where a photo upload had got to (NF-14): the presigned target the server gave and whether the bytes are
+ * already there. A resumed upload uses it instead of announcing again, unless the URL has expired.
+ */
+export type UploadResume = { url: string; headers: Record<string, string>; expiresAt: number; putDone: boolean };
+
+/** What the queue lets a transport remember between tries of the same op. */
+export type SendContext = {
+  resume?: UploadResume | undefined;
+  /** Save progress inside an op (an upload announced, or whose bytes are up) so a kill does not repeat it. */
+  checkpoint: (resume: UploadResume) => void;
+  now: () => number;
+};
+
+/**
+ * Delivers one operation. Throwing means "didn't get through" (offline, timeout, 5xx): the op is retried.
+ * A thrown `SyncFailure` says which kind; any other error is treated as a lost connection.
+ */
 export interface Transport {
-  send(op: Op): Promise<OpOutcome>;
+  send(op: Op, ctx?: SendContext): Promise<OpOutcome>;
 }
 
-export type SyncStatus = "queued" | "failed" | "applied" | "unchanged" | "stale" | "replayed" | "rejected" | "dropped";
+/**
+ * Why an op did not get through. `connection`: the phone could not reach the server: stop the run, the next item
+ * would fail the same way. `server`: the server answered with an error for this op (5xx, something it depends on has
+ * not arrived): this item waits, independent items behind it may still go.
+ */
+export class SyncFailure extends Error {
+  constructor(
+    message: string,
+    readonly kind: "connection" | "server",
+  ) {
+    super(message);
+  }
+}
+
+export type SyncStatus = "queued" | "failed" | "applied" | "unchanged" | "stale" | "replayed" | "conflict" | "rejected" | "dropped";
+
+/** How far an item got, kept with it so a kill or a failure in the middle resumes where it was. */
+export type ItemProgress = {
+  /** Ops the server has answered; they are not sent again. */
+  opsDone: number;
+  /** The worst answer among them, and its reason. */
+  worst?: OpOutcome["outcome"];
+  reason?: string;
+  /** The upload in flight, for the op at `opsDone`. */
+  upload?: UploadResume;
+};
 
 /** One thing the person did, with the ops that tell the server about it. The Sync screen lists these. */
 export type SyncItem = {
@@ -152,4 +194,12 @@ export type SyncItem = {
   error?: string;
   ops?: Op[];
   reviewed?: boolean;
+  /** Reading visits: the service point (a failure blocks only its own point) and the round task, so a pull never hides the visit. */
+  key?: string;
+  taskId?: string;
+  progress?: ItemProgress;
+  /** Times the item has failed to get through. */
+  tries?: number;
+  /** When the server confirmed it (ISO), for pruning. */
+  syncedAt?: string;
 };

@@ -9,12 +9,13 @@ import { Text } from "../components/ui";
 import { api, authClient } from "../lib/api";
 import { haptic, type HapticCue } from "../lib/haptics";
 import { abilitiesOf, type Abilities } from "../lib/permissions";
-import { assembleTasks, inChunks, latestPerRoute, type PastReading, type Round, type RoundTask } from "../lib/readings";
+import { assembleTasks, inChunks, latestPerRoute, mergeTasks, type PastReading, type Round, type RoundTask } from "../lib/readings";
 import { fromPreview, type ReviewBranch } from "../lib/review";
 import { loadMeta, loadRows, openUserDb, saveChanges, stringifyMeta, type CollectionChange } from "../lib/storage/db";
 import { clearLastUser, readLastUser, writeLastUser, writeOrgCode } from "../lib/storage/last-user";
 import type { SyncItem, Transport } from "../lib/sync/ops";
-import { isUnsent, runQueue, syncMessage } from "../lib/sync/queue";
+import { pruneQueue } from "../lib/sync/prune";
+import { isUnsent, runQueue, syncMessage, type ItemUpdate } from "../lib/sync/queue";
 import { trpcTransport } from "../lib/sync/transport";
 import { useTheme } from "../lib/theme";
 import type { AppNode, Area, ConditionLog, Connection, Dma, Pipe, Structure, Subnetwork, ValveLog, WorkKind, WorkOrder } from "../lib/types";
@@ -47,7 +48,7 @@ import { useActions } from "./use-actions";
 
 const BOOT_TIMEOUT_MS = 8000;
 /** How long finished items stay on the Sync screen. Anything unsent stays until it's dealt with. */
-const SENT_ITEMS_KEPT_MS = 14 * 86_400_000;
+const FIELD_READING_KINDS: ReadonlySet<SyncItem["kind"]> = new Set(["reading", "attempt", "meter"]);
 const MAX_OVERLAY_BRANCHES = 8;
 
 /** The server said this session is over. Anything else (no signal, a timeout) isn't a reason to stop working. */
@@ -206,7 +207,6 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
   const openStore = (id: string) => {
     dbRef.current = null;
     const db = openUserDb(id);
-    const cutoff = Date.now() - SENT_ITEMS_KEPT_MS;
     const lists: Lists = {
       nodes: loadRows<AppNode>(db, "nodes"),
       pipes: loadRows<Pipe>(db, "pipes"),
@@ -223,9 +223,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
       rounds: loadRows<Round>(db, "rounds"),
       readingTasks: loadRows<RoundTask>(db, "readingTasks"),
       // Newest first on screen; saved in the order they were made. Old finished items age out.
-      queue: loadRows<SyncItem>(db, "queue")
-        .reverse()
-        .filter((i) => isUnsent(i) || i.status === "rejected" || new Date(i.at).getTime() >= cutoff),
+      queue: pruneQueue(loadRows<SyncItem>(db, "queue").reverse(), Date.now()),
     };
     const meta = loadMeta<SavedMeta>(db);
     network.setNodes(lists.nodes);
@@ -343,7 +341,8 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
       nextTasks.push(...assembleTasks(head, server, meters, past));
     }
     readings.setRounds(nextRounds);
-    readings.setTasks(nextTasks);
+    // The queue and tasks as they are now, not as they were when this pull began: a visit recorded meanwhile must not vanish (U-02).
+    readings.setTasks((current) => mergeTasks(nextTasks, current, sync.queueRef.current));
   };
 
   /** A session exists: find out who this is and load their world. Work that hasn't gone up yet stays as it is on the phone. */
@@ -476,6 +475,11 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
   const deviceOnline = device.isConnected !== false && device.isInternetReachable !== false;
   const online = deviceOnline && !sync.workOffline;
 
+  const onlineRef = useRef(online);
+  useLayoutEffect(() => {
+    onlineRef.current = online;
+  }, [online]);
+
   const syncNow = async () => {
     if (sync.syncing) return;
     if (!online) {
@@ -483,13 +487,30 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
       return;
     }
     sync.setSyncing(true);
+    sync.setProgress(null);
     // Oldest first: a log has to reach the server before the op that links it to a job.
     const due = sync.queueRef.current.filter(isUnsent).reverse();
-    const run = await runQueue(due, transport, (id, patch) => sync.setQueue((q) => q.map((i) => (i.id === id ? { ...i, ...patch } : i))));
+    const run = await runQueue(
+      due,
+      transport,
+      () => undefined,
+      {
+        // One state change per batch of items, not per item (NF-14): a day's thousand visits stay cheap to render and to save.
+        applyBatch: (patches) => {
+          const byId = new Map<string, ItemUpdate>(patches);
+          sync.setQueue((q) => q.map((i) => (byId.has(i.id) ? { ...i, ...byId.get(i.id)! } : i)));
+        },
+        onProgress: (p) => sync.setProgress(p),
+        shouldStop: () => !onlineRef.current,
+      },
+    );
+    sync.setProgress(null);
+    // Confirmed work ages out so the phone's storage stays bounded.
+    sync.setQueue((q) => pruneQueue(q, Date.now()));
     // Everything's up: read back what the server now says. Anything else would overwrite what hasn't gone yet.
-    const pulled = !run.stoppedAt && (await pull(session.meta, session.abilities).then(() => true, () => false));
+    const pulled = !run.stoppedAt && !run.interrupted && run.failed === 0 && (await pull(session.meta, session.abilities).then(() => true, () => false));
     sync.setSyncing(false);
-    const { message, cue } = syncMessage({ stopped: !!run.stoppedAt, pulled, sent: run.sent, refused: run.refused });
+    const { message, cue } = syncMessage({ stopped: !!run.stoppedAt, pulled, sent: run.sent, refused: run.refused, conflicts: run.conflicts, failed: run.failed, interrupted: run.interrupted });
     showToast(message, cue);
   };
 
@@ -552,17 +573,18 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     () => ({
       queue: sync.queue,
       pending: unsentCount,
-      awaitingReview: sync.queue.filter((i) => i.status === "applied" && !i.reviewed).length,
+      awaitingReview: sync.queue.filter((i) => i.status === "applied" && !i.reviewed && !FIELD_READING_KINDS.has(i.kind)).length,
       online,
       workOffline: sync.workOffline,
       setWorkOffline: sync.setWorkOffline,
       syncing: sync.syncing,
+      progress: sync.progress,
       lastSyncedAt: sync.lastSyncedAt,
       syncNow: actions.syncNow,
       retryItem: sync.retryItem,
       discardItem: sync.discardItem,
     }),
-    [sync.queue, unsentCount, online, sync.workOffline, sync.setWorkOffline, sync.syncing, sync.lastSyncedAt, actions, sync.retryItem, sync.discardItem],
+    [sync.queue, unsentCount, online, sync.workOffline, sync.setWorkOffline, sync.syncing, sync.progress, sync.lastSyncedAt, actions, sync.retryItem, sync.discardItem],
   );
 
   const reviewValue = useMemo<ReviewValue>(

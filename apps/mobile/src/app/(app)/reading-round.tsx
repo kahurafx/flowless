@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { Gauge } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { FlatList, View } from "react-native";
 import { Card, Chip, EmptyState, Header, Row, Screen, SearchField, StatusPill, Text } from "../../components/ui";
 import { countByState, orderTasks, OUTCOME_LABEL, searchTasks, type RoundTask, type TaskState } from "../../lib/readings";
@@ -13,6 +13,32 @@ const STATE: Record<TaskState, { label: string; tone: Tone }> = {
   read: { label: "Read", tone: "ok" },
   missed: { label: "Missed", tone: "warn" },
 };
+
+/** One row. Memoized and free of per-row work, so a route of thousands scrolls on a low-end phone (NF-41). */
+const TaskRow = memo(function TaskRow({ task: t, onOpen }: { task: RoundTask; onOpen: (id: string) => void }) {
+  const s = STATE[t.state];
+  return (
+    <Row onPress={() => onOpen(t.id)} accessibilityLabel={`${t.customerName ?? t.accountNumber ?? "Service point"}, ${s.label}`}>
+      <View style={{ width: 40, alignItems: "center" }}>
+        <Text bold tone="muted">
+          {t.walkingSequence ?? "-"}
+        </Text>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text bold numberOfLines={1}>
+          {t.customerName ?? t.accountNumber ?? `Service point ${t.servicePointId.slice(0, 8)}`}
+        </Text>
+        <Text v="small" tone="muted" numberOfLines={1}>
+          {t.customerName && t.accountNumber ? `${t.accountNumber} · ` : ""}
+          {t.address ?? (t.meter ? `Meter ${t.meter.serial}` : "No meter on the phone")}
+          {t.previous ? ` · last ${t.previous.value}` : ""}
+          {t.lastOutcome && t.lastOutcome !== "read_ok" ? ` · ${OUTCOME_LABEL[t.lastOutcome]}` : ""}
+        </Text>
+      </View>
+      <StatusPill label={t.pending ? `${s.label} (unsent)` : s.label} tone={s.tone} />
+    </Row>
+  );
+});
 
 /** The route's reading tasks for the cycle (M-08), kept on the phone so the round works without signal. */
 export default function ReadingRound() {
@@ -29,6 +55,9 @@ export default function ReadingRound() {
   const counts = countByState(inRound);
   const shown = useMemo(() => orderTasks(searchTasks(inRound.filter((t) => filter === "all" || t.state === filter), query)), [inRound, filter, query]);
 
+  const open = useCallback((id: string) => router.push({ pathname: "/reading/[taskId]", params: { taskId: id } }), [router]);
+  const renderItem = useCallback(({ item }: { item: RoundTask }) => <TaskRow task={item} onOpen={open} />, [open]);
+
   if (!abilities.readings) {
     return (
       <Screen edges={["top", "bottom"]}>
@@ -38,29 +67,6 @@ export default function ReadingRound() {
     );
   }
 
-  const renderItem = ({ item: t }: { item: RoundTask }) => {
-    const s = STATE[t.state];
-    return (
-      <Row onPress={() => router.push({ pathname: "/reading/[taskId]", params: { taskId: t.id } })} accessibilityLabel={`${t.accountNumber ?? "Service point"}, ${s.label}`}>
-        <View style={{ width: 40, alignItems: "center" }}>
-          <Text bold tone="muted">
-            {t.walkingSequence ?? "-"}
-          </Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text bold numberOfLines={1}>
-            {t.accountNumber ?? `Service point ${t.servicePointId.slice(0, 8)}`}
-          </Text>
-          <Text v="small" tone="muted" numberOfLines={1}>
-            {t.meter ? `Meter ${t.meter.serial}` : "No meter on the phone"}
-            {t.previous ? ` · last ${t.previous.value}` : ""}
-            {t.lastOutcome && t.lastOutcome !== "read_ok" ? ` · ${OUTCOME_LABEL[t.lastOutcome]}` : ""}
-          </Text>
-        </View>
-        <StatusPill label={t.pending ? `${s.label} (unsent)` : s.label} tone={s.tone} />
-      </Row>
-    );
-  };
 
   return (
     <Screen edges={["top", "bottom"]}>
@@ -92,6 +98,11 @@ export default function ReadingRound() {
               renderItem={renderItem}
               refreshControl={refreshControl}
               keyboardShouldPersistTaps="handled"
+              initialNumToRender={14}
+              maxToRenderPerBatch={14}
+              windowSize={7}
+              updateCellsBatchingPeriod={60}
+              removeClippedSubviews
               ListEmptyComponent={<EmptyState icon={Gauge} title="Nothing here" body={query ? "No service point matches your search." : "No tasks in this list."} />}
             />
           </Card>

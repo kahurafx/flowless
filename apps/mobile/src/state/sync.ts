@@ -21,6 +21,8 @@ export type SyncValue = {
   workOffline: boolean;
   setWorkOffline: (v: boolean) => void;
   syncing: boolean;
+  /** While a sync runs: items answered so far out of those that were due. */
+  progress: { done: number; total: number } | null;
   lastSyncedAt: Date | null;
   syncNow: () => Promise<void>;
   /** Send a refused or stuck item again on the next sync. */
@@ -43,6 +45,7 @@ export function useSyncState(showToast: (message: string, cue?: HapticCue) => vo
   const [queue, setQueue] = useState<SyncItem[]>([]);
   const [workOffline, setWorkOffline] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
 
   /** The queue as of the last render, for code that runs later than the render that started it. */
@@ -61,7 +64,7 @@ export function useSyncState(showToast: (message: string, cue?: HapticCue) => vo
   );
 
   const retryItem = useCallback((id: string) => {
-    const requeue = (q: SyncItem[]): SyncItem[] => q.map((i) => (i.id === id ? { ...i, status: "queued", error: undefined } : i));
+    const requeue = (q: SyncItem[]): SyncItem[] => q.map((i) => (i.id === id ? { ...i, status: "queued", error: undefined, tries: 0, progress: i.progress ? { opsDone: i.progress.opsDone } : undefined } : i));
     // Also updated now, so a sync started right after this sees it before the next render.
     queueRef.current = requeue(queueRef.current);
     setQueue(requeue);
@@ -73,5 +76,5 @@ export function useSyncState(showToast: (message: string, cue?: HapticCue) => vo
     setQueue((q) => q.map((i) => (i.id === id ? { ...i, status: "dropped", error: undefined } : i)));
   }, []);
 
-  return { queue, setQueue, queueRef, workOffline, setWorkOffline, syncing, setSyncing, lastSyncedAt, setLastSyncedAt, enqueue, retryItem, discardItem, isUnsent };
+  return { queue, setQueue, queueRef, workOffline, setWorkOffline, syncing, setSyncing, progress, setProgress, lastSyncedAt, setLastSyncedAt, enqueue, retryItem, discardItem, isUnsent };
 }

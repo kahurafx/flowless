@@ -169,12 +169,13 @@ describe("op construction", () => {
     expect(ops[0]).toMatchObject({ input: { id: "at1", outcome: "read_ok", photoFileId: "f1", cycleDate: "2026-03-01", reading: { id: "rd1", value: 130, readAt: NOW.toISOString() } } });
     expect(ops[1]).toMatchObject({ input: { id: "f1", subjectKind: "reading", subjectId: "rd1" } });
   });
-  it("a miss carries no reading and no photo", () => {
-    const ops = visitOps(spec({ outcome: "locked_premises", reading: undefined, tags: ["dog"] }));
-    expect(ops).toHaveLength(1);
-    expect(ops[0]).toMatchObject({ input: { outcome: "locked_premises", tags: ["dog"] } });
+  it("a miss carries no reading; its photo rides on the visit, after the record (U-02)", () => {
+    const ops = visitOps(spec({ id: undefined, outcome: "locked_premises", reading: undefined, tags: ["dog"] } as never));
+    expect(ops.map((o) => o.proc)).toEqual(["metering.attempts.record", "files.upload"]);
+    expect(ops[0]).toMatchObject({ input: { outcome: "locked_premises", tags: ["dog"], photoFileId: "f1" } });
     expect((ops[0] as Extract<Op, { proc: "metering.attempts.record" }>).input.reading).toBeUndefined();
-    expect((ops[0] as Extract<Op, { proc: "metering.attempts.record" }>).input.photoFileId).toBeUndefined();
+    expect(ops[1]).toMatchObject({ input: { id: "f1", subjectKind: "reading_attempt", subjectId: "at1" } });
+    expect(visitOps(spec({ outcome: "locked_premises", reading: undefined, files: [] })).map((o) => o.proc)).toEqual(["metering.attempts.record"]);
   });
   it("a standalone reading and a meter change keep their ids and order", () => {
     const r = readingOps({ id: "rd2", meterId: "m1", value: 5, readAt: NOW.toISOString(), source: "technician", quality: "good", note: "", rolloverConfirmed: false }, [photo]);

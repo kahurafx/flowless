@@ -13,6 +13,7 @@ export function LocationCard({ value, onChange, empty }: { value: LatLng | null;
   const { status, request, refresh } = useLocation();
   const [fixing, setFixing] = useState(false);
   const [accuracyM, setAccuracyM] = useState<number | null>(null);
+  const [ageS, setAgeS] = useState<number | null>(null);
 
   async function useMyLocation() {
     setFixing(true);
@@ -22,6 +23,7 @@ export function LocationCard({ value, onChange, empty }: { value: LatLng | null;
     if (fix) {
       onChange(fix.point);
       setAccuracyM(fix.accuracyM);
+      setAgeS(fix.ageS ?? null);
     }
   }
 
@@ -40,7 +42,8 @@ export function LocationCard({ value, onChange, empty }: { value: LatLng | null;
       <Button label={fixing ? "Finding you…" : value ? "Update from GPS" : "Use my location"} variant="secondary" icon={LocateFixed} loading={fixing} compact onPress={useMyLocation} />
       {accuracyM !== null && (
         <Text v="small" tone={accuracyM > 30 ? "warning" : "faint"}>
-          Accurate to about {Math.round(accuracyM)} m{accuracyM > 30 ? ". Weak signal: move into the open and try again." : "."}
+          Accurate to about {Math.round(accuracyM)} m{ageS !== null && ageS > 5 ? `, ${ageS} s old` : ""}
+          {accuracyM > 30 ? ". Weak signal: move into the open and try again." : "."}
         </Text>
       )}
     </Card>
