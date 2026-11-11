@@ -40,7 +40,6 @@ async function pipeline() {
   }
 }
 
-let n = 0;
 async function customer(name: string, phone: string | null, orgCaller = staff()) {
   const c = await orgCaller.accounts.customers.create({ type: "person", name, contacts: phone ? [{ channel: "phone", value: phone, isPrimary: true }] : [] });
   const a = await orgCaller.accounts.create({ customerId: c.id });
@@ -93,7 +92,7 @@ let alice: Awaited<ReturnType<typeof customer>>;
 let aliceBiz: Awaited<ReturnType<typeof customer>>;
 let bob: Awaited<ReturnType<typeof customer>>;
 let carol: Awaited<ReturnType<typeof customer>>;
-let ghost: Awaited<ReturnType<typeof customer>>;
+
 let bobB: Awaited<ReturnType<typeof customer>>;
 
 beforeAll(async () => {
@@ -113,7 +112,7 @@ beforeAll(async () => {
   bob = await customer("Bob Otieno", BOB.typed);
   carol = await customer("Carol Njeri", null);
   const gc = await staff().accounts.customers.create({ type: "person", name: "Placeholder Person", contacts: [{ channel: "phone", value: "0777777777" }] });
-  ghost = { customerId: gc.id, accountId: (await staff().accounts.create({ customerId: gc.id })).id, number: "" };
+  await staff().accounts.create({ customerId: gc.id });
   // Tenant B has a customer with Alice's phone: it must never be reachable from A's portal.
   bobB = await customer("Bob in B", ALICE.typed, callerFor(t, ownerB));
   await setSecurity({ limits: { otpPerPhone: 100, otpPerAddress: 30, otpPerOrganization: 500, failuresPerAddress: 20, failuresPerPhone: 15 } });

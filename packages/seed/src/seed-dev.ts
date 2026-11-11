@@ -43,7 +43,7 @@ const KERNEL: Record<
   }
 > = {
   majisafi: {
-    modules: ["accounts", "tariffs", "metering", "billing", "payments", "communications", "collections", "work-orders", "gis", "reporting", "migration"],
+    modules: ["accounts", "tariffs", "metering", "billing", "payments", "communications", "collections", "work-orders", "gis", "reporting", "migration", "portal"],
     areas: [
       { level: "scheme", code: "RUI", name: "Ruiru scheme" },
       { level: "zone", code: "KW", name: "Kahawa West", parent: "RUI" },
@@ -194,6 +194,13 @@ try {
       const outcome = await seedCommunicationsData({ api, organizationId, db: database.db, drain: () => drainOutbox(database.db, consumers), routeId: routes.get("R-07") ?? null });
       if (outcome.unlicensed) console.log("Communications seed: not licensed, skipped");
       else console.log("Communications seed: %d messages, %d open fallback entries, %d campaign(s)%s", outcome.messages, outcome.fallback, outcome.campaigns, outcome.skippedProvider ? ", provider data skipped (no COMMUNICATIONS_CREDENTIALS_KEY)" : "");
+    }
+    // Customer portal (Phase 9): branding for the login page at /portal/majisafi (the sign-in screens come with the web
+    // portal). Customers sign in by a one-time code to the phone on their contact; the fake SMS provider's messages are
+    // in Communications' message list. Idempotent: the same branding is not saved twice.
+    if (plan.modules.includes("portal") && org.code === "majisafi") {
+      await api.portal.branding.set({ displayName: "Majisafi Water", logoUrl: null, primaryColor: "#0a6ebd", accentColor: "#0e9f6e", supportPhone: "0700 123 456", supportEmail: "help@majisafi.test", termsText: "Bills are due 14 days after they are issued." });
+      console.log("Portal seed: branding for the login page (organization code %s)", org.code);
     }
     // Data migration (Phase 8): a small tier B legacy batch under the MG- prefix, a variance accepted and one left
     // open, a comparison file. MAJISAFI only; skipped when Migration, Billing or Metering is not licensed.

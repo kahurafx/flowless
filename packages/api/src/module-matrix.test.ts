@@ -1,6 +1,8 @@
 import { startTestDatabase, tenants, type TestDatabase } from "@flowless/db/testing";
 import { DATA_QUALITY_RULE_KEYS, MODULE_KEYS, moduleMatrix, type ModuleKey } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
+import { sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { escalateApprovals } from "./kernel/approval-store";
 import { setEntitlements } from "./kernel/entitlement-store";
@@ -10,6 +12,8 @@ import { runJobs } from "./kernel/jobs";
 import { sweepDataQuality, sweepStaleAccounts } from "./modules/accounts";
 import { sweepProviderPolling } from "./modules/payments";
 import { sweepOverdueWorkOrders } from "./modules/work-orders";
+import { newSessionToken } from "./modules/portal/secrets";
+import { createCaller } from "./root";
 import { addMember, callerFor, callPath, procedures, type Member } from "./test-support";
 
 /** Kernel routers: always mounted. Every other top-level key must be a module's. */
@@ -42,6 +46,9 @@ const modulesOf = (path: string): readonly ModuleKey[] | undefined => {
   return owner ? (SHARED[owner] ?? [owner]) : undefined;
 };
 
+/** The portal's customer-side procedures: they take a customer token or an organization code, never a staff session. */
+const CUSTOMER_SIDE = (path: string) => path === "portal.me" || path === "portal.signOut" || path.startsWith("portal.public.");
+
 let t: TestDatabase;
 let owner: Member;
 beforeAll(async () => {
@@ -71,6 +78,7 @@ describe("module combination matrix", () => {
       const caller = callerFor(t, owner);
       const broken: string[] = [];
       for (const { path } of procedures()) {
+        if (CUSTOMER_SIDE(path)) continue; // portal customers are exercised below, with a customer session
         const modules = modulesOf(path);
         const licensed = !modules || modules.some((m) => combo.modules.includes(m));
         const module = modules?.join(" or ");
@@ -90,6 +98,34 @@ describe("module combination matrix", () => {
         }
       }
       expect(broken).toEqual([]);
+
+      // The portal's customer side (NF-31): without the portal licence every call is NOT_FOUND (unknown organization, unlicensed module),
+      // with it nothing errors internally, whatever else is licensed.
+      const portalOn = combo.modules.includes("portal");
+      const identity = randomUUID();
+      const { token, hash } = newSessionToken(tenants.a.id);
+      await t.admin.execute(sql`insert into portal.customer_identity (id, organization_id, phone, verified_at) values (${identity}, ${tenants.a.id}, ${`254700${String(Math.floor(Math.random() * 900000) + 100000)}`}, now())`);
+      await t.admin.execute(sql`insert into portal.portal_session (organization_id, identity_id, token_hash, expires_at) values (${tenants.a.id}, ${identity}, ${hash}, now() + interval '1 hour')`);
+      const customerCaller = createCaller({ db: t.app, session: null, customerToken: token, clientIp: null });
+      const orgCode = tenants.a.slug;
+      const customerCalls: [string, unknown][] = [
+        ["portal.public.branding", { orgCode }],
+        ["portal.public.otpRequest", { orgCode, phone: "0700000123" }],
+        ["portal.public.otpVerify", { orgCode, challengeId: randomUUID(), code: "123456" }],
+        ["portal.public.claimStart", { orgCode, code: "AAAAA-AAAAA", phone: "0700000123" }],
+        ["portal.me", undefined],
+        ["portal.signOut", undefined],
+      ];
+      const portalBroken: string[] = [];
+      for (const [path, input] of customerCalls) {
+        const code = await callPath(customerCaller, path, input).then(
+          () => "OK",
+          (e: unknown) => (e instanceof TRPCError ? e.code : "NOT_A_TRPC_ERROR"),
+        );
+        if (!portalOn && code !== "NOT_FOUND") portalBroken.push(`${path}: ${code} while portal is unlicensed`);
+        if (portalOn && (code === "INTERNAL_SERVER_ERROR" || code === "NOT_A_TRPC_ERROR" || code === "NOT_FOUND")) portalBroken.push(`${path}: ${code} while portal is licensed`);
+      }
+      expect(portalBroken).toEqual([]);
 
       await expect(dispatchOutbox(t.app, consumers)).resolves.toBeTruthy();
       await expect(runJobs(t.app, jobs)).resolves.toMatchObject({ failed: 0 });
