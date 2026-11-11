@@ -428,6 +428,20 @@
       "when": 1794356966173,
       "tag": "0060_payments_backstops_access",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1794366323798,
+      "tag": "0061_communications",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1794366325143,
+      "tag": "0062_communications_access",
+      "breakpoints": true
     }
   ]
 }

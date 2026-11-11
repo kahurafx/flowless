@@ -9,3 +9,4 @@ export * from "./tariffs";
 export * from "./billing";
 export * from "./metering";
 export * from "./payments";
+export * from "./communications";
