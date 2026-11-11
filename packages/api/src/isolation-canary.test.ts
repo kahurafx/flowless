@@ -334,6 +334,7 @@ async function seedMigration(): Promise<{ batch: string }> {
   await t.admin.execute(sql`insert into migration.import_error (organization_id, batch_id, entity, staged_row_id, row_number, source_row, legacy_id, message, run, stage) values (${org}, ${batch}, 'customers', ${row}, 1, 2, ${`${MARK}-legacy`}, ${`${MARK} problem`}, 0, 'validate')`);
   await t.admin.execute(sql`insert into migration.legacy_map (organization_id, entity, legacy_id, flowless_id, batch_id) values (${org}, 'customers', ${`${MARK}-legacy`}, ${randomUUID()}, ${batch})`);
   await t.admin.execute(sql`insert into migration.account_signoff (organization_id, account_id, batch_id, status, computed_closing, legacy_closing, signed_off_by_user_id) values (${org}, ${randomUUID()}, ${batch}, 'reconciled', 70, 70, ${randomUUID()})`);
+  await t.admin.execute(sql`insert into migration.legacy_comparison (organization_id, batch_id, legacy_id, account_legacy_id, period, legacy_units, legacy_billed, legacy_closing, legacy_invoice_count) values (${org}, ${batch}, ${`${MARK}-cmp`}, ${`${MARK}-acct`}, '2026-01', 12, 4321, 9999, 1)`);
   return { batch };
 }
 
@@ -1071,6 +1072,10 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "migration.reconciliation.reverse": (b) => [{ varianceId: b.billing.variance, reason: "A reverses B's variance" }],
   "migration.reconciliation.signOff": (b) => [{ accountIds: [b.billing.account], batchId: b.migration.batch }],
   "migration.reconciliation.readiness": (b) => [undefined, { batchId: b.migration.batch }, { accountIds: [b.billing.account] }],
+  "migration.parallelRun.periods": () => [undefined],
+  "migration.parallelRun.report": (b) => [{ period: "2026-01" }, { period: "2026-01", batchId: b.migration.batch }],
+  "migration.parallelRun.csv": () => [{ period: "2026-01" }],
+  "migration.replay.verify": (b) => [undefined, { batchId: b.migration.batch }, { accountIds: [b.billing.account], onlyDifferences: true }],
   "migration.baseline.scan": () => [undefined],
   "migration.errors.list": (b) => [{ batchId: b.migration.batch }],
   "migration.errors.report": (b) => [{ batchId: b.migration.batch }],
@@ -1166,7 +1171,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering, payments communications and migration table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(104);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(105);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {

@@ -1,0 +1,5 @@
+legacy_id,account_legacy_id,period,legacy_units,legacy_billed,legacy_billed_minor,legacy_closing,legacy_closing_minor,legacy_invoice_count,legacy_payment_count,legacy_reading_count
+PR1,A1,2024-01,42,1300.50,,2551.00,,1,0,1
+PR2,A2,2024-01,25,820.90,,,162050,1,0,0
+PR3,A3,2024-01,12,150.00,,-300.00,,1,0,0
+PR4,A5,2024-02,8,90.00,,,,1,0,0
