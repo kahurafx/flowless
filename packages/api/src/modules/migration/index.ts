@@ -3,6 +3,7 @@ import { importFileSubject } from "./batches";
 import { releaseOnVerifiedReading } from "./baseline";
 import { commitJob } from "./commit";
 import { stageJob, validateJob } from "./jobs";
+import { parallelRunLoader, parallelRunSetting } from "./parallel-run";
 
 /*
  * The Migration module's published interface (NF-30): the router for `root.ts` and `registerKernel` for `wiring.ts`.
@@ -17,6 +18,8 @@ export { commitBatch } from "./commit";
 export { rollbackBatch } from "./rollback";
 export { reconciliationReport, readiness, type ReconciliationRow } from "./reconciliation";
 export { scanNoBaseline, noBaselineKey } from "./baseline";
+export { parallelRunReport, parallelRunCsv, parallelRunSetting, type ParallelRunReport } from "./parallel-run";
+export { replayVerification, type ReplayReport } from "./replay";
 
 /** The file subject for uploads and the pipeline's jobs; called in `wiring.ts`. */
 export function registerKernel(kernel: KernelRegistrar) {
@@ -25,4 +28,7 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.job(validateJob);
   kernel.job(commitJob);
   kernel.consumer(releaseOnVerifiedReading);
+  kernel.setting(parallelRunSetting);
+  // Q-10: the comparison-only entity belongs to this module (it writes only its own table).
+  kernel.importLoader(parallelRunLoader);
 }

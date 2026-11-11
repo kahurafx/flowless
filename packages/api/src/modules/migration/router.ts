@@ -6,6 +6,8 @@ import { commitInput, requestCommit } from "./commit";
 import { scanNoBaseline } from "./baseline";
 import { migrationProcedures as p } from "./procedures";
 import { acceptInput, acceptVariance, readiness, reconciliationReport, reverseInput, reverseVariance, scopeInput, signOffAccounts, signOffInput } from "./reconciliation";
+import { listPeriods, parallelRunCsv, parallelRunReport, periodInput } from "./parallel-run";
+import { replayInput, replayVerification } from "./replay";
 import { rollbackBatch } from "./rollback";
 import { batchView } from "./store";
 import { dryRun } from "./validate";
@@ -54,6 +56,19 @@ export const migrationRouter = router({
     signOff: p.run.input(signOffInput).mutation(({ ctx, input }) => signOffAccounts(procedureEnv(ctx), input)),
     /** Q-06 to Q-08: counts for the cutover and the CSV of every account. */
     readiness: p.read.input(scopeInput.optional()).query(({ ctx, input }) => readiness(ctx.tx, input ?? {})),
+  }),
+  /** Q-10: legacy figures (the comparison-only entity `parallel_run_legacy`) against Flowless for the same accounts and period. */
+  parallelRun: router({
+    /** The months a comparison file was imported for. */
+    periods: p.read.query(({ ctx }) => listPeriods(ctx.tx)),
+    /** Counts, closing balances and last-cycle billing per account, with a summary and the top differences. Derived; writes nothing. */
+    report: p.read.input(periodInput).query(({ ctx, input }) => parallelRunReport(ctx.tx, input)),
+    /** The same report as a downloadable CSV. */
+    csv: p.read.input(periodInput).query(({ ctx, input }) => parallelRunCsv(ctx.tx, input)),
+  }),
+  /** NF-61: imported invoices priced again by the billing engine and compared with what the legacy system charged. Writes nothing. */
+  replay: router({
+    verify: p.read.input(replayInput.optional()).query(({ ctx, input }) => replayVerification(ctx.tx, ctx.organizationId, input ?? {})),
   }),
   baseline: router({
     /** Q-08: holds active metered accounts with no trusted last reading as NO_BASELINE exceptions; resolves the ones that now have one. */
