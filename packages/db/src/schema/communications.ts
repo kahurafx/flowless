@@ -55,15 +55,43 @@ export const template = communications.table(
     /** Text with `{{placeholder}}` fields filled from the event's data. */
     body: text("body").notNull(),
     active: boolean("active").notNull().default(true),
+    /** N-07: the version in force; every save writes a `template_version` row with the same number. */
+    version: integer("version").notNull().default(1),
     createdAt: stamp(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    unique("template_organization_id_id_unique").on(t.organizationId, t.id),
+    check("template_version_positive", sql`${t.version} >= 1`),
     unique("template_key_unique").on(t.organizationId, t.key, t.language, t.channel),
     check("template_key_present", sql`length(btrim(${t.key})) > 0`),
     check("template_language_valid", sql`${t.language} ~ '^[a-z]{2}(-[A-Za-z]{2,4})?$'`),
     check("template_channel_valid", oneOf(t.channel, MESSAGE_CHANNELS)),
     check("template_purpose_valid", oneOf(t.purpose, MESSAGE_PURPOSES)),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/** N-07: every saved state of a template, append-only. Rendered messages keep their own body, so history never changes what was sent. */
+export const templateVersion = communications.table(
+  "template_version",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    templateId: uuid("template_id").notNull(),
+    version: integer("version").notNull(),
+    subject: text("subject"),
+    body: text("body").notNull(),
+    purpose: text("purpose", { enum: MESSAGE_PURPOSES }).notNull(),
+    active: boolean("active").notNull(),
+    note: text("note").notNull().default(""),
+    createdByUserId: uuid("created_by_user_id"),
+    createdAt: stamp(),
+  },
+  (t) => [
+    foreignKey({ name: "template_version_template_fk", columns: [t.organizationId, t.templateId], foreignColumns: [template.organizationId, template.id] }),
+    unique("template_version_unique").on(t.organizationId, t.templateId, t.version),
+    check("template_version_positive", sql`${t.version} >= 1`),
     tenantPolicy(t.organizationId),
   ],
 );

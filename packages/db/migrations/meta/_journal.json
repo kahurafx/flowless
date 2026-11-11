@@ -456,6 +456,20 @@
       "when": 1794367373796,
       "tag": "0064_communications_delivery_access",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1794371553099,
+      "tag": "0065_communications_templates",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1794371562757,
+      "tag": "0066_communications_templates_access",
+      "breakpoints": true
     }
   ]
 }
