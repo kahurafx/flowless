@@ -38,7 +38,7 @@ interface Canary {
   /** Tenant B's API key, webhook endpoint and a delivery with an attempt (Phase 6 K-11). */
   integrations: { key: string; endpoint: string; delivery: string };
   /** Tenant B's payments: one allocated and one unmatched (Phase 6 P6-2). */
-  payments: { allocated: string; unmatched: string };
+  payments: { allocated: string; unmatched: string; run: string };
   /** Tenant B's meters, installation and readings, through the Metering API (Phase 5 P5-1a). */
   metering: { meter: string; spare: string; servicePoint: string; installation: string; reading: string; flagged: string; attempt: string; snapshot: string; route: string; handover: string };
 }
@@ -242,7 +242,7 @@ async function seedIntegrations(asB: ReturnType<typeof callerFor>): Promise<{ ke
 }
 
 /** Tenant B's payment events with their state logs, written as the owner role. */
-async function seedPayments(accountId: string): Promise<{ allocated: string; unmatched: string }> {
+async function seedPayments(accountId: string): Promise<{ allocated: string; unmatched: string; run: string }> {
   const org = tenants.b.id;
   const allocated = randomUUID();
   const unmatched = randomUUID();
@@ -267,7 +267,15 @@ async function seedPayments(accountId: string): Promise<{ allocated: string; unm
   await t.admin.execute(sql`insert into payments.callback_inbox (id, organization_id, provider, kind, dedupe_key, raw_body)
     values (${inboxId}, ${org}, 'mpesa', 'confirmation', ${`${MARK}-c2b`}, ${JSON.stringify({ mark: MARK })})`);
   await t.admin.execute(sql`insert into payments.callback_result (organization_id, inbox_id, outcome, payment_event_id) values (${org}, ${inboxId}, 'processed', ${allocated})`);
-  return { allocated, unmatched };
+  // P6-6: B's reconciliation run, an item naming the mark, and an acceptance.
+  const runId = randomUUID();
+  await t.admin.execute(sql`insert into payments.reconciliation_run (id, organization_id, day, run_no, trigger, time_zone, flowless_total, ledger_total, summary, started_at)
+    values (${runId}, ${org}, current_date, 1, 'manual', 'Africa/Nairobi', 100, 100, ${JSON.stringify({ counts: { amount_mismatch: 1 }, mark: MARK })}::jsonb, now())`);
+  await t.admin.execute(sql`insert into payments.reconciliation_item (organization_id, run_id, day, key, kind, channel, provider_reference, payment_event_id, difference, detail)
+    values (${org}, ${runId}, current_date, ${`amount_mismatch:mpesa_c2b:${MARK}-REF1`}, 'amount_mismatch', 'mpesa_c2b', ${`${MARK}-REF1`}, ${allocated}, -5, ${JSON.stringify({ mark: MARK })}::jsonb)`);
+  await t.admin.execute(sql`insert into payments.reconciliation_resolution (organization_id, day, item_key, kind, reason, actor_user_id)
+    values (${org}, current_date - 1, ${`fees:mpesa_c2b:${MARK}-REF0`}, 'fees', ${`${MARK} accepted`}, ${randomUUID()})`);
+  return { allocated, unmatched, run: runId };
 }
 
 /** Tenant B's meters, an installation and readings (one flagged, so it also holds an exception), through the Metering API. */
@@ -956,6 +964,11 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "payments.credentials.rotateCallbackSecret": () => [{ provider: "mpesa", reason: "A tries" }],
   "payments.initiateStk": (b) => [{ accountReference: b.accounts.account, phone: "254708374149", amount: 10_000n }],
   "payments.reverse": (b) => [{ paymentEventId: b.payments.allocated, reason: "A reverses B's payment" }],
+  "payments.reconciliation.run": () => [{}, { day: "2020-01-01" }],
+  "payments.reconciliation.runs": () => [{}, { from: "2020-01-01", to: "2999-01-01" }],
+  "payments.reconciliation.get": (b) => [{ runId: b.payments.run }, { runId: b.payments.run, problemsOnly: true }],
+  "payments.reconciliation.summary": () => [{}, { from: "2020-01-01" }],
+  "payments.reconciliation.accept": () => [{ day: "2020-01-01", itemKey: `amount_mismatch:mpesa_c2b:${MARK}-REF1`, reason: "A accepts B's item" }],
   "payments.suspense.list": () => [{}],
   "payments.suspense.assign": (b) => [{ paymentEventId: b.payments.unmatched, accountId: b.billing.account, reason: "A assigns B's payment" }],
   "payments.suspense.reject": (b) => [{ paymentEventId: b.payments.unmatched, reason: "A rejects B's payment" }],
@@ -1023,7 +1036,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering and payments table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(73);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(76);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {

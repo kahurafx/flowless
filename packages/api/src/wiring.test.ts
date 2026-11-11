@@ -31,6 +31,7 @@ describe("wiring", () => {
 
   it("registers Payments' callback job", () => {
     expect(jobs.map((j) => j.type)).toContain("payments.process_callback");
+    expect(jobs.map((j) => j.type)).toContain("payments.reconcile_day");
   });
 
   it("registers file subjects, reports and approval kinds", () => {
@@ -52,6 +53,8 @@ describe("wiring", () => {
       "billing.corrections",
       "metering.readings_by_outcome",
       "metering.read_streaks",
+      "payments.reconciliation_summary",
+      "payments.reconciliation_items",
     ]);
     expect(approvals.map((a) => a.key)).toEqual(["accounts.write_off", "accounts.connection_survey", "billing.adjustment", "billing.correction", "payments.manual_receipt", "payments.receipt_cancellation"]);
   });
