@@ -1,5 +1,5 @@
 import { paymentReceipt } from "@flowless/db/schema/payments";
-import { formatInvoiceNumber } from "@flowless/shared-types";
+import { formatInvoiceNumber, toDecimalString } from "@flowless/shared-types";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Transaction } from "@flowless/db";
@@ -93,7 +93,7 @@ export async function issueReceipt(env: ActionEnv, event: EventRow, accountId: s
           topic: "payments.receipt",
           template: "payments.receipt",
           title: `Receipt ${number}`,
-          data: { number, amount: event.amount.toString(), currency: event.currency, reference: event.providerReference },
+          data: { number, amount: toDecimalString({ amountMinor: event.amount, currency: event.currency }), currency: event.currency, reference: event.providerReference },
           dedupeKey: `receipt:${event.id}`,
         });
       }

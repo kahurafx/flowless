@@ -40,6 +40,7 @@ export {
 export { accountStatusOf, accountVisibleTo, chargesApplyingTo, recordApplicationInvoiced, recordApplicationPaid, routeServicePointFacts, servicePointOf, servicePointsOf, servicePointOwners, visibleAccountIds, type AccountStatusView, type RouteServicePointFact, type ServicePointView } from "./billing-reads";
 export type { Viewer } from "./access";
 // Payments (P-03): match on an account number; phone and name candidates are for staff display only.
+export { accountContacts, type AccountContact } from "./contact-reads";
 export { accountByNumber, accountCandidates, accountRefsById, normalizeAccountNumber, type AccountCandidate, type AccountRef } from "./payment-reads";
 // The status command as a published step (B-12): Billing's disconnection and reconnection drive it as the actor.
 export { runCommand as runStatusCommand, type CommandRequest as StatusCommandRequest, type CommandResult as StatusCommandResult } from "./commands";
