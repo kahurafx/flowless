@@ -1,8 +1,9 @@
 import type { ReadingOutcome, ReadingQuality } from "@flowless/shared-types";
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toUploadSpec } from "../lib/attachments";
 import { now, uid } from "../lib/ids";
 import { afterMeterChange, afterVisit, cleanTags, OUTCOME_LABEL, type Round, type RoundTask } from "../lib/readings";
+import type { DoneVisit, LastReading, Tombstone } from "../lib/settle";
 import { meterChangeOps, visitOps } from "../lib/sync/build";
 import type { LocalFile } from "../lib/types";
 import type { Enqueue } from "./sync";
@@ -38,6 +39,8 @@ export type MeterChangeInput = {
 export type ReadingsValue = {
   rounds: Round[];
   tasks: RoundTask[];
+  /** Today's visits the server has, read-only (P1b). Cleared at local midnight. */
+  doneToday: DoneVisit[];
   recordVisit: (input: VisitInput) => void;
   changeMeter: (input: MeterChangeInput) => void;
 };
@@ -52,6 +55,25 @@ export function useReadings(): ReadingsValue {
 export function useReadingsState(deps: { enqueue: Enqueue }) {
   const [rounds, setRounds] = useState<Round[]>([]);
   const [tasks, setTasks] = useState<RoundTask[]>([]);
+  // Cleared-after-confirmation bookkeeping (P1b): ids not to bring back, the last reading per meter, and the day's list.
+  const [removed, setRemoved] = useState<Tombstone[]>([]);
+  const [lastReadings, setLastReadings] = useState<LastReading[]>([]);
+  const [doneToday, setDoneToday] = useState<DoneVisit[]>([]);
+  /** Record the tombstones now and for a pull that applies later than it began. */
+  const markRemoved = (ts: Tombstone[]) => {
+    removedRef.current = ts;
+    setRemoved(ts);
+  };
+  const removedRef = useRef(removed);
+  const lastRef = useRef(lastReadings);
+  const tasksRef = useRef(tasks);
+  const doneRef = useRef(doneToday);
+  useLayoutEffect(() => {
+    removedRef.current = removed;
+    lastRef.current = lastReadings;
+    tasksRef.current = tasks;
+    doneRef.current = doneToday;
+  }, [removed, lastReadings, tasks, doneToday]);
 
   const patch = (id: string, change: (t: RoundTask) => RoundTask) => setTasks((ts) => ts.map((t) => (t.id === id ? change(t) : t)));
 
@@ -105,6 +127,6 @@ export function useReadingsState(deps: { enqueue: Enqueue }) {
   };
 
   const actions = useActions({ recordVisit, changeMeter });
-  const value = useMemo<ReadingsValue>(() => ({ rounds, tasks, ...actions }), [rounds, tasks, actions]);
-  return { value, setRounds, setTasks };
+  const value = useMemo<ReadingsValue>(() => ({ rounds, tasks, doneToday, ...actions }), [rounds, tasks, doneToday, actions]);
+  return { value, setRounds, setTasks, removed, setRemoved, markRemoved, removedRef, lastReadings, setLastReadings, lastRef, tasksRef, doneRef, doneToday, setDoneToday };
 }

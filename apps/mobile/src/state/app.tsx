@@ -15,6 +15,7 @@ import { loadMeta, loadRows, openUserDb, saveChanges, stringifyMeta, type Collec
 import { clearLastUser, readLastUser, writeLastUser, writeOrgCode } from "../lib/storage/last-user";
 import type { SyncItem, Transport } from "../lib/sync/ops";
 import { pruneQueue } from "../lib/sync/prune";
+import { clearYesterday, pruneTombstones, removedIds, settleOrders, settleTasks, type DoneVisit, type LastReading, type Tombstone } from "../lib/settle";
 import { isUnsent, runQueue, syncMessage, type ItemUpdate } from "../lib/sync/queue";
 import { trpcTransport } from "../lib/sync/transport";
 import { useTheme } from "../lib/theme";
@@ -73,6 +74,12 @@ type Lists = {
   branches: ReviewBranch[];
   rounds: Round[];
   readingTasks: RoundTask[];
+  /** Cleared tasks and orders, so a stale pull cannot bring them back (P1b). */
+  tombstones: Tombstone[];
+  /** One last valid reading per meter. */
+  lastReadings: LastReading[];
+  /** Today's finished visits, display only. */
+  doneToday: DoneVisit[];
   queue: SyncItem[];
 };
 
@@ -95,6 +102,9 @@ const keyOf: { [K in keyof Lists]: (row: Lists[K][number]) => string } = {
   branches: (b) => b.branch,
   rounds: byId,
   readingTasks: byId,
+  tombstones: byId,
+  lastReadings: (r) => r.meterId,
+  doneToday: byId,
 };
 
 /** A branch's own versions replace main's by id. */
@@ -179,6 +189,9 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     branches: review.branches,
     rounds: readings.value.rounds,
     readingTasks: readings.value.tasks,
+    tombstones: readings.removed,
+    lastReadings: readings.lastReadings,
+    doneToday: readings.doneToday,
     queue: sync.queue,
   };
 
@@ -222,6 +235,9 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
       branches: loadRows<ReviewBranch>(db, "branches"),
       rounds: loadRows<Round>(db, "rounds"),
       readingTasks: loadRows<RoundTask>(db, "readingTasks"),
+      tombstones: loadRows<Tombstone>(db, "tombstones"),
+      lastReadings: loadRows<LastReading>(db, "lastReadings"),
+      doneToday: loadRows<DoneVisit>(db, "doneToday"),
       // Newest first on screen; saved in the order they were made. Old finished items age out.
       queue: pruneQueue(loadRows<SyncItem>(db, "queue").reverse(), Date.now()),
     };
@@ -239,7 +255,15 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     jobs.setWorkOrders(lists.workOrders);
     review.setBranches(lists.branches);
     readings.setRounds(lists.rounds);
-    readings.setTasks(lists.readingTasks);
+    // Confirmed work clears off the phone as soon as it is opened (before the queue is pruned of it).
+    const when = new Date();
+    const cleared = settleTasks({ tasks: lists.readingTasks, removed: lists.tombstones, lastReadings: lists.lastReadings, done: clearYesterday(lists.doneToday, when) }, lists.queue, when);
+    const orders = settleOrders(lists.workOrders, cleared.removed, lists.queue, when);
+    readings.setTasks(cleared.tasks);
+    readings.setRemoved(orders.removed);
+    readings.setLastReadings(cleared.lastReadings);
+    readings.setDoneToday(cleared.done);
+    jobs.setWorkOrders(orders.orders);
     sync.setQueue(lists.queue);
     if (meta) {
       session.setMeta(meta.session);
@@ -277,7 +301,8 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
       gis && abilities.post ? api.gis.reconcile.branches.query() : [],
     ]);
 
-    const orders = sortByDue([...new Map([...recentJobs, ...openJobs].map((o) => [o.id, o])).values()]);
+    const gone = removedIds(readings.removedRef.current, "order");
+    const orders = sortByDue([...new Map([...recentJobs, ...openJobs].map((o) => [o.id, o])).values()]).filter((o) => !gone.has(o.id));
 
     // Proposals on the branches this person works on (their jobs', their own) sit over the live network.
     const mine = orders.filter((o) => o.assignedToUserId === me.user.id && o.branch && !["completed", "cancelled"].includes(o.status)).map((o) => o.branch!);
@@ -328,6 +353,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     const latest = latestPerRoute(heads, 6);
     const nextRounds: Round[] = latest.map((h) => ({ id: h.id, routeId: h.routeId, routeName: names.get(h.routeId) ?? "Route", cycleDate: h.cycleDate }));
     const nextTasks: RoundTask[] = [];
+    const lastByMeter = new Map(readings.lastRef.current.map((l) => [l.meterId, { value: l.value, readAt: l.readAt }]));
     for (const head of latest) {
       const server = await api.metering.snapshots.tasks.query({ snapshotId: head.id });
       const meterIds = [...new Set(server.flatMap((t) => (t.meterId ? [t.meterId] : [])))];
@@ -338,11 +364,14 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
         meters.set(meterId, { serial: detail.meter.serial, dialDigits: detail.meter.dialDigits });
         past.set(meterId, list);
       });
-      nextTasks.push(...assembleTasks(head, server, meters, past));
+      nextTasks.push(...assembleTasks(head, server, meters, past, lastByMeter));
     }
     readings.setRounds(nextRounds);
     // The queue and tasks as they are now, not as they were when this pull began: a visit recorded meanwhile must not vanish (U-02).
-    readings.setTasks((current) => mergeTasks(nextTasks, current, sync.queueRef.current));
+    // The cleared ids as they are now: a pull that began before a task was cleared must not bring it back.
+    readings.setTasks((current) => mergeTasks(nextTasks, current, sync.queueRef.current, removedIds(readings.removedRef.current, "task")));
+    // Task tombstones only matter while their snapshot is still the round on offer.
+    readings.setRemoved((ts) => pruneTombstones(ts, new Set(nextRounds.map((r) => r.id)), Date.now()));
   };
 
   /** A session exists: find out who this is and load their world. Work that hasn't gone up yet stays as it is on the phone. */
@@ -398,6 +427,9 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     review.setBranches([]);
     readings.setRounds([]);
     readings.setTasks([]);
+    readings.setRemoved([]);
+    readings.setLastReadings([]);
+    readings.setDoneToday([]);
     sync.setQueue([]);
     sync.setLastSyncedAt(null);
   };
@@ -480,6 +512,32 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     onlineRef.current = online;
   }, [online]);
 
+  /** Clear what the server has confirmed in full (P1b): reading tasks and completed orders; also keeps the day's list. */
+  const settleNow = () => {
+    const queue = sync.queueRef.current;
+    const when = new Date();
+    const before = { tasks: readings.tasksRef.current, removed: readings.removedRef.current, lastReadings: readings.lastRef.current, done: readings.doneRef.current };
+    const next = settleTasks({ ...before, done: clearYesterday(before.done, when) }, queue, when);
+    const orders = settleOrders(workOrdersRef.current, next.removed, queue, when);
+    if (next.tasks !== before.tasks) {
+      const keep = new Set(next.tasks.map((t) => t.id));
+      readings.setTasks((cur) => cur.filter((t) => keep.has(t.id) || !before.tasks.some((b) => b.id === t.id)));
+    }
+    if (orders.orders !== workOrdersRef.current) {
+      const keep = new Set(orders.orders.map((o) => o.id));
+      jobs.setWorkOrders((cur) => cur.filter((o) => keep.has(o.id) || !workOrdersRef.current.some((b) => b.id === o.id)));
+    }
+    if (orders.removed !== before.removed) {
+      readings.markRemoved(orders.removed);
+    }
+    if (next.lastReadings !== before.lastReadings) readings.setLastReadings(next.lastReadings);
+    if (next.done !== before.done) readings.setDoneToday(next.done);
+  };
+  const workOrdersRef = useRef(jobs.workOrders);
+  useLayoutEffect(() => {
+    workOrdersRef.current = jobs.workOrders;
+  }, [jobs.workOrders]);
+
   const syncNow = async () => {
     if (sync.syncing) return;
     if (!online) {
@@ -498,13 +556,17 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
         // One state change per batch of items, not per item (NF-14): a day's thousand visits stay cheap to render and to save.
         applyBatch: (patches) => {
           const byId = new Map<string, ItemUpdate>(patches);
-          sync.setQueue((q) => q.map((i) => (byId.has(i.id) ? { ...i, ...byId.get(i.id)! } : i)));
+          const apply = (q: SyncItem[]) => q.map((i) => (byId.has(i.id) ? { ...i, ...byId.get(i.id)! } : i));
+          // Also now, so the settling after the run sees the answers before the next render.
+          sync.queueRef.current = apply(sync.queueRef.current);
+          sync.setQueue(apply);
         },
         onProgress: (p) => sync.setProgress(p),
         shouldStop: () => !onlineRef.current,
       },
     );
     sync.setProgress(null);
+    settleNow();
     // Confirmed work ages out so the phone's storage stays bounded.
     sync.setQueue((q) => pruneQueue(q, Date.now()));
     // Everything's up: read back what the server now says. Anything else would overwrite what hasn't gone yet.
@@ -539,6 +601,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
   const actions = useActions({ signIn, verifyTotp, signOut, syncNow, postBranch, discardBranch });
 
   // Upload on its own when the connection comes back or the app returns to the foreground.
+  const setDoneToday = readings.setDoneToday;
   const wasOnline = useRef(online);
   const unsentCount = sync.queue.filter(isUnsent).length;
   useEffect(() => {
@@ -547,10 +610,12 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
   }, [online, unsentCount, session.signedIn, actions]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
+      // A new local day: yesterday's finished visits go (P1b).
+      if (state === "active") setDoneToday((d) => clearYesterday(d, new Date()));
       if (state === "active" && session.signedIn && online && sync.queueRef.current.some(isUnsent)) void actions.syncNow();
     });
     return () => sub.remove();
-  }, [session.signedIn, online, actions, sync.queueRef]);
+  }, [session.signedIn, online, actions, sync.queueRef, setDoneToday]);
 
   /* ---------- values ---------- */
 

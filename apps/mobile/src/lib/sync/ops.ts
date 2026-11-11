@@ -197,6 +197,8 @@ export type SyncItem = {
   /** Reading visits: the service point (a failure blocks only its own point) and the round task, so a pull never hides the visit. */
   key?: string;
   taskId?: string;
+  /** Work-order items: the job, so the phone can clear it once the server has all of it. */
+  workOrderId?: string;
   progress?: ItemProgress;
   /** Times the item has failed to get through. */
   tries?: number;

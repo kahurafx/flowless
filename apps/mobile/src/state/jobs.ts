@@ -156,7 +156,7 @@ export function useJobsState(deps: { userId: string; abilities: Abilities; nodes
         action: { type: c.submit ? "submit" : "complete", outcome: c.outcome, note: c.note, ...(captureValue(kind, c.capture ?? {}) ? { capture: captureValue(kind, c.capture ?? {}) } : {}) },
       },
     };
-    enqueue({ kind: "workorder", assetId: null, title: c.submit ? "Sent for approval" : "Job completed", assetName: o.title, detail: o.code }, finishOps(transition, c.files.map(toUploadSpec)), undefined, "success");
+    enqueue({ kind: "workorder", assetId: null, workOrderId: id, title: c.submit ? "Sent for approval" : "Job completed", assetName: o.title, detail: o.code }, finishOps(transition, c.files.map(toUploadSpec)), undefined, "success");
     return ok;
   };
 
@@ -171,14 +171,14 @@ export function useJobsState(deps: { userId: string; abilities: Abilities; nodes
       ...uploadOps(h.files.map(toUploadSpec), { kind: "work_order", id }),
       { proc: "workOrders.transition", input: { eventId: uid(), workOrderId: id, occurredAt: now(), action: { type: "hold", reason: h.reason, note: h.note } } },
     ];
-    enqueue({ kind: "workorder", assetId: null, title: "Couldn't finish", assetName: o.title, detail: h.reason }, ops, undefined, "warning");
+    enqueue({ kind: "workorder", assetId: null, workOrderId: id, title: "Couldn't finish", assetName: o.title, detail: h.reason }, ops, undefined, "warning");
     return ok;
   };
 
   const resumeOrder: JobsValue["resumeOrder"] = (id) => {
     const o = orderOf(id);
     patchOrder(id, (x) => (x.status === "blocked" ? { ...x, status: "in_progress", hold: null } : x));
-    enqueue({ kind: "workorder", assetId: null, title: "Job resumed", assetName: o?.title ?? "", detail: o?.code ?? "" }, [
+    enqueue({ kind: "workorder", assetId: null, workOrderId: id, title: "Job resumed", assetName: o?.title ?? "", detail: o?.code ?? "" }, [
       { proc: "workOrders.transition", input: { eventId: uid(), workOrderId: id, occurredAt: now(), action: { type: "resume" } } },
     ]);
   };
@@ -199,7 +199,7 @@ export function useJobsState(deps: { userId: string; abilities: Abilities; nodes
         : { ...x, status: "in_progress", submission: null, reviewed },
     );
     enqueue(
-      { kind: "workorder", assetId: null, title: decision === "approve" ? "Work approved" : "Sent back", assetName: o.title, detail: o.code },
+      { kind: "workorder", assetId: null, workOrderId: id, title: decision === "approve" ? "Work approved" : "Sent back", assetName: o.title, detail: o.code },
       [{ proc: "workOrders.review", input: { eventId: uid(), workOrderId: id, decision, note: note.trim(), occurredAt: at.toISOString() } }],
       decision === "approve" ? "Approved. An engineer posts the data." : "Sent back to the technician",
       decision === "approve" ? "success" : "warning",
@@ -215,7 +215,7 @@ export function useJobsState(deps: { userId: string; abilities: Abilities; nodes
     if (o.status === "completed" || o.status === "cancelled") return fail(`This job is ${o.status}`);
     const at = new Date();
     patchOrder(id, (x) => ({ ...x, status: "completed", completion: { at, outcome: c.outcome, note: c.note, photoCount: x.photoCount } }));
-    enqueue({ kind: "workorder", assetId: null, title: "Job finalized", assetName: o.title, detail: o.code }, [
+    enqueue({ kind: "workorder", assetId: null, workOrderId: id, title: "Job finalized", assetName: o.title, detail: o.code }, [
       { proc: "workOrders.finalize", input: { eventId: uid(), workOrderId: id, outcome: c.outcome, note: c.note, occurredAt: at.toISOString() } },
     ], "Job finalized", "success");
     return ok;
@@ -225,7 +225,7 @@ export function useJobsState(deps: { userId: string; abilities: Abilities; nodes
     const n = nodes.find((x) => x.id === assetId);
     if (!n) return;
     attachToJob(orderId, { assetId, name: n.name, type: n.type, state: "registered" });
-    enqueue({ kind: "workorder", assetId: null, title: "Asset added to job", assetName: n.name, detail: orderOf(orderId)?.code ?? "" }, [
+    enqueue({ kind: "workorder", assetId: null, workOrderId: orderId, title: "Asset added to job", assetName: n.name, detail: orderOf(orderId)?.code ?? "" }, [
       { proc: "workOrders.addAsset", input: { eventId: uid(), workOrderId: orderId, assetId, occurredAt: now() } },
     ]);
   };
@@ -275,7 +275,7 @@ export function useJobsState(deps: { userId: string; abilities: Abilities; nodes
     };
     setWorkOrders((os) => [created, ...os]);
     enqueue(
-      { kind: "workorder", assetId: null, title: "Problem reported", assetName: input.title, detail: "Code is given when it uploads" },
+      { kind: "workorder", assetId: null, workOrderId: id, title: "Problem reported", assetName: input.title, detail: "Code is given when it uploads" },
       [
         {
           proc: "workOrders.create",

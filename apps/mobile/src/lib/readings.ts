@@ -201,15 +201,24 @@ export type ServerTaskLike = {
   lastAttempt: { outcome: ReadingOutcome } | null;
 };
 
+/** A reading the phone took itself may be newer than any cleared one the server lists; the older baseline moves into history. */
+export function withLast(base: { previous: ReadingNeighbour | null; history: ReadingNeighbour[] }, last: ReadingNeighbour | undefined) {
+  if (!last || (base.previous && base.previous.readAt.getTime() >= last.readAt.getTime())) return base;
+  return { previous: { value: last.value, readAt: last.readAt }, history: base.previous ? [base.previous, ...base.history] : base.history };
+}
+
 /** Put a snapshot's server tasks together with the meters and readings fetched for them. */
 export function assembleTasks(
   snapshot: { id: string; routeId: string; cycleDate: string },
   tasks: readonly ServerTaskLike[],
   meters: ReadonlyMap<string, { serial: string; dialDigits: number }>,
   readingsByMeter: ReadonlyMap<string, readonly PastReading[]>,
+  /** The last valid reading this phone took per meter and the server confirmed: used when newer than the server's baseline (P1b). */
+  lastReadings: ReadonlyMap<string, ReadingNeighbour> = new Map(),
 ): RoundTask[] {
   return tasks.map((t) => {
-    const base = t.meterId ? baselineOf(t.meterId, readingsByMeter.get(t.meterId) ?? []) : { previous: null, history: [] };
+    const server = t.meterId ? baselineOf(t.meterId, readingsByMeter.get(t.meterId) ?? []) : { previous: null, history: [] };
+    const base = t.meterId ? withLast(server, lastReadings.get(t.meterId)) : server;
     return {
       id: taskKey(snapshot.id, t.servicePointId),
       snapshotId: snapshot.id,
@@ -245,7 +254,9 @@ export async function inChunks<T, R>(items: readonly T[], size: number, fn: (ite
  * so its task goes back to what the server says (to read again). Tasks the server no longer lists are dropped:
  * the visit itself is safe in the queue.
  */
-export function mergeTasks(server: readonly RoundTask[], local: readonly RoundTask[], queue: readonly Pick<SyncItem, "status" | "taskId">[]): RoundTask[] {
+export function mergeTasks(server: readonly RoundTask[], local: readonly RoundTask[], queue: readonly Pick<SyncItem, "status" | "taskId">[], removed: ReadonlySet<string> = new Set()): RoundTask[] {
+  // A task the phone cleared after the server confirmed it stays gone, whatever a (stale) pull still lists. New tasks have new ids.
+  if (removed.size > 0) server = server.filter((t) => !removed.has(t.id));
   const unsent = new Set<string>();
   for (const item of queue) if (item.taskId && isUnsent(item)) unsent.add(item.taskId);
   if (unsent.size === 0) return [...server];
