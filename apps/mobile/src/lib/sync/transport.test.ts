@@ -2,7 +2,8 @@ import { TRPCClientError } from "@trpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Op } from "./ops";
 // vi.mock calls below are hoisted above this import by Vitest, so the transport sees the mocks.
-import { trpcTransport } from "./transport";
+import { failureOf, trpcTransport } from "./transport";
+import { SyncFailure } from "./ops";
 
 /*
  * The transport is where the Majimap-shaped ops meet Flowless's procedures. The network client and
@@ -14,7 +15,7 @@ const m = vi.hoisted(() => {
   return {
     recordCondition: mk(), recordValve: mk(), nodesCreate: mk(), pipesCreate: mk(), structuresCreate: mk(), connectionsCreate: mk(),
     woCreate: mk(), changeSet: mk(), addAsset: mk(), linkLog: mk(), transition: mk(), review: mk(), finalize: mk(),
-    announce: mk(), confirm: mk(), upload: mk(), exists: mk(), remove: mk(), calls: [] as string[],
+    attempts: mk(), announce: mk(), confirm: mk(), upload: mk(), exists: mk(), remove: mk(), calls: [] as string[],
   };
 });
 
@@ -36,6 +37,7 @@ vi.mock("../api", () => ({
       review: { mutate: m.review },
       finalize: { mutate: m.finalize },
     },
+    metering: { attempts: { record: { mutate: m.attempts } } },
     files: { announce: { mutate: m.announce }, confirm: { mutate: m.confirm } },
   },
 }));
@@ -201,5 +203,82 @@ describe("photo upload", () => {
     m.confirm.mockResolvedValueOnce({ file: null, problem: "The uploaded file doesn't match what was announced. Add it again." });
     await expect(trpcTransport.send(photo)).resolves.toEqual({ outcome: "rejected", reason: "The uploaded file doesn't match what was announced. Add it again." });
     expect(m.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe("resumable uploads (NF-14)", () => {
+  const photo: Op = {
+    proc: "files.upload",
+    input: { id: "f1", subjectKind: "reading_attempt", subjectId: "at1", fileName: "p.jpg", mimeType: "image/jpeg", sizeBytes: 10, path: "attachments/p.jpg" },
+  };
+  const NOW = 1_000_000;
+  const ctx = (resume?: { url: string; headers: Record<string, string>; expiresAt: number; putDone: boolean }) => {
+    const saved: unknown[] = [];
+    return { saved, c: { resume, now: () => NOW, checkpoint: (r: unknown) => void saved.push(r) } };
+  };
+
+  it("checkpoints the announced URL and the finished PUT, so a kill in between repeats nothing", async () => {
+    const { saved, c } = ctx();
+    await trpcTransport.send(photo, c);
+    expect(saved).toEqual([
+      { url: "https://bucket.example/put", headers: { "Content-Type": "image/jpeg", "Content-Length": "10" }, expiresAt: NOW + 10 * 60 * 1000, putDone: false },
+      expect.objectContaining({ putDone: true }),
+    ]);
+  });
+
+  it("uses the URL it already has instead of announcing again", async () => {
+    const { c } = ctx({ url: "https://bucket.example/kept", headers: {}, expiresAt: NOW + 60_000, putDone: false });
+    await trpcTransport.send(photo, c);
+    expect(m.announce).not.toHaveBeenCalled();
+    expect(m.upload).toHaveBeenCalledWith("https://bucket.example/kept", expect.anything());
+    expect(m.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces again only when the URL has expired", async () => {
+    const { c } = ctx({ url: "https://bucket.example/old", headers: {}, expiresAt: NOW - 1, putDone: false });
+    await trpcTransport.send(photo, c);
+    expect(m.announce).toHaveBeenCalledTimes(1);
+    expect(m.upload).toHaveBeenCalledWith("https://bucket.example/put", expect.anything());
+  });
+
+  it("goes straight to confirm when the bytes are already up (confirm is safe to repeat)", async () => {
+    const { c } = ctx({ url: "", headers: {}, expiresAt: 0, putDone: true });
+    await expect(trpcTransport.send(photo, c)).resolves.toEqual({ outcome: "applied" });
+    expect(m.announce).not.toHaveBeenCalled();
+    expect(m.upload).not.toHaveBeenCalled();
+    expect(m.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces once more when storage refuses a URL it was holding", async () => {
+    m.upload.mockResolvedValueOnce({ status: 403, body: "", headers: {} });
+    const { c } = ctx({ url: "https://bucket.example/stale", headers: {}, expiresAt: NOW + 60_000, putDone: false });
+    await expect(trpcTransport.send(photo, c)).resolves.toEqual({ outcome: "applied" });
+    expect(m.announce).toHaveBeenCalledTimes(1);
+    expect(m.upload).toHaveBeenLastCalledWith("https://bucket.example/put", expect.anything());
+  });
+});
+
+describe("what the transport reports for a reading (U-02)", () => {
+  it("reports a reading that met another reader's as a conflict, even on a replay", async () => {
+    m.attempts.mockResolvedValueOnce({ replayed: false, reading: { flags: ["CYCLE_CONFLICT"], cleared: false } });
+    const op: Op = { proc: "metering.attempts.record", input: { id: "a1", servicePointId: "sp", outcome: "read_ok", tags: [], note: "", attemptedAt: AT, reading: { id: "r1", value: 5, readAt: AT, quality: "good", rolloverConfirmed: false } } };
+    await expect(trpcTransport.send(op)).resolves.toMatchObject({ outcome: "conflict", reason: expect.stringContaining("under review") });
+    m.attempts.mockResolvedValueOnce({ replayed: true, reading: { flags: ["CYCLE_CONFLICT"], cleared: false } });
+    await expect(trpcTransport.send(op)).resolves.toMatchObject({ outcome: "conflict" });
+    m.attempts.mockResolvedValueOnce({ replayed: true, reading: { flags: [], cleared: true } });
+    await expect(trpcTransport.send(op)).resolves.toEqual({ outcome: "replayed" });
+    m.attempts.mockResolvedValueOnce({ replayed: false, reading: { flags: ["ABOVE_RANGE"], cleared: false } });
+    await expect(trpcTransport.send(op)).resolves.toMatchObject({ outcome: "stale" });
+  });
+});
+
+describe("telling a lost connection from a server error", () => {
+  it("treats a failed fetch and an ended session as the connection, and a 5xx or a missing dependency as the server's", () => {
+    expect(failureOf(new TypeError("Network request failed")).kind).toBe("connection");
+    expect(failureOf(trpcError("UNAUTHORIZED", "Sign in")).kind).toBe("connection");
+    expect(failureOf(trpcError("INTERNAL_SERVER_ERROR", "boom")).kind).toBe("server");
+    expect(failureOf(trpcError("NOT_FOUND", "not yet")).kind).toBe("server");
+    const already = new SyncFailure("x", "server");
+    expect(failureOf(already)).toBe(already);
   });
 });

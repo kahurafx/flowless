@@ -31,6 +31,7 @@ async function upload({ input }: UploadOp, ctx?: SendContext): Promise<OpOutcome
   const { path, position, capturedAt, ...announced } = input;
   const nowMs = ctx?.now?.() ?? Date.now();
   let resume = ctx?.resume && (ctx.resume.putDone || ctx.resume.expiresAt > nowMs) ? ctx.resume : undefined;
+  const resumed = !!resume;
   if (!resume) {
     const { file: row, upload: target } = await api.files.announce.mutate({
       ...announced,
@@ -53,6 +54,8 @@ async function upload({ input }: UploadOp, ctx?: SendContext): Promise<OpOutcome
     // The native upload sets Content-Length itself from the body.
     const { "Content-Length": _length, ...headers } = resume.headers;
     const sent = await file.upload(resume.url, { httpMethod: "PUT", uploadType: UploadType.BINARY_CONTENT, headers });
+    // A URL we kept is refused (expired early, or the storage forgot it): announce again, once, and carry on.
+    if (resumed && (sent.status === 401 || sent.status === 403)) return upload({ proc: "files.upload", input }, { now: () => nowMs, checkpoint: ctx!.checkpoint });
     if (sent.status < 200 || sent.status >= 300) throw new SyncFailure(`The upload failed (${sent.status})`, sent.status >= 500 ? "server" : "connection");
     resume = { ...resume, putDone: true };
     ctx?.checkpoint(resume);
