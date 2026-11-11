@@ -21,6 +21,8 @@ describe("wiring", () => {
       "payments.record_approved_receipt",
       "payments.cancel_approved_receipt",
       "communications.deliver_notification",
+      "communications.bill_ready",
+      "communications.self_read_reminder",
       "kernel.webhooks.fan_out:payments.payment_recorded",
       "kernel.webhooks.fan_out:payments.payment_state_changed",
     ]);
@@ -81,8 +83,9 @@ describe("wiring", () => {
   });
 
   it("registers Communications' delivery: the consumer, both jobs and the delivery setting", () => {
-    expect(jobs.map((j) => j.type)).toEqual(expect.arrayContaining(["communications.deliver", "communications.process_receipt"]));
+    expect(jobs.map((j) => j.type)).toEqual(expect.arrayContaining(["communications.deliver", "communications.process_receipt", "communications.reading_reminders"]));
     expect(settings.map((s) => s.key)).toContain("communications.delivery");
+    expect(settings.map((s) => s.key)).toContain("communications.triggers");
   });
 
   it("refuses a name, key or type registered twice", () => {

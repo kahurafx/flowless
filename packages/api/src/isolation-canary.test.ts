@@ -303,6 +303,7 @@ async function seedCommunications(): Promise<{ message: string; campaign: string
   const campaign = randomUUID();
   const fallback = randomUUID();
   await t.admin.execute(sql`insert into communications.template (organization_id, key, language, channel, body) values (${org}, 'canary.hello', 'en', 'sms', ${`${MARK} template`})`);
+  await t.admin.execute(sql`insert into communications.template_version (organization_id, template_id, version, body, purpose, active) select organization_id, id, version, body, purpose, active from communications.template where organization_id = ${org} and key = 'canary.hello'`);
   await t.admin.execute(sql`insert into communications.campaign (id, organization_id, name, template_key, channel) values (${campaign}, ${org}, ${`${MARK} campaign`}, 'canary.hello', 'sms')`);
   await t.admin.execute(sql`insert into communications.message (id, organization_id, channel, purpose, subject_type, subject_ref, campaign_id, recipient, template_key, language, body)
     values (${message}, ${org}, 'sms', 'campaign', 'account', ${`${MARK}-subject`}, ${campaign}, '254700000001', 'canary.hello', 'en', ${`${MARK} body`})`);
@@ -996,7 +997,21 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "communications.providers.set": () => [{ provider: "fake", credentials: { unitCost: 1 }, expectedVersion: 1, reason: "A tries" }],
   "communications.providers.setEnabled": () => [{ provider: "fake", enabled: false, reason: "A tries" }],
   "communications.providers.rotateCallbackSecret": () => [{ provider: "fake", reason: "A tries" }],
-  "communications.fallback.list": () => [undefined, { limit: 5 }],
+  "communications.fallback.list": () => [undefined, { limit: 5 }, { route: "print", state: "all" }, { route: "portal", state: "resolved" }],
+  "communications.fallback.resolve": (b) => [{ ids: [b.communications.fallback], resolution: "A tries" }],
+  "communications.fallback.printList": () => [undefined, { route: "print" }],
+  "communications.messages.retry": (b) => [{ messageId: b.communications.message }],
+  "communications.messages.resend": (b) => [{ messageId: b.communications.message }],
+  "communications.optOuts.list": () => [undefined, { active: false }],
+  "communications.optOuts.add": () => [{ address: "254700000002", reason: "A tries" }],
+  "communications.optOuts.lift": () => [{ address: "254700000002" }],
+  "communications.templates.catalog": () => [undefined],
+  "communications.templates.list": () => [undefined],
+  "communications.templates.versions": (b) => [{ templateId: b.communications.message }],
+  "communications.templates.preview": () => [{ key: "canary.hello", body: "Hi {{name}}" }],
+  "communications.templates.save": () => [{ key: "canary.hello", language: "en", body: "A overwrites", expectedVersion: 1 }],
+  "communications.templates.seedDefaults": () => [undefined],
+  "communications.reminders.requestForRoute": (b) => [{ routeId: b.metering.route, cycleDate: "2026-05-31" }],
   "payments.queue": (b) => [{}, { states: ["unmatched"] }, { accountId: b.billing.account }, { search: "REF" }, { channels: ["bank"], limit: 5 }],
   "payments.counts": () => [undefined],
   "payments.get": (b) => [{ paymentEventId: b.payments.allocated }, { paymentEventId: b.payments.unmatched }],
@@ -1089,7 +1104,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering, payments and communications table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(92);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(93);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {
