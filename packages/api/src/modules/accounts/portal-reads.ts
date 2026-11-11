@@ -67,6 +67,11 @@ export interface PortalAccount {
   current: boolean;
   /** The periods that customer held it (a customer can hold, lose and regain an account). */
   periods: HeldPeriod[];
+  /**
+   * True when that customer was the account's first holder. Nobody held the account before them, so what is dated
+   * before their first period (a bill for the days before the account was opened, imported history) is theirs too.
+   */
+  firstHolder: boolean;
 }
 
 /**
@@ -95,6 +100,7 @@ export async function portalAccounts(tx: Transaction, customerIds: readonly stri
   for (const a of accounts) {
     const rows = holders.filter((h) => h.accountId === a.id);
     const byCustomer = new Map<string, HeldPeriod[]>();
+    const first = rows[0]?.customerId;
     rows.forEach((h, i) => {
       if (!mine.includes(h.customerId)) return;
       const periods = byCustomer.get(h.customerId) ?? [];
@@ -102,7 +108,7 @@ export async function portalAccounts(tx: Transaction, customerIds: readonly stri
       byCustomer.set(h.customerId, periods);
     });
     for (const [customerId, periods] of byCustomer) {
-      out.push({ accountId: a.id, number: a.number, customerId, commercialStatus: a.commercialStatus, serviceStatus: a.serviceStatus, current: a.customerId === customerId, periods });
+      out.push({ accountId: a.id, number: a.number, customerId, commercialStatus: a.commercialStatus, serviceStatus: a.serviceStatus, current: a.customerId === customerId, periods, firstHolder: first === customerId });
     }
   }
   return out;

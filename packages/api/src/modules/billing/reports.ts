@@ -60,7 +60,7 @@ export const billingRegister = defineAggregateReport({
  * before allocations existed, an unrelated credit) settles the oldest items. Accounts in
  * credit owe nothing and are left out.
  */
-const agingFrom = (p: Record<string, unknown>) => {
+export const agingFrom = (p: Record<string, unknown>) => {
   const asOf = (p.asOf as string | undefined) ?? null;
   const at = sql`coalesce(${asOf}::date, current_date)`;
   return sql`(

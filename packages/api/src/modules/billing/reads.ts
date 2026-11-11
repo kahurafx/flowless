@@ -13,6 +13,16 @@ import { organizationCurrency } from "./usage";
  */
 
 const NO_ACCOUNT = "00000000-0000-0000-0000-000000000000";
+
+/** SQL true when `date` falls in one of the periods (`validTo` exclusive, null = still running); false for none. */
+export function periodsPredicate(date: ReturnType<typeof sql>, periods: readonly { validFrom: string; validTo: string | null }[]) {
+  if (periods.length === 0) return sql`false`;
+  return sql.join(
+    periods.map((p) => (p.validTo ? sql`(${date} >= ${p.validFrom}::date and ${date} < ${p.validTo}::date)` : sql`(${date} >= ${p.validFrom}::date)`)),
+    sql` or `,
+  );
+}
+
 const SIGNED = sql`case e.side when 'debit' then e.amount else -e.amount end`;
 
 /** What the account owes, optionally as of a date (by the date postings count for). */
@@ -55,7 +65,18 @@ export interface StatementRow {
  * (effective date, then time written), with the running total computed over the whole history
  * so a window starts from the right opening balance.
  */
-export async function accountStatement(tx: Transaction, accountId: string, window: { from?: string; to?: string; limit: number; offset: number }) {
+export async function accountStatement(
+  tx: Transaction,
+  accountId: string,
+  window: {
+    from?: string;
+    to?: string;
+    limit: number;
+    offset: number;
+    /** Only rows belonging to these date ranges (the portal's held periods; `validTo` exclusive). A row belongs on its document's service start, else its effective date. */
+    periods?: readonly { validFrom: string; validTo: string | null }[];
+  },
+) {
   const rows = await tx.execute<{
     transaction_id: string;
     effective_on: string;
@@ -95,6 +116,7 @@ export async function accountStatement(tx: Transaction, accountId: string, windo
      where true
        ${window.from ? sql`and r.effective_on >= ${window.from}` : sql``}
        ${window.to ? sql`and r.effective_on <= ${window.to}` : sql``}
+       ${window.periods ? sql`and (${periodsPredicate(sql`coalesce(d.period_from, r.effective_on::date)`, window.periods)})` : sql``}
      order by r.effective_on, r.posted_at, r.transaction_id
      limit ${window.limit} offset ${window.offset}`);
   const base = rows.map((r) => {

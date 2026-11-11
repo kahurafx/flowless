@@ -160,3 +160,6 @@ Files: `payments.ts` (`postPayment`, `reversePayment`), `allocation.ts` (pure `p
 
 ## Legacy variance (Phase 8 M5, Q-06)
 `legacy-variance.ts`: `acceptLegacyVariance`, `reverseLegacyVariance`, `legacyVariances` (published). One `legacy_variance` ledger transaction of exactly the difference between the legacy closing and the computed closing, with a `billing.legacy_variance` row (who, why, figures). `legacyLedgerSummary` includes `variances` in `computedClosing`. Reversal only by a mirror transaction. No procedure here: Migration owns the permission and the gate.
+
+## Customer portal reads (Phase 9 P3, U-04)
+`portal-reads.ts` (published from `index.ts`): `customerInvoices`, `customerInvoice`, `customerStatement`, `customerAccountPosition`, each taking the viewer's account scopes (`PortalAccountScope`: account, held periods, the viewer's customers) from the portal and confined to them. `accountStatement` gained an optional `periods` window and `reports.ts` exports `agingFrom`. Rules and field list: `modules/portal/CLAUDE.md`.

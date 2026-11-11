@@ -46,6 +46,23 @@ export { cycleInvoiceFacts, type CycleInvoiceFact } from "./cycle-invoices";
 // Derived reads for other modules (Collections, Payments, the portal): always from ledger entries, with the caller's transaction.
 export { accountBalance, accountStatement } from "./reads";
 
+// U-04: the customer portal's reads (bills, statement, balance and ageing), confined to the viewer's accounts and held periods.
+export {
+  AGEING_BUCKETS,
+  INVOICE_STATUSES,
+  customerAccountPosition,
+  customerInvoice,
+  customerInvoices,
+  customerStatement,
+  type InvoiceStatus,
+  type PortalAccountPosition,
+  type PortalAccountScope,
+  type PortalInvoice,
+  type PortalInvoiceDetail,
+  type PortalInvoiceLine,
+  type PortalStatementRow,
+} from "./portal-reads";
+
 // P-04, B-17: posting a payment against the receivable with its allocations, and its mirror reversal (Payments calls these).
 export { postPayment, reversePayment, paymentPostings, type PaymentPosting, type PostPaymentInput, type PostedPayment, type ReversePaymentInput, type ReversedPayment } from "./payments";
 export { paymentPolicySchema, paymentPolicySetting, planAllocation, explicitAllocation } from "./allocation";

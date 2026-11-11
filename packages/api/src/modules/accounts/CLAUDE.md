@@ -121,3 +121,6 @@ Tests: `test/data-quality.test.ts` (integration), `data-quality.test.ts` (pure) 
 
 ## Published for the field app (Phase 9 P1, `billing-reads.ts`, `service-points.ts`)
 `service_point.route_sequence` (migration 0076; positive or null) is the route's walking order; `accounts.servicePoints.setRouteOrder({ routeId, servicePointIds })` (`accounts:update`, scope applies, audited `accounts.route_order_set`) numbers the listed points 1..n and clears the rest of the route; `routeServicePointFacts` returns it as `walkingSequence`. `servicePointCards(tx, viewer, ids)` returns `{ servicePointId, customerName, address }` for the points in the viewer's scope: the technician-safe minimal read Metering attaches to reading tasks.
+
+## Portal reads (Phase 9 P3 addition)
+`PortalAccount.firstHolder` (the customer was the account's first holder, so anything dated before their first period is theirs too).
