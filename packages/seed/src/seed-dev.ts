@@ -7,6 +7,7 @@ import { DEV_ORGANIZATIONS, DEV_PASSWORD, seedDevIdentities } from "@flowless/au
 import { createDatabase } from "@flowless/db";
 import { ORGANIZATION_CODE_HEADER, qualifiedUsername, type AreaLevel, type ModuleKey } from "@flowless/shared-types";
 import { seedAccountsData } from "./seed-accounts";
+import { seedCommunicationsData } from "./seed-communications";
 import { seedPaymentsData } from "./seed-payments";
 import { seedJobs, seedRuiruNetwork } from "./seed-network";
 
@@ -185,6 +186,13 @@ try {
     if (plan.modules.includes("payments") && plan.modules.includes("billing") && org.code === "majisafi") {
       const outcome = await seedPaymentsData({ api, db: database.db, drain: () => drainOutbox(database.db, consumers) });
       console.log("Payments seed: %d payments (%d in suspense), %d reconciliation run(s) today%s", outcome.payments, outcome.suspense, outcome.reconciliationRuns, outcome.skippedProvider ? ", provider data skipped (no PAYMENT_CREDENTIALS_KEY)" : "");
+    }
+    // Communications (Phase 7): templates, the fake SMS provider, a wallet top-up, messages in several states, a
+    // fallback entry, an opt-out and a demonstration campaign. MAJISAFI only; skipped when it is not licensed.
+    if (plan.modules.includes("communications") && org.code === "majisafi") {
+      const outcome = await seedCommunicationsData({ api, organizationId, db: database.db, drain: () => drainOutbox(database.db, consumers), routeId: routes.get("R-07") ?? null });
+      if (outcome.unlicensed) console.log("Communications seed: not licensed, skipped");
+      else console.log("Communications seed: %d messages, %d open fallback entries, %d campaign(s)%s", outcome.messages, outcome.fallback, outcome.campaigns, outcome.skippedProvider ? ", provider data skipped (no COMMUNICATIONS_CREDENTIALS_KEY)" : "");
     }
     // Let whatever the seed published (approvals, status changes) settle, as the worker would.
     await drainOutbox(database.db, consumers);
