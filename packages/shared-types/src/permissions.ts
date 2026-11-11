@@ -20,6 +20,7 @@ export const PERMISSION_STATEMENTS = {
   gis: ["read", "edit", "delete", "post", "configure"],
   inventory: ["read", "manage"],
   communications: ["read", "send", "configure"],
+  migration: ["read", "run", "rollback"],
   exceptions: ["read", "resolve"],
   reports: ["read", "export"],
   audit: ["read"],
@@ -48,7 +49,7 @@ const except = (...excluded: Permission[]) => ALL.filter((p) => !excluded.includ
 export const DEFAULT_ROLES = {
   owner: ALL,
   admin: ALL,
-  manager: except("settings:manage", "access:manage", "integrations:manage"),
+  manager: except("settings:manage", "access:manage", "integrations:manage", "migration:rollback"),
   accountant: [
     "accounts:read",
     "tariffs:read",

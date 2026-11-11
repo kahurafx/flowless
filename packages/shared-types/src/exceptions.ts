@@ -31,6 +31,8 @@ export const EXCEPTION_TYPES = [
   // N-05 SMS wallet (Communications).
   "WALLET_VARIANCE",
   "WALLET_LOW_BALANCE",
+  // Q-02 data migration: an import stage, validation or commit that failed or left rows behind.
+  "IMPORT_FAILURE",
 ] as const;
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number];
 

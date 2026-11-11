@@ -10,3 +10,4 @@ export * from "./billing";
 export * from "./metering";
 export * from "./payments";
 export * from "./communications";
+export * from "./migration";
