@@ -80,9 +80,9 @@ describe("accounts, service points, meters and last readings through the pipelin
 
   it("offers the new templates only while the owning module is licensed", async () => {
     const a = (await as(owner).migration.templates.list()).map((x) => x.entity);
-    expect(a).toEqual(["hierarchy", "categories", "tariffs", "charge_items", "customers", "contacts", "accounts", "service_points", "meters", "last_readings", "reading_history"]);
+    expect(a).toEqual(["hierarchy", "categories", "tariffs", "charge_items", "customers", "contacts", "accounts", "service_points", "meters", "last_readings", "reading_history", "parallel_run_legacy"]);
     // Accounts without Metering or Billing: accounts and service points, no meter entities.
-    expect((await as(ownerB).migration.templates.list()).map((x) => x.entity)).toEqual(["hierarchy", "customers", "contacts", "accounts", "service_points"]);
+    expect((await as(ownerB).migration.templates.list()).map((x) => x.entity)).toEqual(["hierarchy", "customers", "contacts", "accounts", "service_points", "parallel_run_legacy"]);
     await expect(as(ownerB).migration.templates.download({ entity: "meters" })).rejects.toMatchObject({ code: "NOT_FOUND" });
     const csvOut = await as(owner).migration.templates.download({ entity: "last_readings" });
     expect(csvOut.csv).toContain("legacy_id,meter_legacy_id,value,read_at,quality,voided");

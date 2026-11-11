@@ -88,7 +88,7 @@ const MINOR = (n: number) => BigInt(Math.round(n * 100));
 describe("opening balances (Q-03, Q-04, Q-05, Q-07)", () => {
   it("is offered while Billing is licensed, and history entities are offered with it", async () => {
     const a = (await as(owner).migration.templates.list()).map((x) => x.entity);
-    expect(a).toEqual([...FOUNDATION, "opening_balances", "reading_history", "invoice_history", "payment_history", "adjustment_history"]);
+    expect(a).toEqual([...FOUNDATION, "opening_balances", "reading_history", "invoice_history", "payment_history", "adjustment_history", "parallel_run_legacy"]);
     expect((await as(ownerB).migration.templates.list()).map((x) => x.entity)).not.toContain("opening_balances");
     const out = await as(owner).migration.templates.download({ entity: "opening_balances" });
     expect(out.csv).toContain("legacy_id,account_legacy_id,cutover_date,opening_date,opening_balance,opening_balance_minor,closing_balance,closing_balance_minor");
