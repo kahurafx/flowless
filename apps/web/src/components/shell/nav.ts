@@ -1,6 +1,15 @@
 import type { Entitlements, ModuleKey, Permission } from "@flowless/shared-types";
 import {
   BadgeCheckIcon,
+  BanknoteIcon,
+  HandCoinsIcon,
+  LandmarkIcon,
+  KeyRoundIcon,
+  WebhookIcon,
+  ScaleIcon,
+  FileSpreadsheetIcon,
+  MessageSquareWarningIcon,
+  CreditCardIcon,
   ContactRoundIcon,
   CoinsIcon,
   DatabaseZapIcon,
@@ -76,6 +85,16 @@ const NAV: readonly NavItem[] = [
   { href: "/metering/visits", label: "Visits", icon: FootprintsIcon, module: "metering", permission: "readings:read" },
   { href: "/metering/rounds", label: "Reading rounds", icon: RouteIcon, module: "metering", permission: "readings:read" },
   { href: "/metering/handovers", label: "Reading handovers", icon: ArrowLeftRightIcon, module: "metering", permission: "readings:read" },
+  // The Payments group (Phase 6): queue, suspense, manual receipts, claims, statement import, reconciliation.
+  { href: "/payments", label: "Payments", icon: BanknoteIcon, module: "payments", permission: "payments:read" },
+  { href: "/payments/suspense", label: "Suspense", icon: MessageSquareWarningIcon, module: "payments", permission: "payments:read" },
+  { href: "/payments/receipts", label: "Manual receipts", icon: HandCoinsIcon, module: "payments", permission: "payments:receipt" },
+  { href: "/payments/claims", label: "Payment claims", icon: LandmarkIcon, module: "payments", permission: "payments:read" },
+  { href: "/payments/statements", label: "Statement import", icon: FileSpreadsheetIcon, module: "payments", permission: "payments:reverse" },
+  { href: "/payments/reconciliation", label: "Reconciliation", icon: ScaleIcon, module: "payments", permission: "payments:read" },
+  // Integrations are a kernel screen (K-11): API keys and webhooks.
+  { href: "/integrations/api-keys", label: "API keys", icon: KeyRoundIcon, permission: "integrations:manage" },
+  { href: "/integrations/webhooks", label: "Webhooks", icon: WebhookIcon, permission: "integrations:manage" },
   // Work Orders shows at level basic or full: the Work Orders module or GIS (W-01).
   { href: "/work-orders", label: "Work orders", icon: ClipboardListIcon, anyModule: ["work-orders", "gis"], anyPermission: WORK_PERMISSIONS },
   { href: "/work-orders/reviews", label: "Job reviews", icon: ClipboardCheckIcon, anyModule: ["work-orders", "gis"], permission: "work_orders:review" },
@@ -89,6 +108,8 @@ const NAV: readonly NavItem[] = [
   { href: "/settings/accounts", label: "Accounts settings", icon: FileTextIcon, module: "accounts", permission: "settings:manage" },
   { href: "/settings/billing", label: "Billing settings", icon: SlidersHorizontalIcon, module: "billing", permission: "settings:manage" },
   { href: "/settings/metering", label: "Metering settings", icon: SlidersHorizontalIcon, module: "metering", permission: "settings:manage" },
+  { href: "/settings/payments", label: "Payments settings", icon: SlidersHorizontalIcon, module: "payments", permission: "settings:manage" },
+  { href: "/settings/payments/providers", label: "Payment providers", icon: CreditCardIcon, module: "payments", permission: "payments:configure" },
   { href: "/settings/team", label: "Team and permissions", icon: ShieldCheckIcon, permission: "access:manage" },
   { href: "/settings/audit", label: "Audit log", icon: HistoryIcon, permission: "audit:read" },
   { href: "/settings/support", label: "Support access", icon: LifeBuoyIcon, permission: "access:manage" },

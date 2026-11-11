@@ -21,10 +21,16 @@ export const POLICY_KEYS = {
   meteringMisses: "metering.misses",
   meteringZero: "metering.zero_consumption",
   meteringBulk: "metering.bulk_schedules",
+  paymentsReceipts: "payments.receipts",
+  paymentsPolling: "payments.polling",
+  paymentsStatementFormat: "payments.statement_format",
+  paymentsReconciliation: "payments.reconciliation",
 } as const;
 export const POLICY_KEY_LIST: readonly string[] = Object.values(POLICY_KEYS);
 export const BILLING_KEYS = [POLICY_KEYS.billingPolicy, POLICY_KEYS.billingCycle, POLICY_KEYS.billingReview, POLICY_KEYS.billingCorrections, POLICY_KEYS.revenueProtection] as const;
 export const METERING_KEYS = [POLICY_KEYS.meteringValidation, POLICY_KEYS.meteringOutcomes, POLICY_KEYS.meteringMisses, POLICY_KEYS.meteringZero, POLICY_KEYS.meteringBulk] as const;
+
+export const PAYMENTS_KEYS = [POLICY_KEYS.paymentsReceipts, POLICY_KEYS.paymentsPolling, POLICY_KEYS.paymentsStatementFormat, POLICY_KEYS.paymentsReconciliation] as const;
 
 type Kind = "int" | "number" | "text" | "textarea" | "select" | "bool" | "money";
 
@@ -38,6 +44,8 @@ export interface FieldSpec {
   max?: number;
   /** Empty means null. */
   nullable?: boolean;
+  /** Empty removes the field from the stored value (an optional field, not null); an object left empty goes too. */
+  omitWhenEmpty?: boolean;
   options?: readonly { value: string; label: string }[];
 }
 
@@ -159,6 +167,62 @@ export const POLICY_SPECS: Record<string, PolicySpec> = {
     description: "Zero consumption is billed and flagged; this many zero readings in a row open a meter check (M-10).",
     fields: [{ path: "streakAfter", label: "Open a meter check after", kind: "int", min: 0, max: 24, hint: "0 switches it off." }],
   },
+  [POLICY_KEYS.paymentsReceipts]: {
+    key: POLICY_KEYS.paymentsReceipts,
+    title: "Receipt numbers",
+    description: "How receipts are numbered (P-10). Numbers never go back: raising the first number skips ahead.",
+    fields: [
+      { path: "prefix", label: "Prefix", kind: "text", hint: "For example RCT-." },
+      { path: "width", label: "Digits", kind: "int", min: 1, max: 12 },
+      { path: "start", label: "First number", kind: "int", min: 1, max: 1_000_000_000 },
+    ],
+  },
+  [POLICY_KEYS.paymentsPolling]: {
+    key: POLICY_KEYS.paymentsPolling,
+    title: "Provider polling",
+    description: "The backstop for a dropped callback (P-07): pending pushes are checked at the provider after a wait.",
+    fields: [
+      { path: "enabled", label: "Check stuck pending payments at the provider", kind: "bool" },
+      { path: "minAgeMinutes", label: "Wait before asking (minutes)", kind: "int", min: 1, max: 1440 },
+      { path: "giveUpAfterHours", label: "Fail a push still pending after (hours)", kind: "int", min: 1, max: 720 },
+      { path: "batch", label: "Payments checked per provider per run", kind: "int", min: 1, max: 200 },
+    ],
+  },
+  [POLICY_KEYS.paymentsStatementFormat]: {
+    key: POLICY_KEYS.paymentsStatementFormat,
+    title: "Bank statement format",
+    description: "How the bank's CSV maps to payments (P-01). A column is a header name or a 1-based position. Map either an amount or a credit column.",
+    fields: [
+      { path: "channel", label: "Channel", kind: "select", options: opts({ bank: "Bank", card: "Card", mpesa_c2b: "M-Pesa paybill" }) },
+      { path: "currency", label: "Currency", kind: "text" },
+      { path: "delimiter", label: "Delimiter", kind: "select", options: opts({ ",": "Comma", ";": "Semicolon", "\t": "Tab", "|": "Pipe" }) },
+      { path: "hasHeader", label: "The first row is a header", kind: "bool" },
+      { path: "skipLines", label: "Lines to skip at the top", kind: "int", min: 0, max: 50 },
+      { path: "dateFormat", label: "Date format", kind: "select", options: opts({ "YYYY-MM-DD": "YYYY-MM-DD", "YYYY/MM/DD": "YYYY/MM/DD", "DD/MM/YYYY": "DD/MM/YYYY", "DD-MM-YYYY": "DD-MM-YYYY", "MM/DD/YYYY": "MM/DD/YYYY", "DD-MMM-YYYY": "DD-MMM-YYYY" }) },
+      { path: "columns.reference", label: "Reference column", kind: "text" },
+      { path: "columns.date", label: "Date column", kind: "text" },
+      { path: "columns.amount", label: "Amount column", kind: "text", omitWhenEmpty: true, hint: "Leave empty if you map a credit column." },
+      { path: "columns.credit", label: "Credit column", kind: "text", omitWhenEmpty: true, hint: "Blank or zero credits are skipped." },
+      { path: "columns.accountReference", label: "Account number column", kind: "text", omitWhenEmpty: true },
+      { path: "columns.narrative", label: "Narrative column", kind: "text", omitWhenEmpty: true },
+      { path: "columns.payerName", label: "Payer name column", kind: "text", omitWhenEmpty: true },
+      { path: "columns.payerPhone", label: "Payer phone column", kind: "text", omitWhenEmpty: true },
+      { path: "accountPattern", label: "Account number pattern", kind: "text", omitWhenEmpty: true, hint: "A regular expression; group 1 is the account number, read from the narrative when there is no account column." },
+    ],
+  },
+  [POLICY_KEYS.paymentsReconciliation]: {
+    key: POLICY_KEYS.paymentsReconciliation,
+    title: "Reconciliation rules",
+    description: "What the daily three-way reconciliation treats as provider fees and whether agreeing payments are marked reconciled (P-08). A fee rule is basis points of the amount plus a fixed part in minor units; leave both empty for no rule.",
+    fields: [
+      { path: "autoReconcile", label: "Mark agreeing payments reconciled", kind: "bool" },
+      { path: "toleranceMinor", label: "Fee tolerance (minor units)", kind: "int", min: 0, max: 1_000_000_000 },
+      ...(["mpesa_c2b", "mpesa_stk", "bank", "card"] as const).flatMap((c) => [
+        { path: `feeRules.${c}.bps`, label: `${c.replace("_", " ")} fee (basis points)`, kind: "int" as const, min: 0, max: 10_000, omitWhenEmpty: true },
+        { path: `feeRules.${c}.fixed`, label: `${c.replace("_", " ")} fixed fee (minor units)`, kind: "int" as const, min: 0, max: 1_000_000_000, omitWhenEmpty: true },
+      ]),
+    ],
+  },
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -180,6 +244,18 @@ function setPath(target: Record<string, unknown>, path: string, value: unknown) 
     }
   }
   at[parts[parts.length - 1]!] = value;
+}
+
+function unsetPath(target: Record<string, unknown>, path: string) {
+  const parts = path.split(".");
+  const chain: Record<string, unknown>[] = [target];
+  for (const part of parts.slice(0, -1)) {
+    const next = chain[chain.length - 1]![part];
+    if (!isObject(next)) return;
+    chain.push(next);
+  }
+  delete chain[chain.length - 1]![parts[parts.length - 1]!];
+  for (let i = chain.length - 1; i > 0; i -= 1) if (Object.keys(chain[i]!).length === 0) delete chain[i - 1]![parts[i - 1]!];
 }
 
 /** The text each field of a setting starts with. */
@@ -206,7 +282,8 @@ export function valueFromForm(spec: PolicySpec, form: Record<string, string>, cu
       continue;
     }
     if (text === "") {
-      if (f.nullable) setPath(out, f.path, null);
+      if (f.omitWhenEmpty) unsetPath(out, f.path);
+      else if (f.nullable) setPath(out, f.path, null);
       else problems.push(`${f.label} is required`);
       continue;
     }
