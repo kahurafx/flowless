@@ -382,7 +382,10 @@ async function liveTo(cx: AccountsSeedContext, accountId: string, servicePointId
     for (const gate of status.gates) {
       if (gate.state === "unmet" && gate.via === "checklist") await api.accounts.activation.tick({ accountId, gateKey: gate.key, note: "Dev seed: migrated from the paper register" });
     }
-    await api.accounts.activate({ accountId, reason: "Gates met" });
+    // Billing and Metering (Phases 4 and 5) now answer the payment-threshold and initial-reading gates from the ledger and the
+    // meter register, which a migrated account has not got: the owner overrides what only a source can decide (recorded as such).
+    const unmet = (await api.accounts.activation.status({ accountId })).gates.some((g) => g.state === "unmet");
+    await api.accounts.activate({ accountId, reason: unmet ? "Dev seed: migrated account, gates overridden" : "Gates met", ...(unmet ? { override: true } : {}) });
   };
 
   switch (fate) {
@@ -393,7 +396,15 @@ async function liveTo(cx: AccountsSeedContext, accountId: string, servicePointId
       return void (await api.accounts.makeDormant({ accountId, reason: "Customer away, asked to pause the account", reasonCode: "customer_request" }));
     case "terminated":
       await activate();
-      await api.accounts.terminate({ accountId, reason: "Customer left the scheme", reasonCode: "left_scheme", acknowledgeNoLedger: true });
+      try {
+        await api.accounts.terminate({ accountId, reason: "Customer left the scheme", reasonCode: "left_scheme", acknowledgeNoLedger: true });
+      } catch (error) {
+        // With Billing licensed, termination needs an issued final bill and a zero balance (C-11), which a migrated account
+        // has not got. The seed does not fake ledger documents, so this account stays dormant.
+        if (!(typeof error === "object" && error !== null && "code" in error && error.code === "PRECONDITION_FAILED")) throw error;
+        console.warn("Accounts seed: terminating %s needs a final bill, so the account was left dormant", accountId);
+        return void (await api.accounts.makeDormant({ accountId, reason: "Customer left the scheme (no final bill in the dev data)", reasonCode: "customer_request" }));
+      }
       return void (await api.accounts.servicePoints.update({ id: servicePointId, patch: { connectionStatus: "DECOMMISSIONED" } }));
     case "disconnected":
       await activate();

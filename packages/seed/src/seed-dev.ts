@@ -7,6 +7,7 @@ import { DEV_ORGANIZATIONS, DEV_PASSWORD, seedDevIdentities } from "@flowless/au
 import { createDatabase } from "@flowless/db";
 import { ORGANIZATION_CODE_HEADER, qualifiedUsername, type AreaLevel, type ModuleKey } from "@flowless/shared-types";
 import { seedAccountsData } from "./seed-accounts";
+import { seedPaymentsData } from "./seed-payments";
 import { seedJobs, seedRuiruNetwork } from "./seed-network";
 
 const authUrl = process.env.DATABASE_AUTH_URL;
@@ -178,6 +179,12 @@ try {
         admin: admin?.db ?? null,
       });
       console.log("Accounts seed: %d stale and %d data-quality exceptions raised this run", outcome.staleRaised, outcome.dataQualityRaised);
+    }
+    // Payments and the public API (Phase 6): fake provider credentials, M-Pesa confirmations through the callback
+    // intake, manual receipts, a claim, a reconciliation run, an API key and a webhook endpoint. MAJISAFI only.
+    if (plan.modules.includes("payments") && plan.modules.includes("billing") && org.code === "majisafi") {
+      const outcome = await seedPaymentsData({ api, db: database.db, drain: () => drainOutbox(database.db, consumers) });
+      console.log("Payments seed: %d payments (%d in suspense), %d reconciliation run(s) today%s", outcome.payments, outcome.suspense, outcome.reconciliationRuns, outcome.skippedProvider ? ", provider data skipped (no PAYMENT_CREDENTIALS_KEY)" : "");
     }
     // Let whatever the seed published (approvals, status changes) settle, as the worker would.
     await drainOutbox(database.db, consumers);
