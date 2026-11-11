@@ -5,6 +5,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { defineImportLoader, type CommitResult, type EntityLoader } from "../../kernel/import-loader-registry";
 import { RowReader } from "../../kernel/import-values";
 import { isForeignKeyViolation } from "../../kernel/pg-errors";
+import { accountsLoader, servicePointsLoader } from "./import-accounts";
 import { callingCodeFor, contactFields } from "./contact-values";
 import { insertContact, promoteNextPrimary } from "./contacts";
 import { createCustomer, Language } from "./customers";
@@ -164,4 +165,4 @@ export const contactsLoader = defineImportLoader({
   },
 }) satisfies EntityLoader;
 
-export const accountsImportLoaders = [customersLoader, contactsLoader] as const;
+export const accountsImportLoaders = [customersLoader, contactsLoader, accountsLoader, servicePointsLoader] as const;

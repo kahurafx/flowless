@@ -37,6 +37,10 @@ export interface ImportContext {
 export interface ValidateContext extends ImportContext {
   /** Is there a record for this legacy id, already imported or staged and not invalid in this batch? (For references to other entities.) */
   exists(entity: ImportEntity, legacyId: string): Promise<boolean>;
+  /** The validated values of a row of this batch (what that entity's `validate` returned), or null when it is not in the batch or not valid. */
+  staged(entity: ImportEntity, legacyId: string): Promise<Record<string, unknown> | null>;
+  /** The Flowless id an earlier import made for a legacy id, or null. */
+  resolve(entity: ImportEntity, legacyId: string): Promise<string | null>;
 }
 
 export interface CommitContext extends ImportContext {

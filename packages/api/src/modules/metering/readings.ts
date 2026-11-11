@@ -70,6 +70,12 @@ export interface RecordOptions {
   /** Use this installation instead of finding the one covering `readAt` (a replacement closes one and opens another in the same step). */
   installationId?: string;
   reason?: string;
+  /**
+   * An import (Phase 8, Q-05, Q-07): a reading from the legacy system. It is trusted as it stands (no validation, no
+   * exception, no miss or zero-streak policy, not counted as in a closed period) and so becomes a baseline unless
+   * `voided`, in which case its first status row is `voided`. Only the import loaders pass it.
+   */
+  legacy?: { voided: boolean };
 }
 
 export type Recorded = { reading: ReadingView; replayed: boolean };
@@ -139,11 +145,12 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
 
   const sp = await servicePointOf(env.tx, inst.servicePointId);
   const config = (await readSetting(env.tx, meteringValidationSetting)).value;
-  const closed = await inClosedPeriod(env.tx, env.organizationId, input.readAt);
+  const legacy = options.legacy;
+  const closed = legacy ? false : await inClosedPeriod(env.tx, env.organizationId, input.readAt);
 
   let flags: ReadingFlag[] = closed ? ["CLOSED_PERIOD"] : [];
   let rollover = false;
-  if (!estimate) {
+  if (!estimate && !legacy) {
     const near = await neighbours(env.tx, m.id, input.readAt, options.replaces ?? null, config.historyIntervals);
     const timeZone = (await readSetting(env.tx, regionalSetting)).value.timeZone;
     const verdict = validateReading(
@@ -164,7 +171,7 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
     flags = verdict.flags;
     rollover = verdict.rollover;
   }
-  const cleared = !blocks(flags);
+  const cleared = legacy ? !legacy.voided : !blocks(flags);
 
   let row: typeof reading.$inferSelect;
   try {
@@ -196,7 +203,7 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
     if (isUniqueViolation(error)) throw new TRPCError({ code: "CONFLICT", message: options.replaces ? "That reading was already corrected" : "That id is already in use" });
     throw error;
   }
-  await env.tx.insert(readingStatus).values({ organizationId: env.organizationId, readingId: row.id, status: "valid", cleared, rolloverConfirmed: rollover, reason: "", actorUserId: env.actor.userId, source: env.source });
+  await env.tx.insert(readingStatus).values({ organizationId: env.organizationId, readingId: row.id, status: legacy?.voided ? "voided" : "valid", cleared, rolloverConfirmed: rollover, reason: legacy?.voided ? "Voided in the legacy system" : "", actorUserId: env.actor.userId, source: env.source });
 
   if (options.replaces) {
     await env.tx.insert(readingStatus).values({ organizationId: env.organizationId, readingId: options.replaces, status: "superseded", cleared: false, reason: options.reason ?? "Corrected", actorUserId: env.actor.userId, source: env.source });
@@ -235,6 +242,7 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
     replacesReadingId: row.replacesReadingId,
   });
   const view = (await readingById(env.tx, row.id))!;
+  if (legacy) return { reading: view, replayed: false };
   await applyReadingPolicy(env, view, { servicePointId: row.servicePointId, accountId: row.accountId, areaId: sp?.areaId ?? null, routeId: sp?.routeId ?? null });
   return { reading: view, replayed: false };
 }

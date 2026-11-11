@@ -1,5 +1,6 @@
 import { meteringReports } from "./reports";
 import type { KernelRegistrar } from "../../kernel/registrar";
+import { meteringImportLoaders } from "./import";
 import { readingFileSubject } from "./files";
 import { meteringBulkSetting, meteringMissesSetting, meteringOutcomesSetting, meteringZeroSetting } from "./policy-settings";
 import { closeAndOpenOnRelocation, registerPorts } from "./ports";
@@ -42,8 +43,12 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.fileSubject(readingFileSubject);
   for (const report of meteringReports) kernel.report(report);
   kernel.consumer(closeAndOpenOnRelocation);
+  for (const loader of meteringImportLoaders) kernel.importLoader(loader);
   registerPorts();
 }
+
+// Phase 8: installed customer meters with no trusted last reading (the NO_BASELINE hold, Q-08).
+export { metersWithoutBaseline, type MeterWithoutBaseline } from "./import";
 
 // X-01: the registered reports, for tests.
 export { meteringReports } from "./reports";

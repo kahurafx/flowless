@@ -14,7 +14,7 @@ import type { AccountRow } from "./service";
  * and publishes itself.
  */
 
-export type ChangeKind = Extract<AccountCommandKind, "succeed" | "change_name" | "relocate">;
+export type ChangeKind = Extract<AccountCommandKind, "succeed" | "change_name" | "relocate" | "import">;
 
 /** Writes the log row for a change that leaves the account's status as it is (state read from `row`). */
 export async function logChange(

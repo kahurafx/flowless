@@ -44,6 +44,14 @@ function makeContext(tx: Transaction, batch: BatchRow): ValidateContext {
         ) as found`);
       return r?.found === true;
     },
+    async staged(entity, legacyId) {
+      const [r] = await tx.select({ mapped: stagedRow.mapped }).from(stagedRow).where(and(eq(stagedRow.batchId, batch.id), eq(stagedRow.entity, entity), eq(stagedRow.legacyId, legacyId), eq(stagedRow.status, "valid")));
+      return (r?.mapped as Record<string, unknown> | null | undefined) ?? null;
+    },
+    async resolve(entity, legacyId) {
+      const [r] = await tx.execute<{ flowless_id: string }>(sql`select flowless_id from migration.legacy_map where entity = ${entity} and legacy_id = ${legacyId} and rolled_back_at is null`);
+      return r?.flowless_id ?? null;
+    },
   };
 }
 

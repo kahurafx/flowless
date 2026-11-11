@@ -38,6 +38,7 @@ export const commandKindLabel: Record<AccountCommandKind, string> = {
   succeed: "Succeeded by a new account",
   change_name: "Change of name",
   relocate: "Service point relocated",
+  import: "Imported from the legacy system",
 };
 
 export const customerTypeLabel: Record<CustomerType, string> = { person: "Person", organization: "Organization" };

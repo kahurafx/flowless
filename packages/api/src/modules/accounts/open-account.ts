@@ -29,6 +29,10 @@ export interface OpenAccount {
   carry?: { commercialStatus: AccountRow["commercialStatus"]; serviceStatus: AccountRow["serviceStatus"]; serviceStatusReason: string | null } | undefined;
   predecessorAccountId?: string | undefined;
   commandId?: string | undefined;
+  /** Import only (Q-03): the account number exactly as the legacy system had it; nothing is issued from the counter. */
+  number?: string | undefined;
+  /** Import only: the original opening date. */
+  openedAt?: Date | undefined;
 }
 
 /**
@@ -48,11 +52,12 @@ export async function openAccount(env: UserActionEnv, viewer: Viewer, input: Ope
   if (parent && mode === "suffix" && parent.parentAccountId !== null) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Letters extend a top-level account's number; this parent is itself a child, so give the new account its own number" });
   }
-  const format = (await readSetting(tx, numberingSetting)).value;
-  const issued =
-    parent && mode === "suffix"
+  const format = input.number ? null : (await readSetting(tx, numberingSetting)).value;
+  const issued = input.number
+    ? { number: input.number, suffixIndex: null }
+    : parent && mode === "suffix"
       ? await issueChildNumber(tx, organizationId, parent)
-      : { number: await issueAccountNumber(tx, organizationId, format), suffixIndex: null };
+      : { number: await issueAccountNumber(tx, organizationId, format!), suffixIndex: null };
   const state = input.carry ?? { commercialStatus: "NEW" as const, serviceStatus: "DISCONNECTED" as const, serviceStatusReason: NEW_ACCOUNT_SERVICE_REASON };
   const [row] = await tx
     .insert(account)
@@ -69,6 +74,7 @@ export async function openAccount(env: UserActionEnv, viewer: Viewer, input: Ope
       serviceStatus: state.serviceStatus,
       serviceStatusReason: state.serviceStatusReason,
       createdByUserId: env.actor.userId,
+      ...(input.openedAt ? { openedAt: input.openedAt } : {}),
     })
     .returning()
     .catch((error: unknown) => {
