@@ -1,5 +1,6 @@
 import type { Transaction } from "@flowless/db";
 import type { ImportEntity, ModuleKey } from "@flowless/shared-types";
+import type { UserActionEnv } from "./action-env";
 
 /**
  * Entity loaders for the Migration module's import pipeline (Q-01 to Q-08). The pipeline is generic: it
@@ -43,6 +44,8 @@ export interface CommitContext extends ImportContext {
   source: "migration";
   /** The person who ran the import. */
   actorUserId: string;
+  /** Audit (source `import`) and events for the owning module's use cases, in the same transaction. */
+  env: UserActionEnv;
   /** The Flowless id an earlier (or this) import made for a legacy id, or null. */
   resolve(entity: ImportEntity, legacyId: string): Promise<string | null>;
 }

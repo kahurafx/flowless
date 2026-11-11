@@ -3,7 +3,7 @@ import { importError, legacyMap, stagedRow } from "@flowless/db/schema/migration
 import { IMPORT_SOURCE, importEntityOrder, type ImportEntity } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
-import type { UserActionEnv } from "../../kernel/action-env";
+import { importEnv, type UserActionEnv } from "../../kernel/action-env";
 import { enqueueJob } from "../../kernel/jobs";
 import type { CommitContext, CommitRow } from "../../kernel/import-loader-registry";
 import { defineJob } from "../../kernel/jobs";
@@ -147,6 +147,7 @@ async function commitChunk(tx: Transaction, batch: BatchRow, entity: ImportEntit
       batchId: batch.id,
       source: IMPORT_SOURCE,
       actorUserId: batch.createdByUserId,
+      env: importEnv(tx, batch.organizationId, { userId: batch.createdByUserId }),
       async resolve(target, legacyId) {
         const [m] = await tx.select({ flowlessId: legacyMap.flowlessId }).from(legacyMap).where(and(eq(legacyMap.entity, target), eq(legacyMap.legacyId, legacyId), sql`${legacyMap.rolledBackAt} is null`));
         return m?.flowlessId ?? null;

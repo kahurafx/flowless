@@ -2,7 +2,7 @@ import { legacyMap, stagedRow } from "@flowless/db/schema/migration";
 import { IMPORT_SOURCE, importEntityOrder, type ImportEntity } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { and, eq, sql } from "drizzle-orm";
-import type { UserActionEnv } from "../../kernel/action-env";
+import { importEnv, type UserActionEnv } from "../../kernel/action-env";
 import type { CommitContext } from "../../kernel/import-loader-registry";
 import { batchRow, clearBatchFailure, moveBatch, usableLoader } from "./store";
 
@@ -46,6 +46,7 @@ export async function rollbackBatch(env: UserActionEnv, batchId: string, reason:
     batchId,
     source: IMPORT_SOURCE,
     actorUserId: env.actor.userId,
+    env: importEnv(tx, env.organizationId, { userId: env.actor.userId }),
     async resolve(target, legacyId) {
       const [m] = await tx.select({ flowlessId: legacyMap.flowlessId }).from(legacyMap).where(and(eq(legacyMap.entity, target), eq(legacyMap.legacyId, legacyId), sql`${legacyMap.rolledBackAt} is null`));
       return m?.flowlessId ?? null;

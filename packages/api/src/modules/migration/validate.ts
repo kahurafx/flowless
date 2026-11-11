@@ -131,6 +131,13 @@ export async function validateBatch(ctx: PipelineContext, batchId: string, optio
       return usable.loader;
     });
     if (!prep) continue;
+    // Rows of one entity may refer to each other (areas to their parents): make every legacy id findable before any chunk is checked.
+    const idHeader = mapping[LEGACY_ID_COLUMN];
+    if (idHeader !== undefined) {
+      await ctx.withTenant((tx) =>
+        tx.execute(sql`update migration.staged_row set legacy_id = nullif(btrim(raw ->> ${idHeader}), '') where batch_id = ${batchId} and entity = ${entity} and status = 'staged'`),
+      );
+    }
     for (;;) {
       const more = await ctx.withTenant(async (tx) => {
         const rows = await tx.select().from(stagedRow).where(and(eq(stagedRow.batchId, batchId), eq(stagedRow.entity, entity), eq(stagedRow.status, "staged"))).orderBy(asc(stagedRow.rowNumber)).limit(size);
