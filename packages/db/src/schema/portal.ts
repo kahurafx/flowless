@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, boolean, check, foreignKey, index, integer, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, check, foreignKey, index, integer, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { OTP_STATUSES, PORTAL_IDENTITY_STATUSES, PORTAL_LINK_VIA, PORTAL_RATE_KINDS } from "@flowless/shared-types";
 import { tenantPolicy } from "../tenant";
 import { organization } from "./auth";
@@ -205,6 +205,39 @@ export const rateEvent = portal.table(
   (t) => [
     check("rate_event_kind_valid", oneOf(t.kind, PORTAL_RATE_KINDS)),
     index("rate_event_window_idx").on(t.organizationId, t.kind, t.keyHash, t.createdAt),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * A payment a signed-in customer started from the portal (P-01, U-04): which identity asked, for which
+ * account and how much, under the idempotency key their device minted, and the payment event it became
+ * (Payments' id, by id only). Insert-only. It is how a repeat of the same request returns the first push
+ * instead of prompting the phone twice, how the hourly limits are counted, and how `pay.status` knows a
+ * request is the caller's own.
+ */
+export const paymentRequest = portal.table(
+  "payment_request",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    identityId: uuid("identity_id").notNull(),
+    /** Accounts' account, by id only. */
+    accountId: uuid("account_id").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    amount: bigint("amount", { mode: "bigint" }).notNull(),
+    currency: text("currency").notNull(),
+    /** Payments' payment event, by id only. */
+    paymentEventId: uuid("payment_event_id").notNull(),
+    createdAt: stamp(),
+  },
+  (t) => [
+    unique("payment_request_organization_id_id_unique").on(t.organizationId, t.id),
+    unique("payment_request_key_unique").on(t.organizationId, t.identityId, t.idempotencyKey),
+    foreignKey({ name: "payment_request_identity_fk", columns: [t.organizationId, t.identityId], foreignColumns: [customerIdentity.organizationId, customerIdentity.id] }),
+    index("payment_request_identity_idx").on(t.organizationId, t.identityId, t.createdAt),
+    index("payment_request_account_idx").on(t.organizationId, t.accountId, t.createdAt),
+    check("payment_request_amount_positive", sql`${t.amount} > 0`),
     tenantPolicy(t.organizationId),
   ],
 );
