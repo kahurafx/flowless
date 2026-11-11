@@ -41,6 +41,7 @@ export const IMPORT_ENTITIES = [
   { key: "hierarchy", label: "Areas and schemes", tier: "A" },
   { key: "categories", label: "Customer categories", tier: "A" },
   { key: "tariffs", label: "Tariffs", tier: "A" },
+  { key: "charge_items", label: "Charge items", tier: "A" },
   { key: "customers", label: "Customers", tier: "A" },
   { key: "contacts", label: "Contacts", tier: "A" },
   { key: "accounts", label: "Accounts", tier: "A" },

@@ -132,8 +132,20 @@ describe("accounts schema", () => {
     });
     for (const table of ["customer", "account", "service_point"]) {
       const id = { customer: c.id, account: a.id, service_point: sp.id }[table]!;
-      await expect(asA((tx) => tx.execute(sql`delete from ${sql.identifier("accounts")}.${sql.identifier(table)} where id = ${id}`))).rejects.toMatchObject(pgError(/permission denied/));
+      await expect(asA((tx) => tx.execute(sql`delete from ${sql.identifier("accounts")}.${sql.identifier(table)} where id = ${id}`))).rejects.toMatchObject(pgError(table === "customer" ? /never deleted, except by rolling back the import/ : /permission denied/));
     }
+    // The import rollback is the one way a customer goes (0071): with the setting on, a customer nothing refers to is deleted.
+    const lone = await asA(async (tx) => {
+      const [row] = await tx.insert(customer).values({ organizationId: tenants.a.id, type: "person", name: "Imported once", createdByUserId: randomUUID() }).returning();
+      return row!;
+    });
+    await expect(
+      asA(async (tx) => {
+        await tx.execute(sql`select set_config('flowless.import_rollback', 'on', true)`);
+        await tx.execute(sql`delete from accounts.customer where id = ${lone.id}`);
+        return tx.execute(sql`select 1 from accounts.customer where id = ${lone.id}`);
+      }),
+    ).resolves.toHaveLength(0);
     await expect(asA((tx) => tx.execute(sql`delete from accounts.account_counter where scope = ${`test-${a.id}`}`))).rejects.toMatchObject(pgError(/permission denied/));
     await expect(asA((tx) => tx.execute(sql`truncate accounts.customer_contact`))).rejects.toMatchObject(pgError(/permission denied/));
     await expect(asA((tx) => tx.execute(sql`delete from accounts.customer_contact where id = ${contactId}`))).resolves.toBeTruthy();

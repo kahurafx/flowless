@@ -62,6 +62,8 @@ describe("migration staging and legacy_map (Q-07)", () => {
     await asA((tx) => tx.insert(importError).values({ organizationId: tenants.a.id, batchId: batch, message: "bad", run: 1, stage: "validate" }));
     await expect(asA((tx) => tx.execute(sql`update migration.import_error set message = 'ok'`))).rejects.toMatchObject(pgError(/permission denied/));
     await expect(asA((tx) => tx.execute(sql`update migration.import_file set row_count = 5`))).rejects.toMatchObject(pgError(/permission denied/));
+    // Charge items are an import entity too (0071 widened the check).
+    await expect(asA((tx) => tx.insert(importFile).values({ organizationId: tenants.a.id, batchId: batch, fileId: randomUUID(), fileName: "ci.csv", entity: "charge_items", part: 1, headers: ["id"], rowCount: 1 }))).resolves.toBeTruthy();
   });
 
   it("is unique per organization, entity and live legacy id; a rollback frees the id once", async () => {

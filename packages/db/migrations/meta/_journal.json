@@ -498,6 +498,13 @@
       "when": 1794377372229,
       "tag": "0070_migration_access",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1794377373729,
+      "tag": "0071_import_rollback_customers",
+      "breakpoints": true
     }
   ]
 }

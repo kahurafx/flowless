@@ -26,7 +26,8 @@ describe("migration vocabulary", () => {
   });
 
   it("orders entities by dependency (Q-03) and keeps history out of tier A (Q-04)", () => {
-    expect(IMPORT_ENTITY_KEYS.slice(0, 3)).toEqual(["hierarchy", "categories", "tariffs"]);
+    expect(IMPORT_ENTITY_KEYS.slice(0, 4)).toEqual(["hierarchy", "categories", "tariffs", "charge_items"]);
+    expect(importEntityOrder("charge_items")).toBeLessThan(importEntityOrder("customers"));
     expect(importEntityOrder("customers")).toBeLessThan(importEntityOrder("accounts"));
     expect(importEntityOrder("accounts")).toBeLessThan(importEntityOrder("service_points"));
     expect(importEntityOrder("last_readings")).toBeLessThan(importEntityOrder("opening_balances"));
