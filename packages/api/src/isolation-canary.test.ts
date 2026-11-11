@@ -385,6 +385,16 @@ async function seedBillingRows(): Promise<{ document: string; account: string; c
       values (${org}, ${payTx}, 0, 'KES', 'debit', 100, 'cash_clearing', ${account}), (${org}, ${payTx}, 1, 'KES', 'credit', 100, 'receivable', ${account})`);
     await tx.execute(sql`insert into billing.payment_allocation (organization_id, payment_event_id, transaction_id, account_id, kind, document_id, currency, amount)
       values (${org}, ${randomUUID()}, ${payTx}, ${account}, 'invoice', ${doc}, 'KES', 100)`);
+    // Imported legacy figures (Phase 8 M4): an opening balance with its reversal-free posting and a typed adjustment.
+    const openTx = randomUUID();
+    await tx.execute(sql`insert into billing.ledger_transaction (id, organization_id, entry_type, currency, entry_count, effective_on, source, idempotency_key)
+      values (${openTx}, ${org}, 'opening_balance', 'KES', 2, '2023-12-31', 'migration', ${`${MARK}-open`})`);
+    await tx.execute(sql`insert into billing.ledger_entry (organization_id, transaction_id, line_no, currency, side, amount, ledger_account, account_id)
+      values (${org}, ${openTx}, 0, 'KES', 'debit', 70, 'receivable', ${account}), (${org}, ${openTx}, 1, 'KES', 'credit', 70, 'opening_clearing', ${account})`);
+    await tx.execute(sql`insert into billing.legacy_balance (organization_id, account_id, transaction_id, currency, amount, opening_date, cutover_date, legacy_id, batch_id)
+      values (${org}, ${account}, ${openTx}, 'KES', 70, '2023-12-31', '2024-06-30', ${`${MARK}-ob`}, ${randomUUID()})`);
+    await tx.execute(sql`insert into billing.legacy_adjustment (organization_id, account_id, transaction_id, adjustment_type, reason_source, currency, amount, effective_on, legacy_id, batch_id)
+      values (${org}, ${account}, ${openTx}, 'write_off', 'unknown', 'KES', -70, '2024-04-02', ${`${MARK}-adj`}, ${randomUUID()})`);
     // A billing cycle (Phase 5 P5-3) with its log, one account, an outcome and a review.
     await tx.execute(sql`insert into billing.cycle (id, organization_id, period, cycle_date, route_id) values (${cycle}, ${org}, '2026-10', '2026-10-31', ${randomUUID()})`);
     await tx.execute(sql`insert into billing.cycle_event (organization_id, cycle_id, seq, from_state, to_state, kind) values (${org}, ${cycle}, 1, null, 'open', 'open')`);
@@ -1146,7 +1156,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering, payments communications and migration table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(100);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(102);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {

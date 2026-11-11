@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { kernelRegistrar } from "./kernel/registrar";
-import { defineImportLoader, importLoaders, unregisterImportLoader } from "./kernel/import-loader-registry";
+import { defineImportLoader, importLoaders, loaderFor, unregisterImportLoader } from "./kernel/import-loader-registry";
 import { approvals, consumers, fileSubjects, jobs, reports, settings } from "./wiring";
 
 // The kernel imports no module: everything below arrives through `wiring.ts`.
@@ -94,10 +94,13 @@ describe("wiring", () => {
     expect(jobs.map((j) => j.type)).toEqual(expect.arrayContaining(["migration.stage", "migration.validate", "migration.commit"]));
     expect(fileSubjects.map((f) => f.kind)).toContain("import_batch");
     expect(importLoaders.map((l) => l.entity)).toEqual(expect.arrayContaining(["hierarchy", "customers", "contacts", "accounts", "service_points", "meters", "last_readings", "opening_balances", "reading_history", "invoice_history", "payment_history", "adjustment_history"]));
+    const real = loaderFor("opening_balances")!;
+    unregisterImportLoader("opening_balances");
     const loader = defineImportLoader({ entity: "opening_balances", module: "kernel", columns: [], validate: () => ({ ok: true, mapped: {} }), commit: async () => [], rollback: async () => ({ blocked: [] }) });
     kernelRegistrar.importLoader(loader);
     expect(() => kernelRegistrar.importLoader(loader)).toThrow(/registered twice/);
     unregisterImportLoader("opening_balances");
+    kernelRegistrar.importLoader(real);
   });
 
   it("refuses a name, key or type registered twice", () => {

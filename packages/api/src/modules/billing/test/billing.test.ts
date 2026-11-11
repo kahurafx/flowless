@@ -51,8 +51,8 @@ describe("billing.invoices.issueUsage", () => {
     expect(statement.items).toHaveLength(1);
     expect(statement).toMatchObject({ openingBalance: 0n, closingBalance: TEN_UNITS_BILL });
     expect(statement.items[0]).toMatchObject({ entryType: "charge", amount: TEN_UNITS_BILL, runningBalance: TEN_UNITS_BILL, documentKind: "invoice" });
-    // Nothing stores a balance: the document and ledger tables have no balance column.
-    const columns = await env.rows<{ column_name: string }>(sql`select column_name from information_schema.columns where table_schema = 'billing' and column_name like '%balance%'`);
+    // Nothing stores a balance: the document and ledger tables have no balance column (the imported opening balance is the one figure the legacy system gave, kept apart).
+    const columns = await env.rows<{ column_name: string }>(sql`select column_name from information_schema.columns where table_schema = 'billing' and column_name like '%balance%' and table_name <> 'legacy_balance'`);
     expect(columns).toEqual([]);
   });
 
