@@ -1,5 +1,5 @@
 import type { Transaction } from "@flowless/db";
-import { document, documentLine, ledgerEntry, ledgerTransaction, type DocumentKind, type LedgerEntryType } from "@flowless/db/schema/billing";
+import { document, documentLine, ledgerEntry, ledgerTransaction, type BillingSource, type DocumentKind, type LedgerEntryType } from "@flowless/db/schema/billing";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { ActionEnv } from "../../kernel/action-env";
@@ -44,6 +44,8 @@ export interface Draft {
   dimensions?: Dimensions;
   /** For a reversal: the ledger transaction it mirrors (null when the original posted no entries). */
   mirrorOf?: string | null;
+  /** `migration` for history the importer writes (Q-05): the document and its ledger transaction are marked. Default `live`. */
+  source?: BillingSource;
 }
 
 /** Postings for one account take turns (a transaction-scoped advisory lock). */
@@ -94,6 +96,7 @@ export async function postDraft(env: ActionEnv, draft: Draft): Promise<{ documen
       replacesDocumentId: draft.replacesDocumentId ?? null,
       idempotencyKey: draft.idempotencyKey,
       finalBill: draft.finalBill ?? false,
+      source: draft.source ?? "live",
       note: draft.note ?? null,
       createdByUserId: env.actor.userId,
     })
@@ -117,6 +120,7 @@ export async function postDraft(env: ActionEnv, draft: Draft): Promise<{ documen
         chargeItemAmountId: l.chargeItemAmountId ?? null,
         chargeType: l.chargeType ?? null,
         calculation: l.calculation ?? null,
+        legacy: l.legacy ?? false,
       })),
     )
     .returning();
@@ -190,6 +194,7 @@ async function postEntries(env: ActionEnv, draft: Draft, doc: DocumentRow): Prom
       effectiveOn: draft.issuedOn,
       documentId: doc.id,
       reversesTransactionId: draft.mirrorOf ?? null,
+      source: draft.source ?? "live",
       idempotencyKey: `${draft.idempotencyKey}:ledger`,
       description: `${draft.kind} ${doc.number}`,
       createdByUserId: env.actor.userId,

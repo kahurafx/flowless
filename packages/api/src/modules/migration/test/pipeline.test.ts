@@ -428,7 +428,7 @@ describe("staging problems", () => {
     const summary = await stageBatch(A(), memory.storage, id);
     expect(summary.fileErrors).toHaveLength(2);
     expect(summary.fileErrors.join(" ")).toMatch(/mystery\.csv: Cannot tell what this table holds/);
-    expect(summary.fileErrors.join(" ")).toMatch(/reading_history\.csv: Tier A does not include/);
+    expect(summary.fileErrors.join(" ")).toMatch(/reading_history\.csv: This batch is tier A.*does not include reading history/);
     const view = await as(owner).migration.batches.get({ batchId: id });
     expect(view.status).toBe("staged");
     expect(view.errorCount).toBe(2);

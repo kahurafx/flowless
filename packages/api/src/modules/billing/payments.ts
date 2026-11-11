@@ -33,6 +33,8 @@ export interface PostPaymentInput {
   /** Settle exactly these documents; the rest is held as customer credit. Default: the policy (oldest first, arrears, credit). */
   allocations?: readonly { documentId: string; amount: bigint }[];
   actorUserId?: string | null;
+  /** `migration` for a payment the importer brings in with its original date (Q-05). Default `live`. */
+  source?: "live" | "migration";
 }
 
 export interface AllocationView {
@@ -113,6 +115,7 @@ export async function postPayment(tx: Transaction, organizationId: string, input
       entryCount: 2,
       effectiveOn: input.receivedOn,
       sourceRef: input.paymentEventId,
+      source: input.source ?? "live",
       idempotencyKey: paymentKey(input.paymentEventId),
       description: `Payment ${input.reference}`,
       createdByUserId: input.actorUserId ?? null,

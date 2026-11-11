@@ -21,6 +21,8 @@ export interface DraftLine {
   chargeItemAmountId?: string | null;
   chargeType?: ChargeType | null;
   calculation?: Record<string, unknown> | null;
+  /** A line of an imported legacy invoice: its citations may be missing (Q-05). */
+  legacy?: boolean;
 }
 
 export const monthStart = (period: string) => `${period}-01`;

@@ -54,11 +54,11 @@ export const DOCUMENT_LINE_TYPES = ["consumption", "true_up", "standing", "charg
 export type DocumentLineType = (typeof DOCUMENT_LINE_TYPES)[number];
 
 /** Entry types of requirements section 5, plus `reversal` for the mirror of an earlier transaction. */
-export const LEDGER_ENTRY_TYPES = ["charge", "payment", "adjustment", "credit", "deposit", "write_off", "transfer", "reversal"] as const;
+export const LEDGER_ENTRY_TYPES = ["charge", "payment", "adjustment", "credit", "deposit", "write_off", "transfer", "reversal", "opening_balance"] as const;
 export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number];
 
 /** The sub-ledger's accounts; `receivable` is the customer's balance (debit = owes). */
-export const LEDGER_ACCOUNTS = ["receivable", "revenue", "deposit_liability", "customer_credit", "cash_clearing", "write_off_expense", "transfer_clearing", "suspense"] as const;
+export const LEDGER_ACCOUNTS = ["receivable", "revenue", "deposit_liability", "customer_credit", "cash_clearing", "write_off_expense", "transfer_clearing", "suspense", "opening_clearing"] as const;
 export type LedgerAccount = (typeof LEDGER_ACCOUNTS)[number];
 
 export const LEDGER_SIDES = ["debit", "credit"] as const;
@@ -184,6 +184,8 @@ export const documentLine = billing.table(
     chargeItemAmountId: uuid("charge_item_amount_id"),
     chargeType: text("charge_type", { enum: CHARGE_TYPES }),
     calculation: jsonb("calculation"),
+    /** A line of an imported legacy invoice (Q-05): the tariff or charge amount it was priced with may not exist here, so the citation checks do not apply. */
+    legacy: boolean("legacy").notNull().default(false),
   },
   (t) => [
     primaryKey({ name: "document_line_pk", columns: [t.organizationId, t.documentId, t.position] }),
@@ -193,8 +195,8 @@ export const documentLine = billing.table(
     check("document_line_description_present", sql`length(btrim(${t.description})) > 0`),
     check("document_line_service_span", sql`(${t.serviceFrom} is null) = (${t.serviceTo} is null) and coalesce(${t.serviceTo} >= ${t.serviceFrom}, true)`),
     // T-04: a tariff-priced line stores the version it was priced with; a catalog line the amount version.
-    check("document_line_cites_tariff_version", sql`coalesce(${t.lineType} not in ('consumption', 'true_up') or ${t.tariffVersionId} is not null, false)`),
-    check("document_line_cites_charge_amount", sql`coalesce(${t.lineType} not in ('standing', 'charge', 'fee', 'penalty', 'deposit') or ${t.chargeItemAmountId} is not null, false)`),
+    check("document_line_cites_tariff_version", sql`${t.legacy} or coalesce(${t.lineType} not in ('consumption', 'true_up') or ${t.tariffVersionId} is not null, false)`),
+    check("document_line_cites_charge_amount", sql`${t.legacy} or coalesce(${t.lineType} not in ('standing', 'charge', 'fee', 'penalty', 'deposit') or ${t.chargeItemAmountId} is not null, false)`),
     check("document_line_rate_nonnegative", sql`${t.unitRate} is null or ${t.unitRate} >= 0`),
     tenantPolicy(t.organizationId),
   ],
@@ -572,6 +574,88 @@ export const paymentAllocation = billing.table(
     check("payment_allocation_kind_valid", oneOf(t.kind, PAYMENT_ALLOCATION_KINDS)),
     check("payment_allocation_amount_positive", sql`${t.amount} > 0`),
     check("payment_allocation_document_kind", sql`coalesce((${t.kind} = 'invoice') = (${t.documentId} is not null), false)`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/* ---------- imported legacy figures (Phase 8, Q-04 to Q-07) ---------- */
+
+/**
+ * An imported opening balance (Q-03, Q-06): the amount posted to the receivable as one `opening_balance`
+ * ledger transaction (signed, positive = the customer owes; no transaction for a zero balance), the date it
+ * stands at, the cutover date history must not pass, and the legacy system's closing balance at the cutover that
+ * the reconciliation gate (M5) compares with the ledger. Insert-only; a rolled-back one is the one whose
+ * transaction has a reversal, so nothing here is updated.
+ */
+export const legacyBalance = billing.table(
+  "legacy_balance",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    accountId: uuid("account_id").notNull(),
+    transactionId: uuid("transaction_id"),
+    currency: currency(),
+    amount: money("amount").notNull(),
+    openingDate: date("opening_date", { mode: "string" }).notNull(),
+    cutoverDate: date("cutover_date", { mode: "string" }).notNull(),
+    legacyClosing: money("legacy_closing"),
+    legacyId: text("legacy_id").notNull(),
+    batchId: uuid("batch_id").notNull(),
+    /** A rollback adds a row that names the balance it undoes (amount negated, the reversal's transaction); nothing is updated. */
+    reversesBalanceId: uuid("reverses_balance_id"),
+    createdAt: createdAt(),
+    createdByUserId: uuid("created_by_user_id"),
+  },
+  (t) => [
+    unique("legacy_balance_organization_id_id_unique").on(t.organizationId, t.id),
+    uniqueIndex("legacy_balance_reverses_unique").on(t.organizationId, t.reversesBalanceId).where(sql`${t.reversesBalanceId} is not null`),
+    foreignKey({ name: "legacy_balance_reverses_fk", columns: [t.organizationId, t.reversesBalanceId], foreignColumns: [t.organizationId, t.id] }),
+    foreignKey({ name: "legacy_balance_transaction_fk", columns: [t.organizationId, t.transactionId], foreignColumns: [ledgerTransaction.organizationId, ledgerTransaction.id] }),
+    index("legacy_balance_account_idx").on(t.organizationId, t.accountId),
+    currencyCheck("legacy_balance_currency_valid", t.currency),
+    check("legacy_balance_dates", sql`${t.openingDate} <= ${t.cutoverDate}`),
+    check("legacy_balance_posted", sql`(${t.amount} = 0) = (${t.transactionId} is null)`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+export const LEGACY_ADJUSTMENT_TYPES = ["credit_note", "debit_note", "write_off", "rebate", "other"] as const;
+export type LegacyAdjustmentType = (typeof LEGACY_ADJUSTMENT_TYPES)[number];
+export const LEGACY_REASON_SOURCES = ["stated", "inferred", "unknown"] as const;
+export type LegacyReasonSource = (typeof LEGACY_REASON_SOURCES)[number];
+
+/**
+ * What an imported legacy adjustment was (Q-07): its type, the reason the legacy system gave or the one inferred
+ * from its narrative, or the `unknown` marker when there is none. Points at the document (credit or debit note)
+ * or, for a write-off, at the ledger transaction alone. Insert-only.
+ */
+export const legacyAdjustment = billing.table(
+  "legacy_adjustment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    accountId: uuid("account_id").notNull(),
+    transactionId: uuid("transaction_id").notNull(),
+    documentId: uuid("document_id"),
+    adjustmentType: text("adjustment_type", { enum: LEGACY_ADJUSTMENT_TYPES }).notNull(),
+    reason: text("reason"),
+    reasonSource: text("reason_source", { enum: LEGACY_REASON_SOURCES }).notNull(),
+    currency: currency(),
+    /** Signed: positive = the customer owes more. */
+    amount: money("amount").notNull(),
+    effectiveOn: date("effective_on", { mode: "string" }).notNull(),
+    legacyId: text("legacy_id").notNull(),
+    batchId: uuid("batch_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "legacy_adjustment_transaction_fk", columns: [t.organizationId, t.transactionId], foreignColumns: [ledgerTransaction.organizationId, ledgerTransaction.id] }),
+    index("legacy_adjustment_account_idx").on(t.organizationId, t.accountId),
+    currencyCheck("legacy_adjustment_currency_valid", t.currency),
+    check("legacy_adjustment_type_valid", oneOf(t.adjustmentType, LEGACY_ADJUSTMENT_TYPES)),
+    check("legacy_adjustment_reason_source_valid", oneOf(t.reasonSource, LEGACY_REASON_SOURCES)),
+    // The marker: no reason means it is flagged unknown, never silently blank.
+    check("legacy_adjustment_reason_marker", sql`(${t.reasonSource} = 'unknown') = (${t.reason} is null)`),
     tenantPolicy(t.organizationId),
   ],
 );
