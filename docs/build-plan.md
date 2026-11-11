@@ -89,7 +89,7 @@ These rules turn the CLAUDE.md rules into code. Each one is enforced by a check,
 
 ## Status and how to resume
 
-**Last updated:** end of Phase 7 (branch `phase-7/c7-web-seed-docs`, to be fast-forwarded into local `main` by the lead; nothing pushed). Phases 0 to 7 are done and verified in the C7 worktree: `pnpm lint`, `pnpm check-types` and `pnpm test` pass (@@COUNTS@@). Migrations run 0000 to 0068. The next phase is **Phase 8: Import and migration**; do not start it without the owner's go-ahead.
+**Last updated:** end of Phase 7 (branch `phase-7/c7-web-seed-docs`, to be fast-forwarded into local `main` by the lead; nothing pushed). Phases 0 to 7 are done and verified in the C7 worktree: `pnpm lint`, `pnpm check-types` and `pnpm test` pass (2,147 tests: api 1,340 (2 skipped benchmarks), web 228, shared-types 172, billing-engine 115, db 119, mobile 67, network 47, eslint-config 38, auth 21). Migrations run 0000 to 0068. The next phase is **Phase 8: Import and migration**; do not start it without the owner's go-ahead.
 
 | Phase | State |
 | --- | --- |
