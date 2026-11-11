@@ -39,6 +39,8 @@ export { correctionApproval, CORRECTION_APPROVAL_KIND } from "./approvals";
 // X-01: the registered reports, for tests.
 export { billingReports } from "./reports";
 export { billHeld, documentIssued, documentReversed } from "./events";
+// N-03: the invoices a cycle produced, for Communications' bill campaigns.
+export { cycleInvoiceFacts, type CycleInvoiceFact } from "./cycle-invoices";
 
 // Derived reads for other modules (Collections, Payments, the portal): always from ledger entries, with the caller's transaction.
 export { accountBalance, accountStatement } from "./reads";
