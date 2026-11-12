@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { orNull } from "./accounts";
 import { listPeople } from "./people";
 import { getApi, requireModule } from "./session";
-import { groupByOf, offsetOf, AGEING_PAGE } from "@/lib/collections-money-view";
+import { disputableDocuments, groupByOf, offsetOf, AGEING_PAGE } from "@/lib/collections-money-view";
 
 /*
  * Data for the Disputes, write-off and penalty waiver, and debtor ageing screens (Phase 10 N8c: D-04, D-05, D-06).
@@ -70,7 +70,9 @@ export async function getDisputePage(id: string) {
   const dispute = await orNull(api.collections.disputes.get({ id }));
   if (!dispute) notFound();
   const f = frame(session);
-  const [people, bill, approval, pending, settings] = await Promise.all([
+  // A case that names no bill (a period, or the account) needs one chosen when it is decided.
+  const needsBill = dispute.status === "open" && !dispute.billDocumentId && f.can.manage;
+  const [people, bill, approval, pending, settings, billOptions] = await Promise.all([
     listPeople(),
     dispute.billDocumentId && f.can.billing ? orNull(api.billing.documents.get({ id: dispute.billDocumentId })) : Promise.resolve(null),
     dispute.approvalId ? orNull(api.approvals.get({ id: dispute.approvalId })) : Promise.resolve(null),
@@ -78,10 +80,12 @@ export async function getDisputePage(id: string) {
     dispute.status === "open" && f.can.manage ? linkOptions(api, f, dispute.accountId) : Promise.resolve({ complaints: [], disagreements: [] }),
     // The caps are in a setting that only settings managers can read; others see a general sentence.
     f.can.settings ? api.config.list() : Promise.resolve(null),
+    needsBill && f.can.billing ? api.billing.documents.list({ accountId: dispute.accountId, limit: 60 }) : Promise.resolve([]),
   ]);
   const rebate = (settings?.find((s) => s.key === "collections.disputes")?.value as { rebate?: { maxPercentBp?: number; maxAmount?: string | null } } | undefined)?.rebate;
   const caps = rebate ? { maxPercentBp: rebate.maxPercentBp ?? 10000, maxAmount: rebate.maxAmount ?? null } : null;
-  return { dispute, people, bill, approval, linkOptions: pending, caps, ...f };
+  const decideBills = needsBill ? disputableDocuments(billOptions).map((b) => ({ id: b.id, label: `${b.number} · ${b.kind === "debit_note" ? "debit note" : "invoice"}${b.issuedOn ? ` · ${b.issuedOn}` : ""}` })) : null;
+  return { dispute, people, bill, approval, linkOptions: pending, caps, decideBills, ...f };
 }
 export type DisputePage = Awaited<ReturnType<typeof getDisputePage>>;
 
@@ -111,7 +115,7 @@ export async function getNewDisputeForm(params: { account?: string | undefined; 
   const number = params.account?.trim();
   const account = number ? await orNull(api.accounts.get({ number })) : null;
   const documents =
-    account && f.can.billing ? (await api.billing.documents.list({ accountId: account.id, limit: 60 })).filter((d) => d.kind === "invoice" || d.kind === "debit_note") : [];
+    account && f.can.billing ? disputableDocuments(await api.billing.documents.list({ accountId: account.id, limit: 60 })) : [];
   const complaintId = params.complaint && UUID.test(params.complaint) ? params.complaint : undefined;
   const disagreementId = params.disagreement && UUID.test(params.disagreement) ? params.disagreement : undefined;
   return {

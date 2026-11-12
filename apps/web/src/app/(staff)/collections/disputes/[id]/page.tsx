@@ -70,7 +70,7 @@ async function Dispute({ params }: { params: PageProps<"/collections/disputes/[i
         actions={
           manage && (
             <>
-              {allowed.decide && <DecideDialog id={c.id} currency={d.currency} caps={d.caps ? { percent: bpText(d.caps.maxPercentBp), amount: d.caps.maxAmount ? amountText(BigInt(d.caps.maxAmount), d.currency) : null } : null} />}
+              {allowed.decide && <DecideDialog id={c.id} currency={d.currency} bills={d.decideBills} caps={d.caps ? { percent: bpText(d.caps.maxPercentBp), amount: d.caps.maxAmount ? amountText(BigInt(d.caps.maxAmount), d.currency) : null } : null} />}
               {allowed.retryRebate && <RetryRebateButton id={c.id} />}
             </>
           )

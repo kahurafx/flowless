@@ -79,9 +79,11 @@ export async function decideDisputeAction(input: { id: string; eventId: string; 
         note: d.note,
         ...(d.reasonCode ? { reasonCode: d.reasonCode } : {}),
         ...(d.rebate ? { rebate: d.rebate } : {}),
+        ...(d.billId ? { basis: { documentId: d.billId } } : {}),
       })
       .then((r) => ({ status: r.status })),
   );
 }
 
-export const retryRebateAction = async (id: string) => runAction((api) => api.collections.disputes.retryRebate({ id }).then(() => null));
+/** A failed posting does not throw: the API logs it and answers `posted: false` with the reason, which the dialog shows. */
+export const retryRebateAction = async (id: string) => runAction((api) => api.collections.disputes.retryRebate({ id }).then((r) => ({ posted: r.posted, error: "error" in r ? r.error : null })));

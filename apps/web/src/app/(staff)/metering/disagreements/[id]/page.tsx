@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getDisagreement, type DisagreementPage } from "@/data/disagreements";
 import { formatWhen } from "@/lib/dates";
 import { documentHref } from "@/lib/billing-view";
+import { disputeFromDisagreementHref } from "@/lib/collections-money-view";
 import { SOURCE_LABELS, flagMarks } from "@/lib/metering-view";
 import {
   COMPARISON_REASON_LABELS,
@@ -239,11 +240,11 @@ async function Case({ params }: { params: PageProps<"/metering/disagreements/[id
 
         {d.canOpenDispute && d.accountNumber && (
           <section className="flex flex-wrap items-center gap-3" aria-label="Dispute">
-            <Button variant="outline" render={<Link href={`/collections/disputes/new?account=${encodeURIComponent(d.accountNumber)}&disagreement=${c.id}`} />}>
+            <Button variant="outline" render={<Link href={disputeFromDisagreementHref(d.accountNumber, c)} />}>
               <GavelIcon />
               Open a dispute
             </Button>
-            <span className="text-sm text-muted-foreground">For a bill the customer disputes because of this reading. The case keeps the account off the disconnection list while it is open.</span>
+            <span className="text-sm text-muted-foreground">For a bill the customer disputes because of this reading.{open ? " The case is linked to this disagreement." : " This disagreement is resolved, so the case is not linked to it."} The case keeps the account off the disconnection list while it is open.</span>
           </section>
         )}
 

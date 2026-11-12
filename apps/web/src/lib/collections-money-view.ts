@@ -147,13 +147,15 @@ export function percentToBp(text: string): number | null {
 
 export interface DecisionForm {
   outcome: DisputeOutcome | "";
+  /** The bill the rebate is taken from; needed only when the case names none. */
+  billId: string;
   rebate: RebateForm;
   reasonCode: string;
   note: string;
 }
 
 /** The decision to send. A rebate is typed as money or a percent; the API checks the caps and the basis. */
-export function decisionFromForm(form: DecisionForm, currency: string): Built<{ outcome: DisputeOutcome; rebate: RebateInput; reasonCode: string | undefined; note: string }> {
+export function decisionFromForm(form: DecisionForm, currency: string, options: { needsBill?: boolean } = {}): Built<{ outcome: DisputeOutcome; rebate: RebateInput; reasonCode: string | undefined; note: string; billId: string | undefined }> {
   const problems: string[] = [];
   if (!form.outcome) return { ok: false, problems: ["Choose an outcome"] };
   const note = form.note.trim();
@@ -161,6 +163,7 @@ export function decisionFromForm(form: DecisionForm, currency: string): Built<{ 
   let rebate: RebateInput;
   if (form.outcome !== "rejected") {
     if (!form.reasonCode) problems.push("Choose the reason for the rebate");
+    if (options.needsBill && !form.billId) problems.push("Choose the bill the rebate is taken from");
     if (form.outcome === "partly" && form.rebate.mode === "whole") problems.push("A partly upheld dispute needs an amount or a percent");
     if (form.rebate.mode === "amount") {
       const amount = parseAmount(form.rebate.value, currency);
@@ -173,7 +176,7 @@ export function decisionFromForm(form: DecisionForm, currency: string): Built<{ 
     }
   }
   if (problems.length) return { ok: false, problems };
-  return { ok: true, value: { outcome: form.outcome, rebate, reasonCode: form.outcome === "rejected" ? undefined : form.reasonCode, note } };
+  return { ok: true, value: { outcome: form.outcome, rebate, reasonCode: form.outcome === "rejected" ? undefined : form.reasonCode, note, billId: form.outcome !== "rejected" && form.billId ? form.billId : undefined } };
 }
 
 /** Basis points as the percent text an input holds. */
@@ -397,3 +400,14 @@ export const COLLECTIONS_MONEY_KEYS = {
 } as const;
 
 export const COLLECTIONS_MONEY_KEY_LIST: readonly string[] = Object.values(COLLECTIONS_MONEY_KEYS);
+
+/** The bills a dispute can be about: invoices and debit notes that no reversal has voided. */
+export function disputableDocuments<T extends { id: string; kind: string; reversesDocumentId: string | null }>(documents: readonly T[]): T[] {
+  const voided = new Set(documents.flatMap((d) => (d.kind === "reversal" && d.reversesDocumentId ? [d.reversesDocumentId] : [])));
+  return documents.filter((d) => (d.kind === "invoice" || d.kind === "debit_note") && !voided.has(d.id));
+}
+
+/** Where "open a dispute" from a reading disagreement goes: the disagreement is attached only while it is open (the API checks that). */
+export function disputeFromDisagreementHref(accountNumber: string, disagreement: { id: string; state: string }): string {
+  return `/collections/disputes/new?account=${encodeURIComponent(accountNumber)}${disagreement.state === "open" ? `&disagreement=${disagreement.id}` : ""}`;
+}

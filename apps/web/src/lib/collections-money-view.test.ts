@@ -17,6 +17,8 @@ import {
   decisionFromForm,
   disputeAllowed,
   disputesFromForm,
+  disputableDocuments,
+  disputeFromDisagreementHref,
   disputesToForm,
   eventAmount,
   findingOf,
@@ -84,10 +86,10 @@ describe("what a case allows next", () => {
 });
 
 describe("the decision", () => {
-  const form = (patch: Partial<DecisionForm>): DecisionForm => ({ outcome: "upheld", rebate: { mode: "whole", value: "" }, reasonCode: "BILLING_ERROR", note: "Meter misread", ...patch });
+  const form = (patch: Partial<DecisionForm>): DecisionForm => ({ outcome: "upheld", billId: "", rebate: { mode: "whole", value: "" }, reasonCode: "BILLING_ERROR", note: "Meter misread", ...patch });
   it("upholds the whole bill with a reason and a note", () => {
     const r = decisionFromForm(form({}), "KES");
-    expect(r).toEqual({ ok: true, value: { outcome: "upheld", rebate: undefined, reasonCode: "BILLING_ERROR", note: "Meter misread" } });
+    expect(r).toEqual({ ok: true, value: { outcome: "upheld", rebate: undefined, reasonCode: "BILLING_ERROR", note: "Meter misread", billId: undefined } });
   });
   it("turns a typed amount into minor units, never a float", () => {
     const r = decisionFromForm(form({ outcome: "partly", rebate: { mode: "amount", value: "1,250.50" } }), "KES");
@@ -103,9 +105,15 @@ describe("the decision", () => {
     expect(bpText(1250)).toBe("12.5");
     expect(bpText(10000)).toBe("100");
   });
+  it("needs a bill when the case names none, and passes it as the basis", () => {
+    expect(decisionFromForm(form({}), "KES", { needsBill: true })).toMatchObject({ ok: false, problems: ["Choose the bill the rebate is taken from"] });
+    const r = decisionFromForm(form({ billId: "bill-1" }), "KES", { needsBill: true });
+    expect(r.ok && r.value.billId).toBe("bill-1");
+    expect(decisionFromForm(form({ outcome: "rejected", reasonCode: "" }), "KES", { needsBill: true }).ok).toBe(true);
+  });
   it("rejects without a rebate or a reason code", () => {
     const r = decisionFromForm(form({ outcome: "rejected", reasonCode: "" }), "KES");
-    expect(r).toEqual({ ok: true, value: { outcome: "rejected", rebate: undefined, reasonCode: undefined, note: "Meter misread" } });
+    expect(r).toEqual({ ok: true, value: { outcome: "rejected", rebate: undefined, reasonCode: undefined, note: "Meter misread", billId: undefined } });
   });
   it("finds what is missing", () => {
     expect(decisionFromForm(form({ outcome: "" }), "KES")).toMatchObject({ ok: false });
@@ -221,5 +229,22 @@ describe("settings forms round-trip", () => {
     expect(summarizeMoneySetting("collections.ageing", { upperDays: [0, 30] })).toBe("Limits 0, 30 days");
     expect(summarizeMoneySetting("collections.writeOff", { reasons: [1, 2] })).toBe("2 reason codes");
     expect(summarizeMoneySetting("approvals.collections.write_off", { levels: [{}] })).toBe("1 approval level");
+  });
+});
+
+describe("choosing a bill", () => {
+  it("drops voided bills and credit notes", () => {
+    const docs = [
+      { id: "a", kind: "invoice", reversesDocumentId: null },
+      { id: "r", kind: "reversal", reversesDocumentId: "a" },
+      { id: "b", kind: "invoice", reversesDocumentId: null },
+      { id: "c", kind: "credit_note", reversesDocumentId: null },
+      { id: "d", kind: "debit_note", reversesDocumentId: null },
+    ];
+    expect(disputableDocuments(docs).map((d) => d.id)).toEqual(["b", "d"]);
+  });
+  it("attaches a disagreement to a new dispute only while it is open", () => {
+    expect(disputeFromDisagreementHref("A 1", { id: "x", state: "open" })).toBe("/collections/disputes/new?account=A%201&disagreement=x");
+    expect(disputeFromDisagreementHref("A 1", { id: "x", state: "accepted_customer" })).toBe("/collections/disputes/new?account=A%201");
   });
 });

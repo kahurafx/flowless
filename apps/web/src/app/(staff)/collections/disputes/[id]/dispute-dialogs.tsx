@@ -175,8 +175,8 @@ const OUTCOME_HINTS: Record<DisputeOutcome, string> = {
   rejected: "The bill stands. The case closes with no credit.",
 };
 
-export function DecideDialog({ id, currency, caps }: { id: string; currency: string; caps: { percent: string; amount: string | null } | null }) {
-  const [form, setForm] = useState<DecisionForm>({ outcome: "", rebate: { mode: "whole", value: "" }, reasonCode: "", note: "" });
+export function DecideDialog({ id, currency, caps, bills }: { id: string; currency: string; caps: { percent: string; amount: string | null } | null; bills: { id: string; label: string }[] | null }) {
+  const [form, setForm] = useState<DecisionForm>({ outcome: "", billId: "", rebate: { mode: "whole", value: "" }, reasonCode: "", note: "" });
   const [eventId, setEventId] = useState(mint);
   const money = form.outcome !== "" && form.outcome !== "rejected";
   const modes = form.outcome === "partly" ? [{ value: "amount", label: "An amount" }, { value: "percent", label: "A percent of the bill" }] : [{ value: "whole", label: "The whole bill" }, { value: "amount", label: "An amount" }, { value: "percent", label: "A percent of the bill" }];
@@ -190,9 +190,9 @@ export function DecideDialog({ id, currency, caps }: { id: string; currency: str
       description="A rebate is sent for approval; the credit note is posted only after the last level approves."
       submitLabel={form.outcome === "rejected" ? "Reject and close" : "Decide"}
       success={form.outcome === "rejected" ? "Case closed" : "Sent for approval"}
-      canSubmit={form.outcome !== ""}
+      canSubmit={form.outcome !== "" && (form.outcome === "rejected" || bills === null || form.billId !== "")}
       onOpen={() => {
-        setForm({ outcome: "", rebate: { mode: "whole", value: "" }, reasonCode: "", note: "" });
+        setForm({ outcome: "", billId: "", rebate: { mode: "whole", value: "" }, reasonCode: "", note: "" });
         setEventId(mint());
       }}
       onSubmit={() => decideDisputeAction({ id, eventId, form: { ...form, rebate: { ...form.rebate, mode } } })}
@@ -210,6 +210,13 @@ export function DecideDialog({ id, currency, caps }: { id: string; currency: str
       </div>
       {money && (
         <>
+          {bills !== null && (
+            <div className="grid gap-2">
+              <Label htmlFor="decide-bill">Bill the rebate is taken from</Label>
+              <FieldSelect id="decide-bill" value={form.billId} onChange={(v) => setForm({ ...form, billId: v })} options={bills.map((b) => ({ value: b.id, label: b.label }))} placeholder="Choose a bill" />
+              <span className="text-xs text-muted-foreground">This case names no bill, so the credit note needs one to correct.</span>
+            </div>
+          )}
           <div className="grid gap-2">
             <Label htmlFor="decide-mode">Rebate</Label>
             <FieldSelect id="decide-mode" value={mode} onChange={(v) => setForm({ ...form, rebate: { mode: v === "amount" || v === "percent" ? v : "whole", value: "" } })} options={modes} placeholder="Choose" />
@@ -247,7 +254,11 @@ export function RetryRebateButton({ id }: { id: string }) {
       description="The rebate is approved but the credit note was not posted. Fix the cause shown above first (for example a missing invoice type), then try again."
       submitLabel="Try again"
       success="Credit note posted"
-      onSubmit={() => retryRebateAction(id)}
+      onSubmit={async () => {
+        const result = await retryRebateAction(id);
+        if (result.error !== null) return { error: result.error };
+        return result.data.posted ? { error: null } : { error: result.data.error ?? "The credit note could not be posted" };
+      }}
     />
   );
 }
