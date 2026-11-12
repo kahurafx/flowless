@@ -8,6 +8,8 @@ import { setEntitlements } from "../../../kernel/entitlement-store";
 import { drainOutbox } from "../../../kernel/events";
 import { addMember } from "../../../test-support";
 import { consumers } from "../../../wiring";
+// No product path posts a penalty charge yet, so the test posts one with the ledger writer directly.
+// eslint-disable-next-line flowless/module-boundaries
 import { postDraft } from "../../billing/post";
 import { rulesSchema, rulesSetting } from "..";
 import { expectCode, setupCollectionsEnv, type CollectionsEnv } from "./test-support";

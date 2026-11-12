@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { planPenaltyWaiver, planWriteOff, waivable, type OpenItem } from "../billing/write-off-plan";
+import { planPenaltyWaiver, planWriteOff, waivable, type OpenItem } from "../billing";
 import { ageAccount, ageingSchema, bucketIndex, bucketsFor, capToBalance, daysPastDue, type AgeItem } from "./ageing";
 
 const UPPER = [0, 30, 60, 90];
