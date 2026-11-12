@@ -52,6 +52,3 @@ export async function evaluateRunAction(asOf: string) {
   if (asOf && !/^\d{4}-\d{2}-\d{2}$/.test(asOf)) return { error: "Enter the day as a date" } as const;
   return runAction(async (api) => withLabels(await api.collections.runs.evaluate(asOf ? { asOf } : {})));
 }
-
-/** The daily commitment check, on demand (D-02). */
-export const checkCommitmentsAction = async () => runAction((api) => api.collections.commitments.check());
