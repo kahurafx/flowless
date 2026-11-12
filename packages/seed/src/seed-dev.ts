@@ -8,6 +8,7 @@ import { createDatabase } from "@flowless/db";
 import { ORGANIZATION_CODE_HEADER, qualifiedUsername, type AreaLevel, type ModuleKey } from "@flowless/shared-types";
 import { seedAccountsData } from "./seed-accounts";
 import { seedCommunicationsData } from "./seed-communications";
+import { seedPortalData } from "./seed-portal";
 import { seedMigrationData } from "./seed-migration";
 import { seedPaymentsData } from "./seed-payments";
 import { seedJobs, seedRuiruNetwork } from "./seed-network";
@@ -201,6 +202,10 @@ try {
     if (plan.modules.includes("portal") && org.code === "majisafi") {
       await api.portal.branding.set({ displayName: "Majisafi Water", logoUrl: null, primaryColor: "#0a6ebd", accentColor: "#0e9f6e", supportPhone: "0700 123 456", supportEmail: "help@majisafi.test", termsText: "Bills are due 14 days after they are issued." });
       console.log("Portal seed: branding for the login page (organization code %s)", org.code);
+      // Demo data: claim codes, complaints and two reading disagreements (needs Communications' demonstration meters, so it runs after it).
+      const portal = await seedPortalData({ api, organizationCode: org.code, db: database.db, drain: () => drainOutbox(database.db, consumers), supervisorId: members.find((m) => m.user.email.startsWith("njeri@"))?.userId ?? null });
+      if (portal.skipped) console.log("Portal seed: demo data skipped (%s)", portal.skipped);
+      else console.log("Portal seed: %d claim-code customer(s), %d complaints, %d open and %d resolved reading disagreement(s)", portal.claimCodes, portal.complaints, portal.disagreementsOpen, portal.disagreementsResolved);
     }
     // Data migration (Phase 8): a small tier B legacy batch under the MG- prefix, a variance accepted and one left
     // open, a comparison file. MAJISAFI only; skipped when Migration, Billing or Metering is not licensed.
