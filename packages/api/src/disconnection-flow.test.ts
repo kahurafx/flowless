@@ -207,7 +207,7 @@ describe("reconnection (D-03)", () => {
   });
 
   it("charges the reconnection fee through Billing's one-off charge once, and an unknown charge item stays a visible exception (N6)", async () => {
-    const item = await env.admin.tariffs.chargeItems.create({ code: "reconn_fee", name: "Reconnection fee", type: "fee", amount: 50_000n });
+    await env.admin.tariffs.chargeItems.create({ code: "reconn_fee", name: "Reconnection fee", type: "fee", amount: 50_000n });
     await setSetting("collections.reconnection", { fee: { enabled: true, chargeItemCode: "reconn_fee", invoiceTypeCode: "water_bill" } });
     const { a, task } = await overdue();
     await complete((await raise(task.id)).workOrderId!, "disconnection");
