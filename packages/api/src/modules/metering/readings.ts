@@ -11,6 +11,8 @@ import { raiseException, resolveByDedupeKey } from "../../kernel/exception-store
 import { regionalSetting } from "../../kernel/regional";
 import { servicePointOf } from "../accounts";
 import { closedThrough } from "../tariffs";
+import { assertNotInOpenCase, closeAgreeingDispute, compareWithStaff, openDisagreement } from "./disagreement";
+import type { Comparison } from "./disagreement-math";
 import { applyReadingPolicy } from "./policy";
 import { readingRecorded, readingStatusChanged } from "./events";
 import { queryReadings, readingById, type ReadingView } from "./reads";
@@ -86,6 +88,11 @@ export interface RecordOptions {
    * valid, uncleared so it is never a second baseline, no blocking flag, no exception).
    */
   cycleDate?: string;
+  /**
+   * A customer's dispute of a bill's reading (Phase 9 P4): opens a case even when the readings agree (closed at once by the system
+   * with a plain reason), at the given priority, tied to the bill.
+   */
+  dispute?: { origin: "bill_dispute"; priority: "high" | "normal"; billId: string | null };
 }
 
 export type Recorded = { reading: ReadingView; replayed: boolean };
@@ -191,18 +198,42 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
     if (options.extraFlags?.length) flags = [...new Set([...flags, ...options.extraFlags])].sort() as ReadingFlag[];
   }
   let confirming = false;
-  if (options.cycleDate && !estimate && !legacy && !options.replaces && options.purpose !== "initial" && options.purpose !== "final") {
+  let agrees = false;
+  let pendingCase: { staff: ReadingView; comparison: Comparison; closeAtOnce: boolean } | null = null;
+  // A customer's reading always belongs to a cycle: by default the month it was read in (organization time zone).
+  let cycleDate = options.cycleDate;
+  if (!cycleDate && options.source === "customer" && !estimate && !legacy) {
+    const tz = (await readSetting(env.tx, regionalSetting)).value.timeZone;
+    cycleDate = `${new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit" }).format(input.readAt)}-01`;
+  }
+  if (cycleDate && !estimate && !legacy && !options.replaces && options.purpose !== "initial" && options.purpose !== "final") {
     const earlier = await queryReadings(env.tx, {
-      where: [sql`r.meter_id = ${m.id}`, sql`s.status = 'valid'`, sql`r.source <> 'estimate' and r.purpose = 'routine'`, sql`r.read_at >= ${options.cycleDate}::date::timestamptz`],
+      where: [sql`r.meter_id = ${m.id}`, sql`s.status = 'valid'`, sql`r.source <> 'estimate' and r.purpose = 'routine'`, sql`r.read_at >= ${cycleDate}::date::timestamptz`],
     });
     if (earlier.length > 0) {
       const mine = options.source === "technician" || options.source === "office";
       confirming = mine && earlier.some((e) => e.cleared && e.value === input.value && e.readerUserId === env.actor.userId && e.source === options.source);
       if (confirming) flags = flags.filter((f) => f !== "SAME_DAY_DUPLICATE");
-      else flags = [...new Set([...flags, "CYCLE_CONFLICT" as const])].sort() as ReadingFlag[];
+      else {
+        // Phase 9 P4: a customer's reading is compared with the latest cleared reading of the technician or office for the cycle,
+        // allowing for the days between them. Agreeing is stored and marked, never billed; disagreeing is a case for review.
+        const staff = options.source === "customer" ? earlier.filter((e) => e.cleared && (e.source === "technician" || e.source === "office")).sort((a, b) => b.readAt.getTime() - a.readAt.getTime())[0] : undefined;
+        if (staff) {
+          const comparison = await compareWithStaff(env.tx, staff, { value: input.value, readAt: input.readAt });
+          const rest = flags.filter((f) => f !== "SAME_DAY_DUPLICATE");
+          if (comparison.agree && !blocks(rest)) {
+            agrees = true;
+            flags = [...new Set([...rest, "AGREES_WITH_STAFF" as const])].sort() as ReadingFlag[];
+            if (options.dispute?.origin === "bill_dispute") pendingCase = { staff, comparison, closeAtOnce: true };
+          } else {
+            flags = [...new Set([...flags, "CYCLE_CONFLICT" as const])].sort() as ReadingFlag[];
+            pendingCase = { staff, comparison, closeAtOnce: false };
+          }
+        } else flags = [...new Set([...flags, "CYCLE_CONFLICT" as const])].sort() as ReadingFlag[];
+      }
     }
   }
-  const cleared = legacy ? !legacy.voided : !confirming && !blocks(flags);
+  const cleared = legacy ? !legacy.voided : !confirming && !agrees && !blocks(flags);
 
   let row: typeof reading.$inferSelect;
   try {
@@ -241,7 +272,7 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
     await resolveByDedupeKey(env.tx, `reading:${options.replaces}`, "The reading was corrected");
   }
 
-  if (!cleared && !legacy && !confirming) {
+  if (!cleared && !legacy && !confirming && !agrees && !pendingCase) {
     const why = flags.filter((f) => READING_FLAGS[f].blocking).map((f) => READING_FLAGS[f].label);
     await raiseException(env.tx, env.organizationId, {
       type: "READING_EXCEPTION",
@@ -273,6 +304,10 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
     replacesReadingId: row.replacesReadingId,
   });
   const view = (await readingById(env.tx, row.id))!;
+  if (pendingCase) {
+    const opened = await openDisagreement(env, { customer: view, staff: pendingCase.staff, comparison: pendingCase.comparison, origin: options.dispute?.origin ?? "detected", priority: options.dispute?.priority ?? "normal", billId: options.dispute?.billId ?? null, closeAtOnce: pendingCase.closeAtOnce });
+    if (pendingCase.closeAtOnce) await closeAgreeingDispute(env, opened, "Your reading agrees with ours once the days between the two readings are allowed for, so no change is needed.");
+  }
   if (legacy) return { reading: view, replayed: false };
   await applyReadingPolicy(env, view, { servicePointId: row.servicePointId, accountId: row.accountId, areaId: sp?.areaId ?? null, routeId: sp?.routeId ?? null });
   return { reading: view, replayed: false };
@@ -314,6 +349,7 @@ export async function approveReading(env: UserActionEnv, input: z.infer<typeof a
   const first = await readingById(env.tx, input.readingId);
   if (!first) throw new TRPCError({ code: "NOT_FOUND", message: "Reading not found" });
   await lockMeter(env.tx, first.meterId);
+  await assertNotInOpenCase(env.tx, first.id);
   const current = (await readingById(env.tx, input.readingId))!;
   if (current.status !== "valid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: `That reading is ${current.status}` });
   if (current.cleared && current.rolloverConfirmed === input.rollover) return { reading: current, replayed: true };
@@ -336,6 +372,7 @@ export async function voidReading(env: UserActionEnv, input: z.infer<typeof void
   const first = await readingById(env.tx, input.readingId);
   if (!first) throw new TRPCError({ code: "NOT_FOUND", message: "Reading not found" });
   await lockMeter(env.tx, first.meterId);
+  await assertNotInOpenCase(env.tx, first.id);
   const current = (await readingById(env.tx, input.readingId))!;
   if (current.status === "voided") return { reading: current, replayed: true };
   if (current.status === "superseded") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "That reading was already corrected" });

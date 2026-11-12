@@ -31,6 +31,18 @@ export async function periodBilled(tx: Transaction, accountId: string, period: s
   return Number(rows[0]?.n ?? 0) > 0;
 }
 
+/** Metering's port (Phase 9 P4): was the period this reading falls in billed, and under which bill number? */
+export async function readingBillingFacts(tx: Transaction, f: { accountId: string; readAt: Date }) {
+  const period = periodOfInstant(f.readAt, (await readSetting(tx, regionalSetting)).value.timeZone);
+  const rows = await tx.execute<{ number: string }>(sql`
+    select d.number from billing.document d
+     where d.account_id = ${f.accountId} and d.kind = 'invoice'
+       and d.period_to between ${monthStart(period)} and ${monthEnd(period)}
+       and not exists (select 1 from billing.document r where r.reverses_document_id = d.id)
+     order by d.created_at limit 1`);
+  return { billed: rows.length > 0, invoiceNumber: rows[0]?.number ?? null };
+}
+
 async function raiseNeeded(tx: Transaction, organizationId: string, accountId: string, period: string, why: string) {
   await raiseException(tx, organizationId, {
     type: "CORRECTION_NEEDED",
@@ -47,7 +59,8 @@ export const correctionNeededOnRecorded = defineConsumer({
   module: "billing",
   event: readingRecorded,
   async handle(ctx, e) {
-    if (ctx.replay || !e.accountId || e.purpose !== "routine" || e.source === "estimate") return;
+    // A customer reading that agrees with the meter reader's is only a witness: it is never billed, so it corrects nothing.
+    if (ctx.replay || !e.accountId || e.purpose !== "routine" || e.source === "estimate" || e.flags.includes("AGREES_WITH_STAFF")) return;
     const period = periodOfInstant(new Date(e.readAt), (await readSetting(ctx.tx, regionalSetting)).value.timeZone);
     if (e.flags.includes("CLOSED_PERIOD")) {
       await raiseNeeded(ctx.tx, ctx.organizationId, e.accountId, period, `A reading dated ${e.readAt.slice(0, 10)} arrived for a closed period`);

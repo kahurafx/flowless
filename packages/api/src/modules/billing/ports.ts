@@ -11,7 +11,9 @@ import {
   type GateSource,
   type TerminationCheck,
 } from "../accounts";
+import { registerReadingBillingFacts } from "../metering";
 import { registerClosedPeriodSource, type ClosedPeriodSource } from "../tariffs";
+import { readingBillingFacts } from "./correction-needed";
 import { lockAccount, transactionKeyed } from "./post";
 import { accountBalance } from "./reads";
 import { organizationCurrency, todayOf } from "./usage";
@@ -133,4 +135,6 @@ export function registerPorts(): void {
   registerGateSource("payment_threshold", paymentThresholdSource, { requires: ["billing"] });
   registerBalanceTransfer(balanceTransfer, { requires: ["billing"] });
   registerClosedPeriodSource(closedPeriodSource);
+  // Phase 9 P4: Metering asks whether a reading's period was billed (for the disagreement case and its outcome).
+  registerReadingBillingFacts(readingBillingFacts, { requires: ["billing", "metering"] });
 }

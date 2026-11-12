@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, check, foreignKey, index, integer, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { OTP_STATUSES, PORTAL_IDENTITY_STATUSES, PORTAL_LINK_VIA, PORTAL_RATE_KINDS } from "@flowless/shared-types";
+import { COMPLAINT_EVENT_KINDS, COMPLAINT_STATUSES, OTP_STATUSES, PORTAL_IDENTITY_STATUSES, PORTAL_LINK_VIA, PORTAL_RATE_KINDS } from "@flowless/shared-types";
 import { tenantPolicy } from "../tenant";
 import { organization } from "./auth";
 
@@ -238,6 +238,95 @@ export const paymentRequest = portal.table(
     index("payment_request_identity_idx").on(t.organizationId, t.identityId, t.createdAt),
     index("payment_request_account_idx").on(t.organizationId, t.accountId, t.createdAt),
     check("payment_request_amount_positive", sql`${t.amount} > 0`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/* ---------- readings and complaints (Phase 9 P4) ---------- */
+
+/** Which portal identity sent a reading (insert-only): where the outcome message goes. The reading itself is Metering's. */
+export const readingSubmission = portal.table(
+  "reading_submission",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    /** Metering's reading, by id only. */
+    readingId: uuid("reading_id").notNull(),
+    identityId: uuid("identity_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    createdAt: stamp(),
+  },
+  (t) => [
+    unique("reading_submission_reading_unique").on(t.organizationId, t.readingId),
+    foreignKey({ name: "reading_submission_identity_fk", columns: [t.organizationId, t.identityId], foreignColumns: [customerIdentity.organizationId, customerIdentity.id] }),
+    index("reading_submission_identity_idx").on(t.organizationId, t.identityId, t.createdAt),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * A customer's complaint. The row is the original and never changes: the text is what they wrote. Status, assignee and
+ * everything said afterwards are insert-only `complaint_event` rows (the timeline); the current status is the newest `status` event.
+ */
+export const complaint = portal.table(
+  "complaint",
+  {
+    /** Minted by the device, so a retry returns the same complaint. */
+    id: uuid("id").primaryKey(),
+    organizationId: organizationId(),
+    reference: text("reference").notNull(),
+    identityId: uuid("identity_id").notNull(),
+    /** Accounts' customer the complaint is for (one the identity speaks for) and the account, if they named one. */
+    customerId: uuid("customer_id").notNull(),
+    accountId: uuid("account_id"),
+    category: text("category").notNull(),
+    body: text("body").notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    createdAt: stamp(),
+  },
+  (t) => [
+    unique("complaint_organization_id_id_unique").on(t.organizationId, t.id),
+    unique("complaint_reference_unique").on(t.organizationId, t.reference),
+    foreignKey({ name: "complaint_identity_fk", columns: [t.organizationId, t.identityId], foreignColumns: [customerIdentity.organizationId, customerIdentity.id] }),
+    check("complaint_body_present", sql`length(btrim(${t.body})) > 0`),
+    index("complaint_identity_idx").on(t.organizationId, t.identityId, t.createdAt),
+    index("complaint_account_idx").on(t.organizationId, t.accountId),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+export const complaintEvent = portal.table(
+  "complaint_event",
+  {
+    seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    organizationId: organizationId(),
+    complaintId: uuid("complaint_id").notNull(),
+    kind: text("kind", { enum: COMPLAINT_EVENT_KINDS }).notNull(),
+    actorKind: text("actor_kind").notNull(),
+    /** The identity id (customer) or user id (staff); null for the system. */
+    actorRef: uuid("actor_ref"),
+    /** For `status` events. */
+    status: text("status", { enum: COMPLAINT_STATUSES }),
+    /** For `assigned` events. */
+    assigneeUserId: uuid("assignee_user_id"),
+    body: text("body").notNull().default(""),
+    /** Whether the customer sees it (an internal note does not). */
+    visibleToCustomer: boolean("visible_to_customer").notNull().default(true),
+    /** Photos (kernel files) attached to the event. */
+    fileIds: uuid("file_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    /** For `linked` events: a case in another module (a dispute, a work order) that carries this complaint on. */
+    linkKind: text("link_kind"),
+    linkRef: text("link_ref"),
+    createdAt: stamp(),
+  },
+  (t) => [
+    foreignKey({ name: "complaint_event_complaint_fk", columns: [t.organizationId, t.complaintId], foreignColumns: [complaint.organizationId, complaint.id] }),
+    check("complaint_event_kind_valid", oneOf(t.kind, COMPLAINT_EVENT_KINDS)),
+    check("complaint_event_actor_valid", sql`${t.actorKind} in ('customer', 'staff', 'system')`),
+    check("complaint_event_status_valid", sql`(${t.kind} = 'status') = (${t.status} is not null) and (${t.status} is null or ${t.status} in ('open', 'in_progress', 'resolved', 'closed'))`),
+    check("complaint_event_assigned_has_user", sql`${t.kind} <> 'assigned' or ${t.assigneeUserId} is not null`),
+    check("complaint_event_link_pair", sql`(${t.linkKind} is null) = (${t.linkRef} is null) and (${t.kind} = 'linked') = (${t.linkKind} is not null)`),
+    index("complaint_event_complaint_idx").on(t.organizationId, t.complaintId, t.seq),
     tenantPolicy(t.organizationId),
   ],
 );

@@ -17,7 +17,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { ELIGIBILITY_REASONS, MAX_DIAL_DIGITS, METER_KINDS, METER_STATUSES, READING_OUTCOMES, MIN_DIAL_DIGITS, READING_PURPOSES, READING_QUALITIES, READING_SOURCES, READING_STATUSES } from "@flowless/shared-types";
+import { DISAGREEMENT_ORIGINS, DISAGREEMENT_PRIORITIES, DISAGREEMENT_REASONS, DISAGREEMENT_STEP_KINDS, ELIGIBILITY_REASONS, MAX_DIAL_DIGITS, METER_KINDS, METER_STATUSES, READING_OUTCOMES, MIN_DIAL_DIGITS, READING_PURPOSES, READING_QUALITIES, READING_SOURCES, READING_STATUSES } from "@flowless/shared-types";
 import { tenantPolicy } from "../tenant";
 import { organization } from "./auth";
 
@@ -358,6 +358,74 @@ export const handoverClosing = metering.table(
   (t) => [
     foreignKey({ name: "handover_closing_handover_fk", columns: [t.organizationId, t.handoverId], foreignColumns: [readingHandover.organizationId, readingHandover.id] }),
     foreignKey({ name: "handover_closing_reading_fk", columns: [t.organizationId, t.readingId], foreignColumns: [reading.organizationId, reading.id] }),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/* ---------- reading disagreements (Phase 9 P4: M-03, M-11) ---------- */
+
+/**
+ * A customer's reading that disagrees with the meter reader's, or a customer's dispute of a bill's reading. Insert-only: it
+ * names the two readings (the customer's, and the cleared technician or office reading it was compared with) and records why
+ * and how urgent it was when it opened. `evidence` is the comparison as it stood then (a record of the decision, not a source of
+ * truth: the live view recomputes from the readings). Whether it is open, and how it ended, is its steps (`disagreement_step`).
+ */
+export const readingDisagreement = metering.table(
+  "reading_disagreement",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    /** The reference the customer is given, e.g. RD-7K2M9P. */
+    reference: text("reference").notNull(),
+    customerReadingId: uuid("customer_reading_id").notNull(),
+    staffReadingId: uuid("staff_reading_id").notNull(),
+    meterId: uuid("meter_id").notNull(),
+    /** Opaque Accounts id, as it was at reading time. */
+    accountId: uuid("account_id"),
+    reason: text("reason", { enum: DISAGREEMENT_REASONS }).notNull(),
+    origin: text("origin", { enum: DISAGREEMENT_ORIGINS }).notNull(),
+    priority: text("priority", { enum: DISAGREEMENT_PRIORITIES }).notNull(),
+    /** The Billing document the customer disputed, when they did (opaque). */
+    billId: uuid("bill_id"),
+    evidence: jsonb("evidence").notNull(),
+    openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("reading_disagreement_organization_id_id_unique").on(t.organizationId, t.id),
+    unique("reading_disagreement_reference_unique").on(t.organizationId, t.reference),
+    unique("reading_disagreement_customer_reading_unique").on(t.organizationId, t.customerReadingId),
+    foreignKey({ name: "reading_disagreement_customer_fk", columns: [t.organizationId, t.customerReadingId], foreignColumns: [reading.organizationId, reading.id] }),
+    foreignKey({ name: "reading_disagreement_staff_fk", columns: [t.organizationId, t.staffReadingId], foreignColumns: [reading.organizationId, reading.id] }),
+    check("reading_disagreement_reason_valid", oneOf(t.reason, DISAGREEMENT_REASONS)),
+    check("reading_disagreement_origin_valid", oneOf(t.origin, DISAGREEMENT_ORIGINS)),
+    check("reading_disagreement_priority_valid", oneOf(t.priority, DISAGREEMENT_PRIORITIES)),
+    index("reading_disagreement_account_idx").on(t.organizationId, t.accountId, t.openedAt),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/** What was done to a disagreement, in order. `confirmed_staff` and `accepted_customer` end it (at most one of them); a re-read request does not. */
+export const disagreementStep = metering.table(
+  "disagreement_step",
+  {
+    seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    organizationId: organizationId(),
+    disagreementId: uuid("disagreement_id").notNull(),
+    kind: text("kind", { enum: DISAGREEMENT_STEP_KINDS }).notNull(),
+    /** Mandatory, and the plain reason the customer is told for the two final kinds. */
+    reason: text("reason").notNull(),
+    /** Null for the system (a bill dispute that agrees is closed by the system). */
+    actorUserId: uuid("actor_user_id"),
+    /** The corrected reading a customer's acceptance created, when one was needed. */
+    resultReadingId: uuid("result_reading_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ name: "disagreement_step_disagreement_fk", columns: [t.organizationId, t.disagreementId], foreignColumns: [readingDisagreement.organizationId, readingDisagreement.id] }),
+    check("disagreement_step_kind_valid", oneOf(t.kind, DISAGREEMENT_STEP_KINDS)),
+    check("disagreement_step_reason_present", sql`length(btrim(${t.reason})) > 0`),
+    uniqueIndex("disagreement_step_final_unique").on(t.organizationId, t.disagreementId).where(sql`${t.kind} in ('confirmed_staff', 'accepted_customer')`),
+    index("disagreement_step_case_idx").on(t.organizationId, t.disagreementId, t.seq),
     tenantPolicy(t.organizationId),
   ],
 );

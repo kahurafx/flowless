@@ -1,4 +1,5 @@
 import { meteringReports } from "./reports";
+import { meteringDisagreementSetting } from "./disagreement-events";
 import type { KernelRegistrar } from "../../kernel/registrar";
 import { meteringImportLoaders } from "./import";
 import { attemptFileSubject, readingFileSubject } from "./files";
@@ -40,6 +41,7 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(meteringMissesSetting);
   kernel.setting(meteringZeroSetting);
   kernel.setting(meteringBulkSetting);
+  kernel.setting(meteringDisagreementSetting);
   kernel.fileSubject(readingFileSubject);
   kernel.fileSubject(attemptFileSubject);
   for (const report of meteringReports) kernel.report(report);
@@ -53,3 +55,9 @@ export { metersWithoutBaseline, type MeterWithoutBaseline } from "./import";
 
 // X-01: the registered reports, for tests.
 export { meteringReports } from "./reports";
+
+// Phase 9 P4: customer readings and disagreements (U-01, M-03, M-11, D-02).
+export { accountsWithOpenDisagreement, customerOutcomes, type CustomerReadingOutcome } from "./disagreement";
+export { compareReadings, type Comparison, type ComparisonInput, type DisagreementConfig } from "./disagreement-math";
+export { meteringDisagreementSchema, meteringDisagreementSetting, readingDisagreementOpened, readingDisagreementResolved, registerReadingBillingFacts, type ReadingBillingFacts } from "./disagreement-events";
+export { customerMeters, customerReadings, submitCustomerReading, type CustomerMeter, type CustomerReadingRow, type CustomerScope } from "./customer-readings";

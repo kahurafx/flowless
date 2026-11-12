@@ -187,15 +187,15 @@ describe("a re-read by the same reader, or a customer's own reading, after a val
     expect(three.reading!.flags).toContain("CYCLE_CONFLICT");
   });
 
-  it("sends a customer's own second reading the same way", async () => {
+  it("sends a customer's own second reading, far above the days between, the same way", async () => {
     const a = await env.installedMeter(100);
     await env.technician().metering.attempts.record({ id: randomUUID(), servicePointId: a.servicePointId, outcome: "read_ok", attemptedAt: ago(3), cycleDate: cycle, reading: { value: 150, readAt: ago(3) } });
     const id = randomUUID();
     const { withTenant } = await import("@flowless/db");
     const { systemEnv } = await import("../../../kernel/action-env");
     const { recordReading } = await import("../readings");
-    const res = await withTenant(env.t.app, env.orgA, (tx) => recordReading(systemEnv(tx, env.orgA) as never, { id, meterId: a.meter.id, value: 153, readAt: ago(1), quality: "good", note: "", rolloverConfirmed: false }, { source: "customer", cycleDate: cycle }));
-    expect(res.reading).toMatchObject({ value: 153, status: "valid", cleared: false });
+    const res = await withTenant(env.t.app, env.orgA, (tx) => recordReading(systemEnv(tx, env.orgA) as never, { id, meterId: a.meter.id, value: 175, readAt: ago(1), quality: "good", note: "", rolloverConfirmed: false }, { source: "customer", cycleDate: cycle }));
+    expect(res.reading).toMatchObject({ value: 175, status: "valid", cleared: false });
     expect(res.reading.flags).toContain("CYCLE_CONFLICT");
     expect(await openExceptions(id)).toBe(1);
   });

@@ -6,6 +6,7 @@ import { procedureEnv } from "../../kernel/action-env";
 import { accountVisibleTo, servicePointCards, servicePointOf, visibleAccountIds, type Viewer } from "../accounts";
 import { router } from "../../trpc";
 import { bulkDueInputSchema, bulkSchedule } from "./bulk";
+import { acceptCustomerReading, confirmStaffReading, disagreementView, listDisagreements, listInputSchema as listDisagreementsInput, requestReread, rereadInputSchema, resolveInputSchema } from "./disagreement-resolve";
 import { listSnapshots, readingTasks, snapshotById, snapshotFor, snapshotsInputSchema, takeSnapshot, takeSnapshotInputSchema, type SnapshotView } from "./eligibility";
 import { handoversInputSchema, linkClosingInputSchema, linkClosingReading, listHandovers } from "./handover";
 import { attemptInputSchema, attemptsFor, attemptsInputSchema, outcomeMapping, recordAttempt } from "./outcomes";
@@ -143,6 +144,27 @@ export const meteringRouter = router({
       }),
   }),
   /** M-06, M-09: visits to read a service point, with the outcome the reader found. */
+  /**
+   * Phase 9 P4: a customer's reading that disagrees with the meter reader's (or a bill dispute). Listing and the detail need
+   * `readings:read`; confirming, accepting and asking for a re-read need `readings:approve`.
+   */
+  disagreements: router({
+    list: p.read.input(listDisagreementsInput.default({ state: "open", limit: 50 })).query(({ ctx, input }) => listDisagreements(ctx.tx, ctx.viewer, input)),
+    get: p.read.input(z.object({ id: z.uuid() })).query(({ ctx, input }) => disagreementView(ctx.tx, ctx.viewer, input.id)),
+    confirmStaff: p.approve.input(resolveInputSchema).mutation(async ({ ctx, input }) => {
+      await disagreementView(ctx.tx, ctx.viewer, input.id);
+      return confirmStaffReading(procedureEnv(ctx), input);
+    }),
+    acceptCustomer: p.approve.input(resolveInputSchema).mutation(async ({ ctx, input }) => {
+      await disagreementView(ctx.tx, ctx.viewer, input.id);
+      return acceptCustomerReading(procedureEnv(ctx), input);
+    }),
+    requestReread: p.approve.input(rereadInputSchema).mutation(async ({ ctx, input }) => {
+      await disagreementView(ctx.tx, ctx.viewer, input.id);
+      return requestReread(procedureEnv(ctx), input);
+    }),
+  }),
+
   attempts: router({
     record: p.capture.input(attemptInputSchema).mutation(async ({ ctx, input }) => {
       const result = await recordAttempt(procedureEnv(ctx), input);
