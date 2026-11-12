@@ -76,6 +76,7 @@ describe("wiring", () => {
       "metering.reader_quality",
       "payments.reconciliation_summary",
       "payments.reconciliation_items",
+      "collections.collector_worklist",
     ]);
     expect(approvals.map((a) => a.key)).toEqual(["accounts.write_off", "accounts.connection_survey", "billing.adjustment", "billing.correction", "payments.manual_receipt", "payments.receipt_cancellation"]);
   });

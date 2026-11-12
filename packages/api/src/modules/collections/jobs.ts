@@ -27,8 +27,8 @@ export const evaluateJob = defineJob({
       const env = systemEnv(tx, ctx.organizationId);
       if ((await readSetting(tx, rulesSetting)).value.enabled) {
         // The job's result is stored as JSON: counts only (the per-account hits hold bigint amounts and live on the tasks).
-        const { hits: _hits, ...counts } = await runEvaluation(env, { trigger: "schedule", asOf: day });
-        return counts;
+        const result = await runEvaluation(env, { trigger: "schedule", asOf: day });
+        return { ...result, hits: undefined };
       }
       return { commitments: await checkCommitments(env, day) };
     });
