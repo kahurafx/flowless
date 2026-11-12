@@ -29,6 +29,9 @@ import {
   DatabaseZapIcon,
   FileTextIcon,
   GaugeIcon,
+  GavelIcon,
+  HourglassIcon,
+  EraserIcon,
   CalendarClockIcon,
   FootprintsIcon,
   RouteIcon,
@@ -136,6 +139,10 @@ const NAV: readonly NavItem[] = [
   // The Customer portal group (Phase 9): branding and claim codes, and the complaint desk.
   { href: "/portal-admin", label: "Customer portal", icon: GlobeIcon, module: "portal", permission: "portal:manage" },
   { href: "/complaints", label: "Complaints", icon: MessageCircleWarningIcon, module: "portal", permission: "portal:manage" },
+  // The Collections group (Phase 10): disputes, write-offs and waivers, debtor ageing.
+  { href: "/collections/disputes", label: "Disputes", icon: GavelIcon, module: "collections", permission: "collections:read" },
+  { href: "/collections/write-offs", label: "Write-offs and waivers", icon: EraserIcon, module: "collections", permission: "collections:read" },
+  { href: "/collections/ageing", label: "Debtor ageing", icon: HourglassIcon, module: "collections", permission: "collections:read" },
   // Integrations are a kernel screen (K-11): API keys and webhooks.
   { href: "/integrations/api-keys", label: "API keys", icon: KeyRoundIcon, permission: "integrations:manage" },
   { href: "/integrations/webhooks", label: "Webhooks", icon: WebhookIcon, permission: "integrations:manage" },
@@ -158,6 +165,7 @@ const NAV: readonly NavItem[] = [
   { href: "/settings/communications/providers", label: "SMS providers", icon: SmartphoneIcon, module: "communications", permission: "communications:configure" },
   { href: "/settings/inventory", label: "Inventory settings", icon: SlidersHorizontalIcon, module: "inventory", permission: "settings:manage" },
   { href: "/settings/portal", label: "Portal settings", icon: SlidersHorizontalIcon, module: "portal", permission: "settings:manage" },
+  { href: "/settings/collections/disputes", label: "Dispute and write-off settings", icon: SlidersHorizontalIcon, module: "collections", permission: "settings:manage" },
   { href: "/settings/team", label: "Team and permissions", icon: ShieldCheckIcon, permission: "access:manage" },
   { href: "/settings/audit", label: "Audit log", icon: HistoryIcon, permission: "audit:read" },
   { href: "/settings/support", label: "Support access", icon: LifeBuoyIcon, permission: "access:manage" },
