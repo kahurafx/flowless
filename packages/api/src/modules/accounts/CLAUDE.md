@@ -130,3 +130,6 @@ Tests: `test/data-quality.test.ts` (integration), `data-quality.test.ts` (pure) 
 
 ## Disconnection and reconnection jobs (Phase 10 N5)
 `service-jobs.ts`: consumers `accounts.disconnect_from_job` / `accounts.reconnect_from_job` apply `disconnect_service` / `reconnect_service` as the technician who completed the job (source `system`, reason `Disconnection work order <code>`, reason code `work_order_disconnection` / `work_order_reconnection`, id derived from the work order). First they ask the port `registerServiceJobGuard` (Collections registers it, requires `collections`); with none, a job with outcome `done` applies. A state already reached is fine; a refusal raises `SERVICE_JOB_NOT_APPLIED`. `accounts.service_status_changed` now also carries the optional `reasonCode`.
+
+## Write-off acceptor and placements (Phase 10 N7)
+`registerWriteOffAcceptor(handler, { requires })` (`sources.ts`): another module's write-off approval for the account may stand for the C-11 write-off `terminate` cites (`prepareTerminate` asks it when the approval is not of kind `accounts.write_off`; Collections registers it). `accountPlacements(tx, accountIds)` (`placements-read.ts`) returns each account's Tariffs category and the zone of its oldest live service point, for Collections' debtor ageing.

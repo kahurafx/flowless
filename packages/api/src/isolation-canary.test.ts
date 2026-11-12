@@ -50,7 +50,7 @@ interface Canary {
   /** Tenant B's item, store, holder custody, movements, serial unit and its events (Phase 10 N1). */
   inventory: { item: string; store: string; holder: string; movement: string; unit: string; serial: string; serialItem: string; crew: string; consumption: string; jobId: string };
   /** Tenant B's run, task with its events, commitment with installments and events (Phase 10 N4). */
-  collections: { run: string; task: string; account: string; commitment: string; request: string };
+  collections: { run: string; task: string; account: string; commitment: string; request: string; writeOff: string };
   /** Tenant B's meters, installation and readings, through the Metering API (Phase 5 P5-1a). */
   metering: { meter: string; spare: string; servicePoint: string; installation: string; reading: string; flagged: string; attempt: string; snapshot: string; route: string; handover: string; disagreement: string };
 }
@@ -256,7 +256,7 @@ async function seedB(): Promise<Canary> {
 /** Tenant B's collections rows: one of every table (Phase 10 N4). */
 async function seedCollections(): Promise<Canary["collections"]> {
   const org = tenants.b.id;
-  const [run, task, account, commitment, request] = Array.from({ length: 5 }, () => randomUUID());
+  const [run, task, account, commitment, request, writeOff] = Array.from({ length: 6 }, () => randomUUID());
   await t.admin.execute(sql`insert into collections.collection_run (id, organization_id, as_of, trigger, summary) values (${run}, ${org}, '2025-01-01', 'manual', '{}'::jsonb)`);
   await t.admin.execute(sql`insert into collections.collection_task (id, organization_id, account_id, stage_key, stage_name, action, overdue_amount, days_overdue, oldest_due_on, run_id) values (${task}, ${org}, ${account}, 'canary', ${`${MARK} stage`}, 'collector_task', 5000, 30, '2024-12-01', ${run})`);
   await t.admin.execute(sql`insert into collections.collection_task_event (organization_id, task_id, kind, to_status, source) values (${org}, ${task}, 'created', 'open', 'system')`);
@@ -264,7 +264,9 @@ async function seedCollections(): Promise<Canary["collections"]> {
   await t.admin.execute(sql`insert into collections.commitment_installment (organization_id, commitment_id, no, due_on, amount) values (${org}, ${commitment}, 1, '2025-02-01', 5000)`);
   await t.admin.execute(sql`insert into collections.commitment_event (organization_id, commitment_id, kind, source) values (${org}, ${commitment}, 'created', 'api')`);
   await t.admin.execute(sql`insert into collections.service_request (id, organization_id, kind, mode, account_id, task_id, reason, requested_by_user_id) values (${request}, ${org}, 'disconnection', 'office', ${account}, ${task}, ${`${MARK} office`}, ${randomUUID()})`);
-  return { run: run!, task: task!, account: account!, commitment: commitment!, request: request! };
+  await t.admin.execute(sql`insert into collections.write_off_request (id, organization_id, kind, account_id, amount, reason_code, note, approval_id, requested_by_user_id) values (${writeOff}, ${org}, 'write_off', ${account}, 5000, 'UNCOLLECTABLE', ${`${MARK} write-off`}, ${randomUUID()}, ${randomUUID()})`);
+  await t.admin.execute(sql`insert into collections.write_off_event (organization_id, request_id, kind) values (${org}, ${writeOff}, 'requested')`);
+  return { run: run!, task: task!, account: account!, commitment: commitment!, request: request!, writeOff: writeOff! };
 }
 
 /** Tenant B's inventory rows: one of every table (Phase 10 N1), with stock in a store and in a crew's custody and a serial unit with a trail. */
@@ -1154,6 +1156,14 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "collections.reconnection.raise": (b) => [{ accountId: b.collections.account }],
   "collections.reconnection.recordManual": (b) => [{ accountId: b.collections.account, reason: "A reconnects B's account" }],
   "collections.requests.list": (b) => [undefined, { accountId: b.collections.account }, { open: true, kind: "disconnection" }],
+  "collections.writeOffs.reasons": () => [undefined, { kind: "write_off" }],
+  "collections.writeOffs.position": (b) => [{ accountId: b.collections.account }],
+  "collections.writeOffs.list": (b) => [undefined, { accountId: b.collections.account }, { kind: "penalty_waiver", limit: 5 }],
+  "collections.writeOffs.get": (b) => [{ id: b.collections.writeOff }],
+  "collections.writeOffs.request": (b) => [{ id: randomUUID(), kind: "write_off", accountId: b.collections.account, amount: 100n, reasonCode: "UNCOLLECTABLE", note: "A asks about B's account" }],
+  "collections.writeOffs.retryPost": (b) => [{ id: b.collections.writeOff }],
+  "collections.ageing.report": () => [undefined, { groupBy: ["zone", "category", "collector"], limit: 5 }],
+  "collections.ageing.export": () => [undefined, { groupBy: ["collector"] }],
   "collections.exclusions.forAccounts": (b) => [{ accountIds: [b.collections.account] }],
   "inventory.items.list": () => [undefined, { search: "CNB", belowReorder: true, kind: "consumable", active: true, limit: 5 }],
   "inventory.items.get": (b) => [{ id: b.inventory.item }, { id: b.inventory.serialItem }],
@@ -1363,7 +1373,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering, payments communications and migration table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(131);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(133);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {

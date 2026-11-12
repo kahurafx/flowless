@@ -35,6 +35,8 @@ describe("wiring", () => {
       "inventory.custody_on_meter_change",
       "inventory.remove_meter_on_disconnection",
       "collections.close_request_on_job_cancel",
+      "collections.apply_write_off_decision",
+      "collections.apply_penalty_waiver_decision",
       "kernel.webhooks.fan_out:payments.payment_recorded",
       "kernel.webhooks.fan_out:payments.payment_state_changed",
     ]);
@@ -83,7 +85,7 @@ describe("wiring", () => {
       "payments.reconciliation_items",
       "collections.collector_worklist",
     ]);
-    expect(approvals.map((a) => a.key)).toEqual(["accounts.write_off", "accounts.connection_survey", "billing.adjustment", "billing.correction", "payments.manual_receipt", "payments.receipt_cancellation"]);
+    expect(approvals.map((a) => a.key)).toEqual(["accounts.write_off", "accounts.connection_survey", "billing.adjustment", "billing.correction", "payments.manual_receipt", "payments.receipt_cancellation", "collections.write_off", "collections.penalty_waiver"]);
   });
 
   it("lists the kernel and module settings first, then each approval's policy", () => {
@@ -106,7 +108,7 @@ describe("wiring", () => {
   });
 
   it("registers Collections' settings and daily job", () => {
-    expect(settings.map((s) => s.key)).toEqual(expect.arrayContaining(["collections.rules", "collections.commitments", "collections.includeImportedArrears", "collections.reconnection"]));
+    expect(settings.map((s) => s.key)).toEqual(expect.arrayContaining(["collections.rules", "collections.commitments", "collections.includeImportedArrears", "collections.reconnection", "collections.writeOff", "collections.ageing"]));
     expect(jobs.map((j) => j.type)).toContain("collections.evaluate");
   });
 

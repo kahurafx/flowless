@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Transaction } from "./client";
-import { collectionTask, collectionTaskEvent, commitment, commitmentEvent, commitmentInstallment, serviceRequest } from "./schema";
+import { collectionTask, collectionTaskEvent, commitment, commitmentEvent, commitmentInstallment, serviceRequest, writeOffEvent, writeOffRequest } from "./schema";
 import { withTenant } from "./tenant";
 import { startTestDatabase, tenants, type TestDatabase } from "./testing";
 
@@ -161,5 +161,45 @@ describe("service requests (D-03)", () => {
   it("needs a work order for the work order mode and a reason for the office mode", async () => {
     await expect(asA((tx) => tx.insert(serviceRequest).values(request({ workOrderId: null })))).rejects.toMatchObject(pgError(/service_request_work_order/));
     await expect(asA((tx) => tx.insert(serviceRequest).values(request({ mode: "office", workOrderId: null })))).rejects.toMatchObject(pgError(/office_reason/));
+  });
+});
+
+describe("write-off requests (D-05)", () => {
+  const ask = (over: Partial<typeof writeOffRequest.$inferInsert> = {}) => ({
+    id: randomUUID(),
+    organizationId: tenants.a.id,
+    kind: "write_off" as const,
+    accountId: randomUUID(),
+    amount: 5000n,
+    reasonCode: "UNCOLLECTABLE",
+    note: "Gone",
+    approvalId: randomUUID(),
+    requestedByUserId: randomUUID(),
+    ...over,
+  });
+
+  it("isolates by organization, takes one decision, one posting and many failures, and is never edited or deleted", async () => {
+    const values = ask();
+    await asA((tx) => tx.insert(writeOffRequest).values(values));
+    expect(await asB((tx) => tx.select().from(writeOffRequest))).toEqual([]);
+    const log = (kind: "requested" | "approved" | "rejected" | "posted" | "post_failed") => ({ organizationId: tenants.a.id, requestId: values.id, kind });
+    await asA((tx) => tx.insert(writeOffEvent).values(log("requested")));
+    await asA((tx) => tx.insert(writeOffEvent).values(log("approved")));
+    await expect(asA((tx) => tx.insert(writeOffEvent).values(log("rejected")))).rejects.toMatchObject(pgError(/one_decision|duplicate key/));
+    await asA((tx) => tx.insert(writeOffEvent).values(log("post_failed")));
+    await asA((tx) => tx.insert(writeOffEvent).values(log("post_failed")));
+    await asA((tx) => tx.insert(writeOffEvent).values(log("posted")));
+    await expect(asA((tx) => tx.insert(writeOffEvent).values(log("posted")))).rejects.toMatchObject(pgError(/one_posted|duplicate key/));
+    await expect(asA((tx) => tx.execute(sql`update collections.write_off_request set amount = 1 where id = ${values.id}`))).rejects.toMatchObject(pgError(/permission denied/));
+    await expect(asA((tx) => tx.execute(sql`delete from collections.write_off_event where request_id = ${values.id}`))).rejects.toMatchObject(pgError(/permission denied/));
+  });
+
+  it("refuses a non-positive amount, an unknown kind, a second request on one approval and an event for another tenant's request", async () => {
+    await expect(asA((tx) => tx.insert(writeOffRequest).values(ask({ amount: 0n })))).rejects.toMatchObject(pgError(/amount_positive/));
+    await expect(asA((tx) => tx.execute(sql`insert into collections.write_off_request (id, organization_id, kind, account_id, amount, reason_code, note, approval_id, requested_by_user_id) values (${randomUUID()}, ${tenants.a.id}, 'gift', ${randomUUID()}, 5, 'X', 'x', ${randomUUID()}, ${randomUUID()})`))).rejects.toMatchObject(pgError(/kind_valid/));
+    const first = ask();
+    await asA((tx) => tx.insert(writeOffRequest).values(first));
+    await expect(asA((tx) => tx.insert(writeOffRequest).values(ask({ approvalId: first.approvalId })))).rejects.toMatchObject(pgError(/approval_once|duplicate key/));
+    await expect(asB((tx) => tx.insert(writeOffEvent).values({ organizationId: tenants.b.id, requestId: first.id, kind: "requested" }))).rejects.toMatchObject(pgError(/foreign key|request_fk/));
   });
 });
