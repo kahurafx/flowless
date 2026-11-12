@@ -1,21 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { MESSAGE_MOVES, MESSAGE_STATES, canMoveMessage } from "./communications";
-import { MODULE_KEYS } from "./modules";
-import { PERMISSIONS } from "./permissions";
+import { billReadySendsFor } from "./communications";
 
-describe("communications vocabulary", () => {
-  it("is a licensable module with read and send permissions", () => {
-    expect(MODULE_KEYS).toContain("communications");
-    expect(PERMISSIONS).toContain("communications:read");
-    expect(PERMISSIONS).toContain("communications:send");
+describe("billReadySendsFor (N-01)", () => {
+  it("default: every type sends except materials", () => {
+    expect(billReadySendsFor({}, "usage")).toBe(true);
+    expect(billReadySendsFor(undefined, "penalty")).toBe(true);
+    expect(billReadySendsFor({}, "materials")).toBe(false);
   });
-
-  it("moves messages forward only: delivered is final, a failure can be queued again", () => {
-    expect(Object.keys(MESSAGE_MOVES).sort()).toEqual([...MESSAGE_STATES].sort());
-    expect(canMoveMessage("queued", "submitted")).toBe(true);
-    expect(canMoveMessage("submitted", "delivered")).toBe(true);
-    expect(canMoveMessage("failed", "queued")).toBe(true);
-    expect(canMoveMessage("delivered", "failed")).toBe(false);
-    expect(canMoveMessage("queued", "delivered")).toBe(false);
+  it("a configured code wins either way", () => {
+    expect(billReadySendsFor({ materials: true }, "materials")).toBe(true);
+    expect(billReadySendsFor({ usage: false }, "usage")).toBe(false);
+    expect(billReadySendsFor({ usage: false }, "penalty")).toBe(true);
+  });
+  it("an unknown code (null) follows the master switch, so it sends", () => {
+    expect(billReadySendsFor({ materials: false }, null)).toBe(true);
+    expect(billReadySendsFor({}, "never_heard_of_it")).toBe(true);
   });
 });

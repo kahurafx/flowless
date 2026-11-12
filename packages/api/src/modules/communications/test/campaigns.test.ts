@@ -75,14 +75,16 @@ interface BillSpec {
   phone: string | null;
   /** false: the cycle has no invoice for this account (excluded). */
   invoice?: boolean;
+  /** The invoice type of the document (default: a type Tariffs does not know). */
+  typeId?: string;
 }
 /** A billing cycle with its expected accounts and invoices, written the way Billing's own tables hold them. */
 async function billCycle(specs: BillSpec[]) {
   const cycle = randomUUID();
-  const accounts: { id: string; phone: string | null; invoiceId: string | null }[] = [];
+  const accounts: { id: string; phone: string | null; invoiceId: string | null; typeId: string }[] = [];
   for (const spec of specs) {
     const account = await person(spec.phone);
-    accounts.push({ id: account.id, phone: spec.phone, invoiceId: spec.invoice === false ? null : randomUUID() });
+    accounts.push({ id: account.id, phone: spec.phone, invoiceId: spec.invoice === false ? null : randomUUID(), typeId: spec.typeId ?? randomUUID() });
   }
   await t.admin.transaction(async (tx) => {
     await tx.execute(sql`insert into billing.cycle (id, organization_id, period, cycle_date, route_id) values (${cycle}, ${A}, '2026-10', ${`2026-10-${10 + (n % 15)}`}, ${randomUUID()})`);
@@ -92,7 +94,7 @@ async function billCycle(specs: BillSpec[]) {
       if (a.invoiceId) {
         const seq = ++n + 1000;
         await tx.execute(sql`insert into billing.document (id, organization_id, kind, invoice_type_id, number, number_sequence, account_id, currency, total, line_count, issued_on, idempotency_key)
-          values (${a.invoiceId}, ${A}, 'invoice', ${randomUUID()}, ${`INV-${seq}`}, ${seq}, ${a.id}, 'KES', 150, 1, '2026-10-31', ${`camp-${a.invoiceId}`})`);
+          values (${a.invoiceId}, ${A}, 'invoice', ${a.typeId}, ${`INV-${seq}`}, ${seq}, ${a.id}, 'KES', 150, 1, '2026-10-31', ${`camp-${a.invoiceId}`})`);
         await tx.execute(sql`insert into billing.document_line (organization_id, document_id, position, line_type, description, amount, charge_item_amount_id) values (${A}, ${a.invoiceId}, 0, 'standing', 'Standing', 150, ${randomUUID()})`);
         await tx.execute(sql`insert into billing.cycle_outcome (organization_id, cycle_id, account_id, outcome, document_id, amount) values (${A}, ${cycle}, ${a.id}, 'billed', ${a.invoiceId}, 150)`);
       } else {
@@ -101,6 +103,15 @@ async function billCycle(specs: BillSpec[]) {
     }
   });
   return { cycle, accounts };
+}
+
+async function invoiceTypes() {
+  const out: Record<string, string> = {};
+  for (const code of ["usage", "materials", "penalty"]) {
+    await t.admin.execute(sql`insert into tariffs.invoice_type (organization_id, code, name, applies_to) values (${A}, ${code}, ${code}, 'account') on conflict (organization_id, code) do nothing`);
+    out[code] = (await rows(sql`select id from tariffs.invoice_type where organization_id = ${A} and code = ${code}`))[0]!.id;
+  }
+  return out as Record<"usage" | "materials" | "penalty", string>;
 }
 
 const create = (cycleId: string, name = "November bills") => callerFor(t, owner).communications.campaigns.create({ kind: "bill_ready", name, cycleId });
@@ -258,6 +269,38 @@ describe("bill campaign (N-03)", () => {
     expect(v.counts).toMatchObject({ expected: 2, generated: 0 });
     expect(Object.values(reasons(v))).toEqual(["trigger_disabled", "trigger_disabled"]);
     expect(await messagesFor(accounts.map((a) => a.invoiceId!))).toHaveLength(0);
+  });
+
+  it("skips invoice types switched off (materials by default) without counting them as expected, failed or missing (N-01)", async () => {
+    const types = await invoiceTypes();
+    const { cycle, accounts } = await billCycle([{ phone: nextPhone(), typeId: types.usage }, { phone: nextPhone(), typeId: types.materials }, { phone: nextPhone(), typeId: types.penalty }]);
+    const [monthly, materials, penalty] = accounts as [(typeof accounts)[number], (typeof accounts)[number], (typeof accounts)[number]];
+    const caller = callerFor(t, owner);
+    const created = await create(cycle);
+    expect(created.expected).toBe(3);
+    await caller.communications.campaigns.run({ campaignId: created.id });
+    await run();
+    let v = await view(created.id);
+    expect(v.campaign.status).toBe("completed");
+    expect(v.counts).toMatchObject({ expected: 2, generated: 2, skippedInvoiceType: 1, unreached: 0 });
+    expect(v.unreached).toEqual([]);
+    expect(await messagesFor([monthly.invoiceId!, penalty.invoiceId!])).toHaveLength(2);
+    expect(await messagesFor([materials.invoiceId!])).toHaveLength(0);
+    expect(await rows(sql`select 1 from communications.fallback_queue where organization_id = ${A} and subject_ref = ${materials.invoiceId!}`)).toHaveLength(0);
+    // The run's own summary and a re-run: skipped, nothing sent twice.
+    const summary = await runCampaign(ctx, created.id);
+    expect(summary).toMatchObject({ requested: 0, existing: 2, skippedInvoiceType: 1 });
+
+    // The organization turns materials on and the penalty type off: the rule follows the setting as it is now.
+    await setSetting("communications.triggers", { billReady: { enabled: true, invoiceTypes: { materials: true, penalty: false } }, readingReminder: { enabled: true } });
+    const second = await create(cycle, "Second");
+    await caller.communications.campaigns.run({ campaignId: second.id });
+    await run();
+    v = await view(second.id);
+    expect(v.counts).toMatchObject({ expected: 3, generated: 3, skippedInvoiceType: 0 });
+    expect(await messagesFor([materials.invoiceId!])).toHaveLength(1);
+    // The penalty message already exists, so it still counts; nothing is unreached.
+    expect(v.unreached).toEqual([]);
   });
 
   it("a cancelled campaign cannot run; permissions and licences are enforced", async () => {

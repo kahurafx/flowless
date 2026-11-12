@@ -199,6 +199,69 @@ describe("bill trigger (N-01)", () => {
   });
 });
 
+describe("bill trigger per invoice type (N-01)", () => {
+  async function types() {
+    const out: Record<string, string> = {};
+    for (const code of ["usage", "materials", "penalty"]) {
+      await t.admin.execute(sql`insert into tariffs.invoice_type (organization_id, code, name, applies_to) values (${A}, ${code}, ${code}, 'account') on conflict (organization_id, code) do nothing`);
+      out[code] = (await rows(sql`select id from tariffs.invoice_type where organization_id = ${A} and code = ${code}`))[0]!.id;
+    }
+    return out as Record<"usage" | "materials" | "penalty", string>;
+  }
+
+  it("sends monthly bills, not materials, by default; the organization's choices win; replay decides the same", async () => {
+    await setEntitlements(t.app, A, ["communications", "accounts", "tariffs"]);
+    const ty = await types();
+    const account = await customer("0733111222");
+    await setTriggers({});
+    const monthly = invoiceIssued(account.id, { invoiceTypeId: ty.usage });
+    const materials = invoiceIssued(account.id, { invoiceTypeId: ty.materials });
+    const penalty = invoiceIssued(account.id, { invoiceTypeId: ty.penalty });
+    for (const e of [monthly, materials, penalty, materials]) await e.publish();
+    await run();
+    expect(await messagesOf(monthly.documentId)).toHaveLength(1);
+    expect(await messagesOf(penalty.documentId)).toHaveLength(1);
+    expect(await messagesOf(materials.documentId)).toHaveLength(0);
+    // Skipped quietly: no fallback entry, no exception.
+    expect(await fallbacksOf(materials.documentId)).toHaveLength(0);
+
+    // Stored settings that predate the field still read the same (backward compatible).
+    await setTriggers({ billReady: { enabled: true }, readingReminder: { enabled: true } });
+    const again = invoiceIssued(account.id, { invoiceTypeId: ty.materials });
+    await again.publish();
+    await run();
+    expect(await messagesOf(again.documentId)).toHaveLength(0);
+
+    // Materials on, penalty off.
+    await setTriggers({ billReady: { enabled: true, invoiceTypes: { materials: true, penalty: false } } });
+    const onMaterials = invoiceIssued(account.id, { invoiceTypeId: ty.materials });
+    const offPenalty = invoiceIssued(account.id, { invoiceTypeId: ty.penalty });
+    await onMaterials.publish();
+    await offPenalty.publish();
+    await run();
+    expect(await messagesOf(onMaterials.documentId)).toHaveLength(1);
+    expect(await messagesOf(offPenalty.documentId)).toHaveLength(0);
+
+    // The master switch still wins over a type switched on.
+    await setTriggers({ billReady: { enabled: false, invoiceTypes: { usage: true } } });
+    const masterOff = invoiceIssued(account.id, { invoiceTypeId: ty.usage });
+    await masterOff.publish();
+    await run();
+    expect(await messagesOf(masterOff.documentId)).toHaveLength(0);
+    await setTriggers({});
+    await setEntitlements(t.app, A, ["communications", "accounts"]);
+  });
+
+  it("an unknown invoice type id, or Tariffs not licensed, follows the master switch", async () => {
+    const account = await customer("0733111444");
+    await setTriggers({});
+    const unknown = invoiceIssued(account.id);
+    await unknown.publish();
+    await run();
+    expect(await messagesOf(unknown.documentId)).toHaveLength(1);
+  });
+});
+
 describe("reading reminder trigger (N-06)", () => {
   it("sends one reminder per service point and cycle when Metering asks for a self-reading", async () => {
     const account = await customer("0733111222");
