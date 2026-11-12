@@ -170,13 +170,19 @@ export async function listCommitments(tx: Transaction, f: z.infer<typeof commitm
 /** Staff withdraw a commitment (the customer retracted, or it was entered by mistake). */
 export async function cancelCommitment(env: UserActionEnv, input: { id: string; note: string }) {
   const { tx } = env;
-  const [row] = await tx.select().from(commitment).where(eq(commitment.id, input.id)).for("update");
+  const [row] = await tx.select().from(commitment).where(eq(commitment.id, input.id));
   if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Commitment not found" });
   const [loaded] = await loadMany(tx, [row]);
   const status = statusOf([...loaded!.events].reverse());
   if (status === "cancelled") return getCommitment(tx, row.id);
   if (status !== "active") throw new TRPCError({ code: "PRECONDITION_FAILED", message: `The commitment is already ${status}` });
-  await tx.insert(commitmentEvent).values({ organizationId: env.organizationId, commitmentId: row.id, kind: "cancelled", note: tidy(input.note), actorUserId: env.actor.userId, source: env.source });
+  try {
+    await tx.transaction((sp) => sp.insert(commitmentEvent).values({ organizationId: env.organizationId, commitmentId: row.id, kind: "cancelled", note: tidy(input.note), actorUserId: env.actor.userId, source: env.source }));
+  } catch (error) {
+    // The terminal event is unique: a default or completion that raced us won.
+    if (isUniqueViolation(error)) throw new TRPCError({ code: "CONFLICT", message: "The commitment just changed; look again" });
+    throw error;
+  }
   await env.audit({ action: "collections.commitment_cancel", subjectType: "commitment", subjectId: row.id, before: { status }, after: { status: "cancelled", note: input.note } });
   await env.publish(commitmentClosed, { commitmentId: row.id, accountId: row.accountId, status: "cancelled" });
   return getCommitment(tx, row.id);

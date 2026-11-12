@@ -114,6 +114,27 @@ export const CATALOG: readonly CatalogEntry[] = [
       sw: "Mpendwa {{name}}, ni wakati wa kusoma mita yako ya maji, akaunti {{accountNumber}}. Tafadhali tutumie usomaji wako.",
     },
   },
+  // Collections (Phase 10 N4, D-01): the stage actions `reminder` and `final_notice` send these through notify().
+  {
+    key: "collections.reminder",
+    label: "Overdue reminder",
+    purpose: "reminder",
+    placeholders: { name: "Wanjiru Kamau", accountNumber: "MJ-00123", amount: "1250.00", currency: "KES", daysOverdue: "9" },
+    defaults: {
+      en: "Dear {{name}}, account {{accountNumber}} has {{currency}} {{amount}} overdue for {{daysOverdue}} days. Please pay to avoid disconnection.",
+      sw: "Mpendwa {{name}}, akaunti {{accountNumber}} ina deni la {{currency}} {{amount}} la siku {{daysOverdue}}. Tafadhali lipa ili kuepuka kukatiwa maji.",
+    },
+  },
+  {
+    key: "collections.final_notice",
+    label: "Final notice before disconnection",
+    purpose: "disconnection_notice",
+    placeholders: { name: "Wanjiru Kamau", accountNumber: "MJ-00123", amount: "1250.00", currency: "KES", daysOverdue: "25" },
+    defaults: {
+      en: "FINAL NOTICE: {{name}}, account {{accountNumber}} owes {{currency}} {{amount}}, overdue {{daysOverdue}} days. Pay now or your supply will be disconnected.",
+      sw: "TAHADHARI YA MWISHO: {{name}}, akaunti {{accountNumber}} inadaiwa {{currency}} {{amount}}, siku {{daysOverdue}}. Lipa sasa au maji yako yatakatwa.",
+    },
+  },
 ];
 
 export const catalogEntry = (key: string) => CATALOG.find((c) => c.key === key);

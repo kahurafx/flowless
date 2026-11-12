@@ -99,6 +99,11 @@ describe("wiring", () => {
     expect(settings.map((s) => s.key)).toEqual(expect.arrayContaining(["communications.wallet", "communications.reminderFee"]));
   });
 
+  it("registers Collections' settings and daily job", () => {
+    expect(settings.map((s) => s.key)).toEqual(expect.arrayContaining(["collections.rules", "collections.commitments", "collections.includeImportedArrears"]));
+    expect(jobs.map((j) => j.type)).toContain("collections.evaluate");
+  });
+
   it("registers Inventory's valuation setting", () => {
     expect(settings.map((s) => s.key)).toContain("inventory.valuation");
     expect(settings.map((s) => s.key)).toContain("inventory.consistency");
