@@ -20,6 +20,14 @@ export async function getPolicySettings(area: Area) {
     listPeople(),
     area === "metering" ? api.hierarchy.areas({}) : Promise.resolve([]),
   ]);
+  // N-01: the organization's invoice types, for the per-type bill message switches (none without Tariffs or its read permission).
+  const invoiceTypes: { code: string; name: string }[] =
+    area === "communications"
+      ? await api.tariffs.invoiceTypes.list().then(
+          (rows) => rows.filter((r) => r.active).map((r) => ({ code: r.code, name: r.name })),
+          () => [],
+        )
+      : [];
   const timeZone = session.organization.settings.timeZone;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const now = Date.now();
@@ -56,6 +64,7 @@ export async function getPolicySettings(area: Area) {
     currency: session.organization.settings.currency,
     locale: session.organization.settings.locale,
     timeZone,
+    invoiceTypes,
     dmas: areas.filter((a) => a.level === "dma" && !a.archivedAt).map((a) => ({ value: a.id, label: a.name })),
   };
 }

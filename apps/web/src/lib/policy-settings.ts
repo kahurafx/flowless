@@ -1,4 +1,4 @@
-import { DISPOSITIONS, READING_OUTCOMES, type Disposition, type ReadingOutcome } from "@flowless/shared-types";
+import { DISPOSITIONS, READING_OUTCOMES, billReadySendsFor, type Disposition, type ReadingOutcome } from "@flowless/shared-types";
 import { amountText, parseAmount } from "./money-input";
 import type { FormResult } from "./account-settings";
 
@@ -426,6 +426,33 @@ function unsetPath(target: Record<string, unknown>, path: string) {
   }
   delete chain[chain.length - 1]![parts[parts.length - 1]!];
   for (let i = chain.length - 1; i > 0; i -= 1) if (Object.keys(chain[i]!).length === 0) delete chain[i - 1]![parts[i - 1]!];
+}
+
+/** An invoice type the organization has (code and name), as the triggers form lists them. */
+export interface InvoiceTypeChoice {
+  code: string;
+  name: string;
+}
+
+/**
+ * N-01: `communications.triggers` with one switch per invoice type under "send a message when a bill is issued".
+ * The fields are `billReady.invoiceTypes.<code>`; codes are lower-case words and underscores, so the dotted path is safe.
+ */
+export function triggersSpecFor(spec: PolicySpec, types: readonly InvoiceTypeChoice[]): PolicySpec {
+  if (spec.key !== POLICY_KEYS.communicationsTriggers || types.length === 0) return spec;
+  const at = spec.fields.findIndex((f) => f.path === "billReady.enabled") + 1;
+  const perType: FieldSpec[] = types.map((t) => ({ path: `billReady.invoiceTypes.${t.code}`, label: `Bills of type "${t.name}" (${t.code})`, kind: "bool" }));
+  return { ...spec, fields: [...spec.fields.slice(0, at), ...perType, ...spec.fields.slice(at)] };
+}
+
+/** The stored value with each listed invoice type's effective choice filled in (a type never configured shows its default). */
+export function triggersValueFor(value: unknown, types: readonly InvoiceTypeChoice[]): unknown {
+  if (!isObject(value) || types.length === 0) return value;
+  const billReady = isObject(value.billReady) ? value.billReady : {};
+  const stored = isObject(billReady.invoiceTypes) ? (billReady.invoiceTypes as Record<string, boolean>) : {};
+  const effective = { ...stored };
+  for (const t of types) effective[t.code] = billReadySendsFor(stored, t.code);
+  return { ...value, billReady: { ...billReady, invoiceTypes: effective } };
 }
 
 /** The text each field of a setting starts with. */

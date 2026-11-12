@@ -11,15 +11,19 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   DISPOSITION_LABELS,
   OUTCOME_FIELD_LABELS,
+  POLICY_KEYS,
   POLICY_SPECS,
   emptySchedule,
   outcomesFromForm,
   outcomesToForm,
   schedulesFromForm,
   schedulesToForm,
+  triggersSpecFor,
+  triggersValueFor,
   valueFromForm,
   valueToForm,
   type FieldSpec,
+  type InvoiceTypeChoice,
   type OutcomeForm,
   type ScheduleRow,
 } from "@/lib/policy-settings";
@@ -74,8 +78,10 @@ export interface PolicyChoices {
 }
 
 /** A setting described by `POLICY_SPECS`: its fields, saved as a new version (K-10). */
-export function PolicySettingForm({ settingKey, meta, value, frame, choices }: { settingKey: string; meta: SettingMeta; value: unknown; frame: FormFrame; choices?: PolicyChoices }) {
-  const spec = POLICY_SPECS[settingKey]!;
+export function PolicySettingForm({ settingKey, meta, value: stored, frame, choices, invoiceTypes = [] }: { settingKey: string; meta: SettingMeta; value: unknown; frame: FormFrame; choices?: PolicyChoices; invoiceTypes?: readonly InvoiceTypeChoice[] }) {
+  // The triggers setting lists the organization's invoice types (N-01); every other setting is as its spec says.
+  const spec = triggersSpecFor(POLICY_SPECS[settingKey]!, invoiceTypes);
+  const value = settingKey === POLICY_KEYS.communicationsTriggers ? triggersValueFor(stored, invoiceTypes) : stored;
   const draft = useDraft(valueToForm(spec, value, frame.currency));
   return (
     <SettingShell

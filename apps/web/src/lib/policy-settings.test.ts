@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { POLICY_KEYS, POLICY_SPECS, outcomesFromForm, outcomesToForm, schedulesFromForm, schedulesToForm, summarizePolicy, valueFromForm, valueToForm } from "./policy-settings";
+import { POLICY_KEYS, POLICY_SPECS, triggersSpecFor, triggersValueFor, outcomesFromForm, outcomesToForm, schedulesFromForm, schedulesToForm, summarizePolicy, valueFromForm, valueToForm } from "./policy-settings";
 
 // The defaults the API registers (packages/api/src/modules/billing and metering settings).
 const DEFAULTS: Record<string, unknown> = {
@@ -75,6 +75,26 @@ describe("policy settings forms", () => {
     const fee = POLICY_SPECS[POLICY_KEYS.communicationsReminderFee]!;
     expect(valueFromForm(fee, { ...valueToForm(fee, DEFAULTS[POLICY_KEYS.communicationsReminderFee], "KES"), enabled: "true" }, "KES").ok).toBe(false);
     expect(valueFromForm(fee, { ...valueToForm(fee, DEFAULTS[POLICY_KEYS.communicationsReminderFee], "KES"), enabled: "true", amount: "150" }, "KES")).toMatchObject({ ok: true, value: { enabled: true, amount: 150 } });
+  });
+
+  it("the triggers setting lists each invoice type, shows materials off by default and stores the choices (N-01)", () => {
+    const types = [
+      { code: "usage", name: "Monthly usage" },
+      { code: "materials", name: "Materials" },
+    ];
+    const spec = triggersSpecFor(POLICY_SPECS[POLICY_KEYS.communicationsTriggers]!, types);
+    expect(spec.fields.map((f) => f.path).slice(0, 4)).toEqual(["billReady.enabled", "billReady.invoiceTypes.usage", "billReady.invoiceTypes.materials", "readingReminder.enabled"]);
+    // A stored value that predates the field (no invoiceTypes): usage on, materials off.
+    const stored = DEFAULTS[POLICY_KEYS.communicationsTriggers];
+    const form = valueToForm(spec, triggersValueFor(stored, types), "KES");
+    expect(form["billReady.invoiceTypes.usage"]).toBe("true");
+    expect(form["billReady.invoiceTypes.materials"]).toBe("false");
+    // Turn materials on, usage off, and keep a code the form does not list.
+    const base = { ...(stored as object), billReady: { enabled: true, invoiceTypes: { legacy_type: false } } };
+    const result = valueFromForm(spec, { ...form, "billReady.invoiceTypes.materials": "true", "billReady.invoiceTypes.usage": "false" }, "KES", base);
+    expect(result).toMatchObject({ ok: true, value: { billReady: { enabled: true, invoiceTypes: { legacy_type: false, materials: true, usage: false } } } });
+    // Without invoice types (no Tariffs) the spec and value are unchanged.
+    expect(triggersSpecFor(POLICY_SPECS[POLICY_KEYS.communicationsTriggers]!, [])).toBe(POLICY_SPECS[POLICY_KEYS.communicationsTriggers]);
   });
 
   it("the complaints setting edits its numbers and keeps the categories it does not edit", () => {

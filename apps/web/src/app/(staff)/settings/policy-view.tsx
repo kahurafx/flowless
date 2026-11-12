@@ -22,7 +22,7 @@ async function Settings({ area }: { area: "billing" | "metering" | "payments" | 
         if (key === POLICY_KEYS.meteringOutcomes) return <OutcomesSettingForm key={formKey} meta={metaOf(s)} value={s.value} frame={frame} />;
         if (key === POLICY_KEYS.portalComplaints) return <ComplaintsSettingForm key={formKey} meta={metaOf(s)} value={s.value} frame={frame} />;
         if (key === POLICY_KEYS.meteringBulk) return <BulkSchedulesForm key={formKey} meta={metaOf(s)} value={s.value} frame={frame} dmas={data.dmas} />;
-        return <PolicySettingForm key={formKey} settingKey={key} meta={metaOf(s)} value={s.value} frame={frame} />;
+        return <PolicySettingForm key={formKey} settingKey={key} meta={metaOf(s)} value={s.value} frame={frame} invoiceTypes={data.invoiceTypes} />;
       })}
     </div>
   );
