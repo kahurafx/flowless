@@ -36,6 +36,10 @@ export const POLICY_KEYS = {
   inventoryValuation: "inventory.valuation",
   inventoryConsistency: "inventory.consistency",
   inventoryMaterialCharging: "inventory.materialCharging",
+  collectionsRules: "collections.rules",
+  collectionsCommitments: "collections.commitments",
+  collectionsReconnection: "collections.reconnection",
+  collectionsImported: "collections.includeImportedArrears",
 } as const;
 export const POLICY_KEY_LIST: readonly string[] = Object.values(POLICY_KEYS);
 export const BILLING_KEYS = [POLICY_KEYS.billingPolicy, POLICY_KEYS.billingCycle, POLICY_KEYS.billingReview, POLICY_KEYS.billingCorrections, POLICY_KEYS.revenueProtection] as const;
@@ -372,6 +376,22 @@ export const POLICY_SPECS: Record<string, PolicySpec> = {
       { path: "claim.ttlHours", label: "Claim code valid for (hours)", kind: "int", min: 1, max: 720 },
       { path: "claim.requireOtp", label: "Redeeming a claim code also needs a one-time code", kind: "bool", hint: "Applies when Communications is licensed." },
     ],
+  },
+  [POLICY_KEYS.collectionsReconnection]: {
+    key: POLICY_KEYS.collectionsReconnection,
+    title: "Reconnection fee",
+    description: "Whether a reconnection carries a fee, charged through Billing as a one-off charge (D-03). Off by default. With the fee on, the charge item and invoice type must exist; if either is missing the reconnection still happens and an exception asks the office to charge it by hand.",
+    fields: [
+      { path: "fee.enabled", label: "Charge a reconnection fee", kind: "bool" },
+      { path: "fee.chargeItemCode", label: "Charge item code", kind: "text", nullable: true, hint: "A Tariffs charge item, by code." },
+      { path: "fee.invoiceTypeCode", label: "Invoice type code", kind: "text", nullable: true, hint: "The Tariffs invoice type the fee is numbered under." },
+    ],
+  },
+  [POLICY_KEYS.collectionsImported]: {
+    key: POLICY_KEYS.collectionsImported,
+    title: "Imported legacy arrears",
+    description: "Off by default: invoices, balances and adjustments imported from the legacy system start no collection stage, send no reminder and never reach the disconnection list. Rules look at what the platform billed itself, by amount and by date. Switch it on only after the imported balances have been reconciled and accepted; then the imported balance and its oldest due date count like any other arrears.",
+    fields: [{ path: "enabled", label: "Collect imported legacy arrears", kind: "bool", hint: "Takes effect at the next run." }],
   },
 };
 
