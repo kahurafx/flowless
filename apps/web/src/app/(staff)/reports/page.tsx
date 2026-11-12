@@ -45,7 +45,7 @@ async function Reports({ searchParams }: { searchParams: PageProps<"/reports">["
             ))}
           </nav>
           {chosen ? (
-            <ReportViewer key={chosen.key} report={chosen} canExport={data.canExport} currency={data.currency} locale={data.locale} timeZone={data.timeZone} />
+            <ReportViewer key={chosen.key} report={chosen} people={data.people} canExport={data.canExport} currency={data.currency} locale={data.locale} timeZone={data.timeZone} />
           ) : (
             <p className="text-sm text-muted-foreground">Choose a report to set its filters and run it.</p>
           )}

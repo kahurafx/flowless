@@ -42,6 +42,8 @@ export async function getCustomerPage(id: string) {
     customer,
     duplicates,
     canEdit: session.access.permissions.includes("accounts:update"),
+    // Claim codes and linked phones (U-01): portal licensed, `portal:manage` and no area or route limit (the portal's staff calls are organization-wide).
+    canPortal: session.organization.entitlements.includes("portal") && session.access.permissions.includes("portal:manage") && session.access.scope.kind === "all",
     locale: session.organization.settings.locale,
   };
 }

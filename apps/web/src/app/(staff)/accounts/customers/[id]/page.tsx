@@ -28,14 +28,23 @@ export default function CustomerPage({ params }: PageProps<"/accounts/customers/
 
 async function Customer({ params }: { params: PageProps<"/accounts/customers/[id]">["params"] }) {
   const { id } = await params;
-  const { customer, duplicates, canEdit } = await getCustomerPage(id);
+  const { customer, duplicates, canEdit, canPortal } = await getCustomerPage(id);
   return (
     <>
       <PageHeader
         eyebrow={customerTypeLabel[customer.type]}
         title={customer.name}
         description={[customer.nationalId, customer.registrationNumber, customer.language].filter(Boolean).join(" · ") || undefined}
-        actions={canEdit && <EditCustomer customer={customer} />}
+        actions={
+          <>
+            {canPortal && (
+              <Button variant="outline" render={<Link href={`/portal-admin/customers/${customer.id}`} />}>
+                Portal access
+              </Button>
+            )}
+            {canEdit && <EditCustomer customer={customer} />}
+          </>
+        }
       />
       <div className="grid gap-6">
         {duplicates.length > 0 && (

@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { listPeople } from "./people";
 import { getApi, requirePermission } from "./session";
 
 /**
@@ -9,7 +10,7 @@ export async function getReportsPage() {
   await connection();
   const session = await requirePermission("reports:read");
   const { api } = await getApi();
-  const reports = await api.reports.list();
+  const [reports, people] = await Promise.all([api.reports.list(), listPeople()]);
   return {
     reports: reports.map((r) => ({
       key: r.key,
@@ -20,6 +21,8 @@ export async function getReportsPage() {
       rowCap: r.rowCap,
       exportRowCap: r.exportRowCap,
     })),
+    /** Member names for columns that carry a user id (the reader in Reader quality). */
+    people,
     canExport: session.access.permissions.includes("reports:export"),
     currency: session.organization.settings.currency,
     locale: session.organization.settings.locale,

@@ -181,6 +181,23 @@ function ExceptionDetail({
       ) : (
         canAct && <ExceptionActions row={row} members={members} />
       )}
+      {row.subject.kind === "complaint" && (
+        <div className="mt-auto p-4">
+          <Button className="w-full" render={<Link href={`/complaints/${encodeURIComponent(row.subject.ref)}`} />}>
+            Open complaint
+            <ArrowUpRightIcon />
+          </Button>
+        </div>
+      )}
+      {/* The subject is the customer's reading, not the case, and nothing looks a case up by reading: open the queue. */}
+      {row.type === "READING_DISAGREEMENT" && (
+        <div className="mt-auto p-4">
+          <Button className="w-full" render={<Link href="/metering/disagreements" />}>
+            Open reading disagreements
+            <ArrowUpRightIcon />
+          </Button>
+        </div>
+      )}
       {row.subject.kind === "account" && (
         <div className="mt-auto p-4">
           <Button className="w-full" render={<Link href={`/accounts/${encodeURIComponent(row.subject.ref)}`} />}>

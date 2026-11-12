@@ -25,7 +25,7 @@ interface Result {
  * downloads the same parameters as CSV or Excel (the export has its own, larger cap).
  * Ids in the filters and the result are not resolved to names yet.
  */
-export function ReportViewer({ report, canExport, currency, locale, timeZone }: { report: ReportDescription & { rowCap: number; exportRowCap: number }; canExport: boolean; currency: string; locale: string; timeZone: string }) {
+export function ReportViewer({ report, people, canExport, currency, locale, timeZone }: { report: ReportDescription & { rowCap: number; exportRowCap: number }; people: { id: string; name: string }[]; canExport: boolean; currency: string; locale: string; timeZone: string }) {
   const [form, setForm] = useState<ReportForm>(() => emptyReportForm(report));
   const [result, setResult] = useState<Result | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
@@ -180,7 +180,7 @@ export function ReportViewer({ report, canExport, currency, locale, timeZone }: 
                     <TableRow key={i}>
                       {result.columns.map((c) => (
                         <TableCell key={c.key} className={isNumeric(c) ? "text-right tabular" : undefined}>
-                          {formatCell(row[c.key], c, currency, locale, timeZone)}
+                          {c.key === "readerUserId" ? (people.find((p) => p.id === row[c.key])?.name ?? formatCell(row[c.key], c, currency, locale, timeZone)) : formatCell(row[c.key], c, currency, locale, timeZone)}
                         </TableCell>
                       ))}
                     </TableRow>
