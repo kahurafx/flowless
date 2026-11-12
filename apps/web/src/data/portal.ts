@@ -123,6 +123,7 @@ export async function getComplaintPage(id: string) {
     categoryLabel: categories.find((c) => c.key === complaint.category)?.label ?? complaint.category,
     accountNumber: complaint.accountId ? (labels.get(complaint.accountId)?.number ?? null) : null,
     people,
+    myId: session.user.id,
     ...frame(session),
   };
 }
