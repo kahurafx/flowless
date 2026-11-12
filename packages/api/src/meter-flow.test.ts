@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { setEntitlements } from "../../../kernel/entitlement-store";
-import { drainOutbox } from "../../../kernel/events";
-import { consumers } from "../../../wiring";
-import { expectCode, setupMeteringEnv, type MeteringEnv } from "../../metering/test/test-support";
-import { checkMeterConsistency, consistencyFindings, sweepMeterConsistency } from "../index";
-import { systemEnv } from "../../../kernel/action-env";
+import { setEntitlements } from "./kernel/entitlement-store";
+import { drainOutbox } from "./kernel/events";
+import { consumers } from "./wiring";
+import { expectCode, setupMeteringEnv, type MeteringEnv } from "./modules/metering/test/test-support";
+import { checkMeterConsistency, consistencyFindings, sweepMeterConsistency } from "./modules/inventory";
+import { systemEnv } from "./kernel/action-env";
 import { withTenant } from "@flowless/db";
 
 let env: MeteringEnv;
