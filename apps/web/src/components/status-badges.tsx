@@ -79,6 +79,8 @@ export const exceptionTypeLabel: Record<ExceptionType, string> = {
   METER_JOB_NOT_APPLIED: "Meter job not applied",
   METER_CONSISTENCY: "Meter and service mismatch",
   MATERIAL_CHARGE_FAILED: "Material charge failed",
+  SERVICE_JOB_NOT_APPLIED: "Service job not applied",
+  DISCONNECTION_NOT_EXECUTED: "Disconnection not carried out",
   UNMATCHED_PAYMENT: "Unmatched payment",
   UNDELIVERED_MESSAGE: "Undelivered message",
   STALE_ACTIVATION: "Stale activation",
