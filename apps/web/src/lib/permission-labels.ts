@@ -50,6 +50,7 @@ export const permissionLabel: Record<Permission, string> = {
   "collections:read": "View collections",
   "collections:manage": "Manage commitments and disconnection lists",
   "collections:approve_rebate": "Approve rebates",
+  "collections:write_off": "Approve large write-offs and penalty waivers",
   "work_orders:read": "View work orders",
   "work_orders:assign": "Assign work orders",
   "work_orders:execute": "Carry out work orders",

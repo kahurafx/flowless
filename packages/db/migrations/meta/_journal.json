@@ -638,6 +638,20 @@
       "when": 1794481875806,
       "tag": "0090_service_requests_access",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1794486444339,
+      "tag": "0091_write_offs",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1794486446415,
+      "tag": "0092_write_offs_access",
+      "breakpoints": true
     }
   ]
 }

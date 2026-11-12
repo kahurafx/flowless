@@ -42,3 +42,24 @@ export const SERVICE_REQUEST_MODES = ["work_order", "office"] as const;
 /** How a request ended: carried out, held back by a fresh exclusion or payment, not carried out in the field, or withdrawn. */
 export const SERVICE_REQUEST_RESULTS = ["executed", "held", "not_executed", "cancelled"] as const;
 export type ServiceRequestResult = (typeof SERVICE_REQUEST_RESULTS)[number];
+
+/** D-05: a write-off clears a balance as bad debt; a penalty waiver credits penalty charges only. */
+export const WRITE_OFF_KINDS = ["write_off", "penalty_waiver"] as const;
+export type WriteOffKind = (typeof WRITE_OFF_KINDS)[number];
+
+/** The log of a write-off or waiver request; its status is derived from it, never stored. */
+export const WRITE_OFF_EVENT_KINDS = ["requested", "approved", "rejected", "cancelled", "posted", "post_failed"] as const;
+export type WriteOffEventKind = (typeof WRITE_OFF_EVENT_KINDS)[number];
+
+/** Derived: `pending` (asked, not decided), `rejected`, `cancelled`, `approved` (decided, not posted yet or failed), `posted`. */
+export const WRITE_OFF_STATUSES = ["pending", "approved", "rejected", "cancelled", "posted"] as const;
+export type WriteOffStatus = (typeof WRITE_OFF_STATUSES)[number];
+
+/** D-06: default ageing buckets (days past due); the organization changes them in `collections.ageing`. */
+export const DEFAULT_AGEING_BUCKETS = [
+  { key: "current", label: "Current", fromDays: null, toDays: 0 },
+  { key: "d1_30", label: "1-30", fromDays: 1, toDays: 30 },
+  { key: "d31_60", label: "31-60", fromDays: 31, toDays: 60 },
+  { key: "d61_90", label: "61-90", fromDays: 61, toDays: 90 },
+  { key: "d90_plus", label: "90+", fromDays: 91, toDays: null },
+] as const;

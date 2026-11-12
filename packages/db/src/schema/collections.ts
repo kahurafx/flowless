@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { COMMITMENT_EVENT_KINDS, EVALUATION_TRIGGERS, SERVICE_REQUEST_KINDS, SERVICE_REQUEST_MODES, SERVICE_REQUEST_RESULTS, STAGE_ACTIONS, TASK_EVENT_KINDS, TASK_OUTCOMES, TASK_STATUSES } from "@flowless/shared-types";
+import { COMMITMENT_EVENT_KINDS, EVALUATION_TRIGGERS, SERVICE_REQUEST_KINDS, SERVICE_REQUEST_MODES, SERVICE_REQUEST_RESULTS, STAGE_ACTIONS, TASK_EVENT_KINDS, TASK_OUTCOMES, TASK_STATUSES, WRITE_OFF_EVENT_KINDS, WRITE_OFF_KINDS } from "@flowless/shared-types";
 import { tenantPolicy } from "../tenant";
 import { organization } from "./auth";
 
@@ -244,6 +244,67 @@ export const serviceRequest = collections.table(
     check("service_request_closed", sql`(${t.closedAt} is null) = (${t.result} is null)`),
     check("service_request_work_order", sql`(${t.mode} = 'work_order') = (${t.workOrderId} is not null)`),
     check("service_request_office_reason", sql`${t.mode} <> 'office' or ${t.reason} is not null`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * A request to write off a balance or waive penalty charges (D-05): insert-only. The amount, reason and account are
+ * fixed at the request; the K-05 approval (`approval_id`, opaque) decides it, and `write_off_event` records what
+ * followed. Account, user and approval ids are opaque; the task is ours.
+ */
+export const writeOffRequest = collections.table(
+  "write_off_request",
+  {
+    /** Client-minted: the same id again is a replay. */
+    id: uuid("id").primaryKey(),
+    organizationId: organizationId(),
+    kind: text("kind", { enum: WRITE_OFF_KINDS }).notNull(),
+    accountId: uuid("account_id").notNull(),
+    amount: bigint("amount", { mode: "bigint" }).notNull(),
+    reasonCode: text("reason_code").notNull(),
+    note: text("note").notNull(),
+    taskId: uuid("task_id"),
+    approvalId: uuid("approval_id").notNull(),
+    requestedByUserId: uuid("requested_by_user_id").notNull(),
+    createdAt: stamp(),
+  },
+  (t) => [
+    unique("write_off_request_organization_id_id_unique").on(t.organizationId, t.id),
+    foreignKey({ name: "write_off_request_task_fk", columns: [t.organizationId, t.taskId], foreignColumns: [collectionTask.organizationId, collectionTask.id] }),
+    uniqueIndex("write_off_request_approval_once").on(t.organizationId, t.approvalId),
+    index("write_off_request_account_idx").on(t.organizationId, t.accountId, t.createdAt),
+    check("write_off_request_kind_valid", oneOf(t.kind, WRITE_OFF_KINDS)),
+    check("write_off_request_amount_positive", sql`${t.amount} > 0`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * The log of a write-off request (insert-only): requested, one decision (approved, rejected or cancelled), then posted
+ * (once) or post_failed (any number of times, each raising a visible exception). The status is derived from it.
+ */
+export const writeOffEvent = collections.table(
+  "write_off_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    requestId: uuid("request_id").notNull(),
+    kind: text("kind", { enum: WRITE_OFF_EVENT_KINDS }).notNull(),
+    /** Null = the system (an approval's outcome, a retry by the job). */
+    actorUserId: uuid("actor_user_id"),
+    note: text("note"),
+    /** For posted: the credit note ids and the amount posted; for post_failed: the reason. */
+    detail: jsonb("detail"),
+    createdAt: stamp(),
+  },
+  (t) => [
+    foreignKey({ name: "write_off_event_request_fk", columns: [t.organizationId, t.requestId], foreignColumns: [writeOffRequest.organizationId, writeOffRequest.id] }),
+    uniqueIndex("write_off_event_one_decision").on(t.organizationId, t.requestId).where(sql`${t.kind} in ('approved', 'rejected', 'cancelled')`),
+    uniqueIndex("write_off_event_one_requested").on(t.organizationId, t.requestId).where(sql`${t.kind} = 'requested'`),
+    uniqueIndex("write_off_event_one_posted").on(t.organizationId, t.requestId).where(sql`${t.kind} = 'posted'`),
+    index("write_off_event_request_idx").on(t.organizationId, t.requestId, t.createdAt),
+    check("write_off_event_kind_valid", oneOf(t.kind, WRITE_OFF_EVENT_KINDS)),
     tenantPolicy(t.organizationId),
   ],
 );

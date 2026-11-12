@@ -45,6 +45,8 @@ export const EXCEPTION_TYPES = [
   "MATERIAL_CHARGE_FAILED",
   "SERVICE_JOB_NOT_APPLIED",
   "DISCONNECTION_NOT_EXECUTED",
+  // D-05: an approved write-off or penalty waiver that Billing could not post.
+  "WRITE_OFF_NOT_POSTED",
 ] as const;
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number];
 
