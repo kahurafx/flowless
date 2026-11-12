@@ -4,6 +4,7 @@ import { accountsImportLoaders } from "./import";
 import { findingsReport, summaryReport } from "./data-quality-queries";
 import { activationSetting as activation, applicationSetting as application, dataQualitySetting as dataQuality, membershipSetting as membership, numberingSetting as numbering, statusRulesSetting as statusRules } from "./settings";
 import { surveyApproval as surveyKind } from "./survey-approval";
+import { disconnectFromJob, reconnectFromJob } from "./service-jobs";
 import { applySurveyOutcome as surveyConsumer, recordRelocationFromJob as relocationConsumer, recordSurveyFromJob as surveyJobConsumer } from "./work-kinds";
 
 /*
@@ -109,7 +110,12 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.consumer(surveyConsumer);
   kernel.consumer(surveyJobConsumer);
   kernel.consumer(relocationConsumer);
+  kernel.consumer(disconnectFromJob);
+  kernel.consumer(reconnectFromJob);
   kernel.report(summaryReport);
   kernel.report(findingsReport);
   for (const loader of accountsImportLoaders) kernel.importLoader(loader);
 }
+
+// Disconnection and reconnection jobs (D-03): Collections registers the guard that decides whether a finished job still applies.
+export { registerServiceJobGuard, WORK_ORDER_DISCONNECTION, WORK_ORDER_RECONNECTION, type ServiceJobCompletion, type ServiceJobDecision, type ServiceJobGuard } from "./service-jobs";

@@ -90,6 +90,8 @@ export const serviceStatusChanged = defineEvent(
     kind: z.enum(ACCOUNT_COMMAND_KINDS),
     from: z.enum(SERVICE_STATES),
     to: z.enum(SERVICE_STATES),
+    /** The command's reason code (for example `work_order_disconnection`), when it had one. */
+    reasonCode: z.string().nullable().optional(),
     /** Why the service is disconnected after the change; null when connected. */
     serviceReason: z.string().nullable(),
   }),
