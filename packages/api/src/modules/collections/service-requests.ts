@@ -1,6 +1,6 @@
 import type { Transaction } from "@flowless/db";
 import { serviceRequest } from "@flowless/db/schema/collections";
-import { OPEN_TASK_STATUSES, type ExclusionReason, type ServiceRequestKind, type ServiceRequestResult } from "@flowless/shared-types";
+import { type ExclusionReason, type ServiceRequestKind, type ServiceRequestResult } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -157,7 +157,7 @@ export async function raiseDisconnectionJobs(env: UserActionEnv, work: WorkRegis
     const label = refs.get(task.accountId)?.number ?? task.accountId;
     // The job id is derived from the task, so a repeat (even after a crash between the steps) finds the same job.
     const job = await raiseWorkOrder(env, work, {
-      id: derivedId(`disconnection-job:${task.id}`),
+      id: derivedId(`disconnection-job:${task.id}:${(await env.tx.select({ id: serviceRequest.id }).from(serviceRequest).where(eq(serviceRequest.taskId, task.id))).length}`),
       kind: "disconnection",
       title: `Disconnect account ${label}`,
       description: `Overdue ${task.daysOverdue} days (collections stage ${task.stageName}).`,
@@ -378,4 +378,3 @@ export function disconnectionCsv(list: { eligible: DisconnectionEntry[]; exclude
   ].join("\r\n");
 }
 
-export const OPEN_STATUSES_FOR_EXPORT = OPEN_TASK_STATUSES;
