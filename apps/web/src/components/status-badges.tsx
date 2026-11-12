@@ -78,6 +78,7 @@ export const exceptionTypeLabel: Record<ExceptionType, string> = {
   LOW_STOCK: "Low stock",
   METER_JOB_NOT_APPLIED: "Meter job not applied",
   METER_CONSISTENCY: "Meter and service mismatch",
+  MATERIAL_CHARGE_FAILED: "Material charge failed",
   UNMATCHED_PAYMENT: "Unmatched payment",
   UNDELIVERED_MESSAGE: "Undelivered message",
   STALE_ACTIVATION: "Stale activation",

@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, boolean, check, foreignKey, index, numeric, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { HOLDER_KINDS, ITEM_KINDS, ITEM_TRACKING, LOCATION_KINDS, MOVEMENT_KINDS, SERIAL_EVENT_KINDS, SERIAL_STATUSES } from "@flowless/shared-types";
+import { type AnyPgColumn, bigint, boolean, check, foreignKey, index, integer, numeric, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { HOLDER_KINDS, ITEM_KINDS, ITEM_TRACKING, LOCATION_KINDS, MATERIAL_CHARGE_STATUSES, MATERIAL_PRICING_BASES, MOVEMENT_KINDS, SERIAL_EVENT_KINDS, SERIAL_STATUSES } from "@flowless/shared-types";
 import { tenantPolicy } from "../tenant";
 import { organization } from "./auth";
 
@@ -50,6 +50,13 @@ export const item = inventory.table(
     ownerUserId: uuid("owner_user_id"),
     /** The Tariffs charge item code a consumed unit is charged under (I-05, Phase 10 N3). */
     chargeItemCode: text("charge_item_code"),
+    /** I-05: is a unit consumed on a job charged to the customer? Off by default; needs a charge item and a pricing basis. */
+    billable: boolean("billable").notNull().default(false),
+    pricingBasis: text("pricing_basis", { enum: MATERIAL_PRICING_BASES }),
+    /** `sale_price`: minor units a unit. */
+    salePrice: bigint("sale_price", { mode: "bigint" }),
+    /** `cost_plus`: markup on cost in basis points (1000 = 10%). */
+    markupBp: integer("markup_bp"),
     active: boolean("active").notNull().default(true),
     createdByUserId: uuid("created_by_user_id"),
     createdAt: stamp(),
@@ -63,6 +70,12 @@ export const item = inventory.table(
     check("item_tracking_valid", oneOf(t.tracking, ITEM_TRACKING)),
     check("item_meter_model_is_serial", sql`not ${t.meterModel} or ${t.tracking} = 'serial'`),
     check("item_reorder_level_valid", sql`${t.reorderLevel} is null or ${t.reorderLevel} >= 0`),
+    check("item_pricing_basis_valid", sql`${t.pricingBasis} is null or ${oneOf(t.pricingBasis, MATERIAL_PRICING_BASES)}`),
+    check("item_price_nonnegative", sql`(${t.salePrice} is null or ${t.salePrice} >= 0) and (${t.markupBp} is null or ${t.markupBp} between 0 and 100000)`),
+    check(
+      "item_billable_shape",
+      sql`not ${t.billable} or (${t.pricingBasis} is not null and ${t.chargeItemCode} is not null and (case ${t.pricingBasis} when 'sale_price' then ${t.salePrice} is not null when 'cost_plus' then ${t.markupBp} is not null else true end))`,
+    ),
     tenantPolicy(t.organizationId),
   ],
 );
@@ -225,6 +238,54 @@ export const serialEvent = inventory.table(
         else false end)`,
     ),
     check("serial_event_place", sql`(${t.toStatus} in ('in_store', 'issued', 'removed')) = (${t.toLocationId} is not null)`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * I-05: what became of the customer charge for each consumption movement. One row per consumption movement
+ * (unique), written by the Inventory consumer of `inventory.stock_moved`. The money is a Billing document
+ * (`document_id`, opaque); this row is only the decision and its reason, so staff can see charged, skipped and
+ * failed consumptions. `status` moves forward only (skipped or failed to charged, charged to reversed). Never deleted.
+ */
+export const materialCharge = inventory.table(
+  "material_charge",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    /** The consumption movement (unique): the idempotency of the charge. */
+    movementId: uuid("movement_id").notNull(),
+    itemId: uuid("item_id").notNull(),
+    /** The job (opaque Work Orders id). */
+    workOrderId: uuid("work_order_id"),
+    status: text("status", { enum: MATERIAL_CHARGE_STATUSES }).notNull(),
+    reasonCode: text("reason_code"),
+    detail: text("detail"),
+    /** The customer account charged (opaque Accounts id). */
+    accountId: uuid("account_id"),
+    /** The Billing invoice (opaque) and, once credited back, its reversal. */
+    documentId: uuid("document_id"),
+    reversalDocumentId: uuid("reversal_document_id"),
+    quantity: numeric("quantity", { precision: 18, scale: 3 }).notNull(),
+    pricingBasis: text("pricing_basis", { enum: MATERIAL_PRICING_BASES }),
+    /** The invoice total in minor units, for display. */
+    amount: bigint("amount", { mode: "bigint" }),
+    /** The movement that undid the consumption, once there is one. */
+    reversalMovementId: uuid("reversal_movement_id"),
+    exceptionId: uuid("exception_id"),
+    createdAt: stamp(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("material_charge_organization_id_id_unique").on(t.organizationId, t.id),
+    uniqueIndex("material_charge_movement_unique").on(t.organizationId, t.movementId),
+    foreignKey({ name: "material_charge_movement_fk", columns: [t.organizationId, t.movementId], foreignColumns: [stockMovement.organizationId, stockMovement.id] }),
+    foreignKey({ name: "material_charge_item_fk", columns: [t.organizationId, t.itemId], foreignColumns: [item.organizationId, item.id] }),
+    index("material_charge_work_order_idx").on(t.organizationId, t.workOrderId),
+    index("material_charge_status_idx").on(t.organizationId, t.status, t.createdAt),
+    check("material_charge_status_valid", oneOf(t.status, MATERIAL_CHARGE_STATUSES)),
+    check("material_charge_pricing_basis_valid", sql`${t.pricingBasis} is null or ${oneOf(t.pricingBasis, MATERIAL_PRICING_BASES)}`),
+    check("material_charge_charged_has_document", sql`${t.status} <> 'charged' or ${t.documentId} is not null`),
     tenantPolicy(t.organizationId),
   ],
 );

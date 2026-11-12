@@ -610,6 +610,20 @@
       "when": 1794469887053,
       "tag": "0086_collections_access",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1794471272353,
+      "tag": "0087_inventory_charging",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1794471292231,
+      "tag": "0088_inventory_charging_access",
+      "breakpoints": true
     }
   ]
 }

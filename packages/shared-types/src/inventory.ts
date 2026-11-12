@@ -33,3 +33,32 @@ export type SerialEventKind = (typeof SERIAL_EVENT_KINDS)[number];
 
 export const VALUATION_METHODS = ["weighted_average"] as const;
 export type ValuationMethod = (typeof VALUATION_METHODS)[number];
+
+/**
+ * I-05, how a billable item's price to the customer is worked out (rounded once per line):
+ * `sale_price` the item's own sale price a unit; `cost_plus` the line's cost (what the stock was worth when
+ * consumed) plus a markup in basis points; `charge_item_price` the Tariffs charge item's amount in force a unit.
+ */
+export const MATERIAL_PRICING_BASES = ["sale_price", "cost_plus", "charge_item_price"] as const;
+export type MaterialPricingBasis = (typeof MATERIAL_PRICING_BASES)[number];
+
+/** I-05: the fate of a consumption movement's customer charge. `reversed` covers a charge credited back, or a consumption undone before it was charged. */
+export const MATERIAL_CHARGE_STATUSES = ["charged", "skipped", "failed", "reversed"] as const;
+export type MaterialChargeStatus = (typeof MATERIAL_CHARGE_STATUSES)[number];
+
+/** Why a consumption was not charged (or why a charge failed), for the staff list. */
+export const MATERIAL_CHARGE_REASONS = [
+  "charging_off", // the organization's switch `inventory.materialCharging` is off
+  "not_billable", // the item is not billable
+  "no_work_order", // consumed without a job
+  "billing_off", // Billing is not licensed
+  "work_orders_off", // Work Orders is not licensed, so the job cannot be resolved
+  "no_account", // the job is not about a customer account
+  "account_status", // the account's status does not take material charges (C-04)
+  "zero_amount", // the price works out to nothing
+  "replay", // the event was a replay and no earlier decision exists: use retry
+  "reversed_before_charge", // the consumption was reversed before it was charged
+  "returned", // the charge was credited because the consumption was reversed
+  "charge_failed", // Billing refused (see the detail); an exception is open
+] as const;
+export type MaterialChargeReason = (typeof MATERIAL_CHARGE_REASONS)[number];

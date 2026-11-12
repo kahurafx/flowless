@@ -41,6 +41,8 @@ export const EXCEPTION_TYPES = [
   // I-02, I-03: a meter job whose result could not be applied, and the nightly consistency check.
   "METER_JOB_NOT_APPLIED",
   "METER_CONSISTENCY",
+  // I-05: a material consumed on a job could not be charged to the customer.
+  "MATERIAL_CHARGE_FAILED",
 ] as const;
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number];
 
