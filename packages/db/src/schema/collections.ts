@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { COMMITMENT_EVENT_KINDS, EVALUATION_TRIGGERS, STAGE_ACTIONS, TASK_EVENT_KINDS, TASK_OUTCOMES, TASK_STATUSES } from "@flowless/shared-types";
+import { COMMITMENT_EVENT_KINDS, EVALUATION_TRIGGERS, SERVICE_REQUEST_KINDS, SERVICE_REQUEST_MODES, SERVICE_REQUEST_RESULTS, STAGE_ACTIONS, TASK_EVENT_KINDS, TASK_OUTCOMES, TASK_STATUSES } from "@flowless/shared-types";
 import { tenantPolicy } from "../tenant";
 import { organization } from "./auth";
 
@@ -202,6 +202,48 @@ export const commitmentEvent = collections.table(
     check("commitment_event_kind_valid", oneOf(t.kind, COMMITMENT_EVENT_KINDS)),
     check("commitment_event_installment", sql`(${t.kind} = 'defaulted') = (${t.installmentNo} is not null)`),
     check("commitment_event_cancel_note", sql`${t.kind} <> 'cancelled' or ${t.note} is not null`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * D-03: a disconnection (from a list task) or reconnection asked of the field as a work order, or recorded by the
+ * office when Work Orders is off. The link is insert-only except that it closes once (`closed_at` with its
+ * `result`); at most one is open per account and kind, and a work order belongs to at most one. The work order
+ * and account ids are opaque.
+ */
+export const serviceRequest = collections.table(
+  "service_request",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    kind: text("kind", { enum: SERVICE_REQUEST_KINDS }).notNull(),
+    mode: text("mode", { enum: SERVICE_REQUEST_MODES }).notNull(),
+    accountId: uuid("account_id").notNull(),
+    /** The disconnection-list task it came from; null for a reconnection or a request without one. */
+    taskId: uuid("task_id"),
+    workOrderId: uuid("work_order_id"),
+    workOrderCode: text("work_order_code"),
+    reason: text("reason"),
+    requestedByUserId: uuid("requested_by_user_id").notNull(),
+    createdAt: stamp(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    result: text("result", { enum: SERVICE_REQUEST_RESULTS }),
+    resultNote: text("result_note"),
+  },
+  (t) => [
+    unique("service_request_organization_id_id_unique").on(t.organizationId, t.id),
+    foreignKey({ name: "service_request_task_fk", columns: [t.organizationId, t.taskId], foreignColumns: [collectionTask.organizationId, collectionTask.id] }),
+    uniqueIndex("service_request_one_open").on(t.organizationId, t.accountId, t.kind).where(sql`${t.closedAt} is null`),
+    uniqueIndex("service_request_work_order_once").on(t.organizationId, t.workOrderId).where(sql`${t.workOrderId} is not null`),
+    index("service_request_task_idx").on(t.organizationId, t.taskId).where(sql`${t.taskId} is not null`),
+    index("service_request_account_idx").on(t.organizationId, t.accountId, t.createdAt),
+    check("service_request_kind_valid", oneOf(t.kind, SERVICE_REQUEST_KINDS)),
+    check("service_request_mode_valid", oneOf(t.mode, SERVICE_REQUEST_MODES)),
+    check("service_request_result_valid", sql`${t.result} is null or ${t.result} in ('executed', 'held', 'not_executed', 'cancelled')`),
+    check("service_request_closed", sql`(${t.closedAt} is null) = (${t.result} is null)`),
+    check("service_request_work_order", sql`(${t.mode} = 'work_order') = (${t.workOrderId} is not null)`),
+    check("service_request_office_reason", sql`${t.mode} <> 'office' or ${t.reason} is not null`),
     tenantPolicy(t.organizationId),
   ],
 );

@@ -17,7 +17,7 @@ export const TASK_EVENT_KINDS = ["created", "assigned", "started", "noted", "com
 export type TaskEventKind = (typeof TASK_EVENT_KINDS)[number];
 
 /** What came of a collector's visit or call. `cleared` and `superseded` are the system's closing reasons. */
-export const TASK_OUTCOMES = ["paid", "promised", "unreachable", "refused", "disputed", "no_action", "cleared", "superseded", "other"] as const;
+export const TASK_OUTCOMES = ["paid", "promised", "unreachable", "refused", "disputed", "no_action", "cleared", "superseded", "disconnected", "other"] as const;
 export type TaskOutcome = (typeof TASK_OUTCOMES)[number];
 
 /** A commitment's history; its status is derived from it, never stored. */
@@ -34,3 +34,11 @@ export type ExclusionReason = (typeof EXCLUSION_REASONS)[number];
 
 export const EVALUATION_TRIGGERS = ["schedule", "manual"] as const;
 export type EvaluationTrigger = (typeof EVALUATION_TRIGGERS)[number];
+
+/** D-03: a disconnection or reconnection asked of the field (a work order) or recorded by the office. */
+export const SERVICE_REQUEST_KINDS = ["disconnection", "reconnection"] as const;
+export type ServiceRequestKind = (typeof SERVICE_REQUEST_KINDS)[number];
+export const SERVICE_REQUEST_MODES = ["work_order", "office"] as const;
+/** How a request ended: carried out, held back by a fresh exclusion or payment, not carried out in the field, or withdrawn. */
+export const SERVICE_REQUEST_RESULTS = ["executed", "held", "not_executed", "cancelled"] as const;
+export type ServiceRequestResult = (typeof SERVICE_REQUEST_RESULTS)[number];
