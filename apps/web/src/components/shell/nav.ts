@@ -54,6 +54,11 @@ import {
   ShieldCheckIcon,
   UsersIcon,
   UsersRoundIcon,
+  PackageIcon,
+  WarehouseIcon,
+  BoxesIcon,
+  ArrowRightLeftIcon,
+  GaugeCircleIcon,
   type LucideIcon,
 } from "lucide-react";
 
@@ -115,6 +120,14 @@ const NAV: readonly NavItem[] = [
   { href: "/communications/fallback", label: "Fallback queue", icon: PrinterIcon, module: "communications", permission: "communications:read" },
   { href: "/communications/templates", label: "Message templates", icon: FileEditIcon, module: "communications", permission: "communications:read" },
   { href: "/communications/opt-outs", label: "Opt-outs", icon: BellOffIcon, module: "communications", permission: "communications:read" },
+  // The Inventory group (Phase 10): items, stores, stock, movements, the meter register, valuation and material charges.
+  { href: "/inventory", label: "Inventory items", icon: PackageIcon, module: "inventory", permission: "inventory:read" },
+  { href: "/inventory/stores", label: "Stores and holders", icon: WarehouseIcon, module: "inventory", permission: "inventory:read" },
+  { href: "/inventory/stock", label: "Stock", icon: BoxesIcon, module: "inventory", permission: "inventory:read" },
+  { href: "/inventory/movements", label: "Stock movements", icon: ArrowRightLeftIcon, module: "inventory", permission: "inventory:read" },
+  { href: "/inventory/serials", label: "Meter register", icon: RulerIcon, module: "inventory", permission: "inventory:read" },
+  { href: "/inventory/valuation", label: "Stock valuation", icon: GaugeCircleIcon, module: "inventory", permission: "inventory:read" },
+  { href: "/inventory/charges", label: "Material charges", icon: ReceiptTextIcon, module: "inventory", permission: "inventory:read" },
   // The Migration group (Phase 8): batches, cutover reconciliation, the no-baseline holds and the parallel run.
   { href: "/migration", label: "Data import", icon: ImportIcon, module: "migration", permission: "migration:read" },
   { href: "/migration/reconciliation", label: "Cutover reconciliation", icon: DatabaseBackupIcon, module: "migration", permission: "migration:read" },
@@ -143,6 +156,7 @@ const NAV: readonly NavItem[] = [
   { href: "/settings/payments/providers", label: "Payment providers", icon: CreditCardIcon, module: "payments", permission: "payments:configure" },
   { href: "/settings/communications", label: "Communications settings", icon: SlidersHorizontalIcon, module: "communications", permission: "settings:manage" },
   { href: "/settings/communications/providers", label: "SMS providers", icon: SmartphoneIcon, module: "communications", permission: "communications:configure" },
+  { href: "/settings/inventory", label: "Inventory settings", icon: SlidersHorizontalIcon, module: "inventory", permission: "settings:manage" },
   { href: "/settings/portal", label: "Portal settings", icon: SlidersHorizontalIcon, module: "portal", permission: "settings:manage" },
   { href: "/settings/team", label: "Team and permissions", icon: ShieldCheckIcon, permission: "access:manage" },
   { href: "/settings/audit", label: "Audit log", icon: HistoryIcon, permission: "audit:read" },
