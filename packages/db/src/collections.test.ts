@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Transaction } from "./client";
-import { collectionTask, collectionTaskEvent, commitment, commitmentEvent, commitmentInstallment } from "./schema";
+import { collectionTask, collectionTaskEvent, commitment, commitmentEvent, commitmentInstallment, serviceRequest } from "./schema";
 import { withTenant } from "./tenant";
 import { startTestDatabase, tenants, type TestDatabase } from "./testing";
 
@@ -131,5 +131,35 @@ describe("commitments (D-02)", () => {
     const found = await t.app.execute<{ organization_id: string }>(sql`select * from collections.evaluation_organizations(null, 50)`);
     expect(found.map((r) => r.organization_id)).toContain(tenants.a.id);
     expect(found.map((r) => r.organization_id)).not.toContain(tenants.b.id);
+  });
+});
+
+describe("service requests (D-03)", () => {
+  const request = (over: Partial<typeof serviceRequest.$inferInsert> = {}) => ({ organizationId: tenants.a.id, kind: "disconnection" as const, mode: "work_order" as const, accountId: randomUUID(), workOrderId: randomUUID(), requestedByUserId: randomUUID(), ...over });
+
+  it("isolates by organization, allows one open request per account and kind and one request per work order", async () => {
+    const values = request();
+    const [row] = await asA((tx) => tx.insert(serviceRequest).values(values).returning());
+    expect(await asB((tx) => tx.select().from(serviceRequest))).toEqual([]);
+    await expect(asA((tx) => tx.insert(serviceRequest).values(request({ accountId: values.accountId })))).rejects.toMatchObject(pgError(/service_request_one_open|duplicate key/));
+    await expect(asA((tx) => tx.insert(serviceRequest).values(request({ workOrderId: values.workOrderId })))).rejects.toMatchObject(pgError(/work_order_once|duplicate key/));
+    // The same account may be reconnected while a disconnection is open, and a new disconnection follows a closed one.
+    await asA((tx) => tx.insert(serviceRequest).values(request({ accountId: values.accountId, kind: "reconnection" })));
+    await asA((tx) => tx.update(serviceRequest).set({ closedAt: new Date(), result: "executed" }).where(sql`id = ${row!.id}`));
+    await asA((tx) => tx.insert(serviceRequest).values(request({ accountId: values.accountId })));
+  });
+
+  it("closes once, never changes otherwise and is never deleted", async () => {
+    const [row] = await asA((tx) => tx.insert(serviceRequest).values(request()).returning());
+    await expect(asA((tx) => tx.execute(sql`update collections.service_request set account_id = ${randomUUID()} where id = ${row!.id}`))).rejects.toMatchObject(pgError(/permission denied/));
+    await expect(asA((tx) => tx.execute(sql`delete from collections.service_request where id = ${row!.id}`))).rejects.toMatchObject(pgError(/permission denied/));
+    await expect(asA((tx) => tx.update(serviceRequest).set({ closedAt: new Date() }).where(sql`id = ${row!.id}`))).rejects.toMatchObject(pgError(/service_request_closed/));
+    await asA((tx) => tx.update(serviceRequest).set({ closedAt: new Date(), result: "held", resultNote: "Paid" }).where(sql`id = ${row!.id}`));
+    await expect(asA((tx) => tx.update(serviceRequest).set({ result: "executed" }).where(sql`id = ${row!.id}`))).rejects.toMatchObject(pgError(/closed service request/));
+  });
+
+  it("needs a work order for the work order mode and a reason for the office mode", async () => {
+    await expect(asA((tx) => tx.insert(serviceRequest).values(request({ workOrderId: null })))).rejects.toMatchObject(pgError(/service_request_work_order/));
+    await expect(asA((tx) => tx.insert(serviceRequest).values(request({ mode: "office", workOrderId: null })))).rejects.toMatchObject(pgError(/office_reason/));
   });
 });

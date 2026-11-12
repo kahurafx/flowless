@@ -50,7 +50,7 @@ interface Canary {
   /** Tenant B's item, store, holder custody, movements, serial unit and its events (Phase 10 N1). */
   inventory: { item: string; store: string; holder: string; movement: string; unit: string; serial: string; serialItem: string; crew: string; consumption: string; jobId: string };
   /** Tenant B's run, task with its events, commitment with installments and events (Phase 10 N4). */
-  collections: { run: string; task: string; account: string; commitment: string };
+  collections: { run: string; task: string; account: string; commitment: string; request: string };
   /** Tenant B's meters, installation and readings, through the Metering API (Phase 5 P5-1a). */
   metering: { meter: string; spare: string; servicePoint: string; installation: string; reading: string; flagged: string; attempt: string; snapshot: string; route: string; handover: string; disagreement: string };
 }
@@ -256,14 +256,15 @@ async function seedB(): Promise<Canary> {
 /** Tenant B's collections rows: one of every table (Phase 10 N4). */
 async function seedCollections(): Promise<Canary["collections"]> {
   const org = tenants.b.id;
-  const [run, task, account, commitment] = Array.from({ length: 4 }, () => randomUUID());
+  const [run, task, account, commitment, request] = Array.from({ length: 5 }, () => randomUUID());
   await t.admin.execute(sql`insert into collections.collection_run (id, organization_id, as_of, trigger, summary) values (${run}, ${org}, '2025-01-01', 'manual', '{}'::jsonb)`);
   await t.admin.execute(sql`insert into collections.collection_task (id, organization_id, account_id, stage_key, stage_name, action, overdue_amount, days_overdue, oldest_due_on, run_id) values (${task}, ${org}, ${account}, 'canary', ${`${MARK} stage`}, 'collector_task', 5000, 30, '2024-12-01', ${run})`);
   await t.admin.execute(sql`insert into collections.collection_task_event (organization_id, task_id, kind, to_status, source) values (${org}, ${task}, 'created', 'open', 'system')`);
   await t.admin.execute(sql`insert into collections.commitment (id, organization_id, account_id, kind, total, currency, starts_on, note, source) values (${commitment}, ${org}, ${account}, 'single_promise', 5000, 'KES', '2025-01-01', ${`${MARK} promise`}, 'api')`);
   await t.admin.execute(sql`insert into collections.commitment_installment (organization_id, commitment_id, no, due_on, amount) values (${org}, ${commitment}, 1, '2025-02-01', 5000)`);
   await t.admin.execute(sql`insert into collections.commitment_event (organization_id, commitment_id, kind, source) values (${org}, ${commitment}, 'created', 'api')`);
-  return { run: run!, task: task!, account: account!, commitment: commitment! };
+  await t.admin.execute(sql`insert into collections.service_request (id, organization_id, kind, mode, account_id, task_id, reason, requested_by_user_id) values (${request}, ${org}, 'disconnection', 'office', ${account}, ${task}, ${`${MARK} office`}, ${randomUUID()})`);
+  return { run: run!, task: task!, account: account!, commitment: commitment!, request: request! };
 }
 
 /** Tenant B's inventory rows: one of every table (Phase 10 N1), with stock in a store and in a crew's custody and a serial unit with a trail. */
@@ -1147,6 +1148,12 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "collections.commitments.cancel": (b) => [{ id: b.collections.commitment, note: "A cancels B's promise" }],
   "collections.commitments.check": () => [undefined],
   "collections.disconnection.list": () => [undefined, { asOf: "2030-01-01" }],
+  "collections.disconnection.export": () => [undefined],
+  "collections.disconnection.raiseJobs": (b) => [{ taskIds: [b.collections.task] }],
+  "collections.disconnection.recordManual": (b) => [{ taskId: b.collections.task, reason: "A disconnects B's account" }],
+  "collections.reconnection.raise": (b) => [{ accountId: b.collections.account }],
+  "collections.reconnection.recordManual": (b) => [{ accountId: b.collections.account, reason: "A reconnects B's account" }],
+  "collections.requests.list": (b) => [undefined, { accountId: b.collections.account }, { open: true, kind: "disconnection" }],
   "collections.exclusions.forAccounts": (b) => [{ accountIds: [b.collections.account] }],
   "inventory.items.list": () => [undefined, { search: "CNB", belowReorder: true, kind: "consumable", active: true, limit: 5 }],
   "inventory.items.get": (b) => [{ id: b.inventory.item }, { id: b.inventory.serialItem }],

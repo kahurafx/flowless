@@ -15,6 +15,8 @@ describe("wiring", () => {
       "accounts.apply_survey_decision",
       "accounts.record_survey_from_job",
       "accounts.record_relocation_from_job",
+      "accounts.disconnect_from_job",
+      "accounts.reconnect_from_job",
       "billing.correction_needed_on_reading",
       "billing.correction_needed_on_void",
       "billing.bill_on_reading",
@@ -31,6 +33,8 @@ describe("wiring", () => {
       "inventory.charge_materials_consumed",
       "inventory.custody_on_meter_installation",
       "inventory.custody_on_meter_change",
+      "inventory.remove_meter_on_disconnection",
+      "collections.close_request_on_job_cancel",
       "kernel.webhooks.fan_out:payments.payment_recorded",
       "kernel.webhooks.fan_out:payments.payment_state_changed",
     ]);
@@ -102,7 +106,7 @@ describe("wiring", () => {
   });
 
   it("registers Collections' settings and daily job", () => {
-    expect(settings.map((s) => s.key)).toEqual(expect.arrayContaining(["collections.rules", "collections.commitments", "collections.includeImportedArrears"]));
+    expect(settings.map((s) => s.key)).toEqual(expect.arrayContaining(["collections.rules", "collections.commitments", "collections.includeImportedArrears", "collections.reconnection"]));
     expect(jobs.map((j) => j.type)).toContain("collections.evaluate");
   });
 
