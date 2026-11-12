@@ -19,6 +19,8 @@ describe("wiring", () => {
       "billing.correction_needed_on_void",
       "billing.bill_on_reading",
       "metering.close_and_open_on_relocation",
+      "metering.install_from_job",
+      "metering.change_from_job",
       "payments.record_approved_receipt",
       "payments.cancel_approved_receipt",
       "communications.deliver_notification",
@@ -26,6 +28,8 @@ describe("wiring", () => {
       "communications.self_read_reminder",
       "migration.release_no_baseline",
       "portal.notify_reading_outcome",
+      "inventory.custody_on_meter_installation",
+      "inventory.custody_on_meter_change",
       "kernel.webhooks.fan_out:payments.payment_recorded",
       "kernel.webhooks.fan_out:payments.payment_state_changed",
     ]);
@@ -97,6 +101,7 @@ describe("wiring", () => {
 
   it("registers Inventory's valuation setting", () => {
     expect(settings.map((s) => s.key)).toContain("inventory.valuation");
+    expect(settings.map((s) => s.key)).toContain("inventory.consistency");
   });
 
   it("registers Migration's pipeline: the three jobs and the batch upload subject, and a loader registry that refuses doubles", () => {

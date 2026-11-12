@@ -59,7 +59,9 @@ export function findings(
   if (fact.serviceStatus === "CONNECTED" && fact.commercialStatus === "ACTIVE" && !meter && config.connectedWithoutMeter !== "off" && (config.connectedWithoutMeter === "always" || views.everHadMeter)) {
     out.push({ kind: "connected_no_meter", title: `Connected without a meter: ${fact.accountNumber}`, detail: `The service of ${who} is connected and the account is active, but no meter is installed${views.everHadMeter ? " (a meter was taken off and none put on)" : ""}.` });
   }
-  if (config.disconnectionRemovesMeter && fact.serviceStatus === "DISCONNECTED" && meter) {
+  // A new or unpaid account is disconnected by default and is about to be connected: only a disconnection of a live account counts.
+  const awaitingConnection = fact.commercialStatus === "NEW" || fact.commercialStatus === "PENDING_PAYMENT";
+  if (config.disconnectionRemovesMeter && fact.serviceStatus === "DISCONNECTED" && !awaitingConnection && meter) {
     out.push({ kind: "disconnected_meter_installed", title: `Disconnected with the meter still installed: ${fact.accountNumber}`, detail: `The service of ${who} is disconnected and meter ${meter} is still installed. Take it off, or reconnect.` });
   }
   if (views.meteringLicensed) {

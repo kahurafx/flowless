@@ -10,7 +10,7 @@ import { dispatchOutbox } from "./kernel/events";
 import { consumers, jobs } from "./wiring";
 import { runJobs } from "./kernel/jobs";
 import { sweepDataQuality, sweepStaleAccounts } from "./modules/accounts";
-import { sweepLowStock } from "./modules/inventory";
+import { sweepLowStock, sweepMeterConsistency } from "./modules/inventory";
 import { sweepProviderPolling } from "./modules/payments";
 import { sweepOverdueWorkOrders } from "./modules/work-orders";
 import { newSessionToken } from "./modules/portal/secrets";
@@ -179,6 +179,7 @@ describe("module combination matrix", () => {
       await expect(sweepDataQuality(t.app)).resolves.toBeTypeOf("number");
       await expect(sweepProviderPolling(t.app)).resolves.toBeTypeOf("number");
       await expect(sweepLowStock(t.app)).resolves.toBeTypeOf("number");
+      await expect(sweepMeterConsistency(t.app)).resolves.toBeTypeOf("number");
     });
   }
 });

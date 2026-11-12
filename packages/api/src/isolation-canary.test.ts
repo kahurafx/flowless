@@ -1137,6 +1137,8 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "inventory.serials.retire": (b) => [{ id: randomUUID(), serial: b.inventory.serial, reason: "A retires B's meter" }],
   "inventory.serials.issue": (b) => [{ id: randomUUID(), serial: b.inventory.serial, holder: { kind: "crew", id: b.inventory.crew } }],
   "inventory.serials.returnToStore": (b) => [{ id: randomUUID(), serial: b.inventory.serial, storeId: b.inventory.store }],
+  "inventory.serials.install": (b) => [{ id: randomUUID(), serial: b.inventory.serial, servicePointId: randomUUID() }],
+  "inventory.serials.remove": (b) => [{ id: randomUUID(), serial: b.inventory.serial, servicePointId: randomUUID(), to: { storeId: b.inventory.store } }],
   "inventory.lowStock.check": () => [undefined],
   "portal.branding.get": () => [undefined],
   "portal.branding.set": () => [{ displayName: "Canary Water A", logoUrl: null, primaryColor: "#112233", accentColor: null, supportPhone: null, supportEmail: null, termsText: null }],

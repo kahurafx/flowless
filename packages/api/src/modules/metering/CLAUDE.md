@@ -57,6 +57,9 @@ Dial values are whole numbers (bigint); decimal dials are not modelled. An accou
 - The relocation reaction reads final/initial readings only when the relocation text is a whole number; other text is ignored.
 - No web or mobile screens for attempts, snapshots or handovers yet.
 
+## Meter jobs and installed-meter reads (Phase 10 N2)
+`work-jobs.ts`: consumers `metering.install_from_job` and `metering.change_from_job` of the Work Orders completion events apply a completed meter installation or change job (the capture's serials and readings, the service point as the job's asset) with `installMeter` / `replaceMeter`, ids derived from the work order, in a savepoint; a refusal (meter not in the register, service point taken) raises `METER_JOB_NOT_APPLIED` (dedupe `meter_job:<wo>`). They then call Accounts' `recheckActivation`. `installed.ts` publishes `installedMeters(tx, servicePointIds)` and `meterBySerial` (serials upper-cased) for Inventory's gate and nightly check.
+
 ## Published for Billing (P5-5, `final-reading.ts`)
 `currentMeterOf(tx, servicePointId)` (the installed customer meter) and `recordFinalReading(env, { id, meterId, value, readAt, rolloverConfirmed })` (a `final` reading through `recordReading`, so validation, exception and event are the same); `readingById` is published too. Billing consumes `reading_recorded` (CLOSED_PERIOD flag, `replacesReadingId`) and `reading_status_changed` (voided) for its correction-needed exceptions.
 
