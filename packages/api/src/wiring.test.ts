@@ -69,6 +69,7 @@ describe("wiring", () => {
       "billing.corrections",
       "metering.readings_by_outcome",
       "metering.read_streaks",
+      "metering.reader_quality",
       "payments.reconciliation_summary",
       "payments.reconciliation_items",
     ]);

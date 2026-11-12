@@ -109,4 +109,38 @@ export const readStreaks = defineListReport({
   scope: scopeOn("s.account_id"),
 });
 
-export const meteringReports = [readingsByOutcome, readStreaks];
+/**
+ * Phase 9 P4 (M-03): how often a reader's readings are disputed by customers and how often the customer was right. One row per
+ * reader (and month): their routine readings from the technician or office source, the cases opened against them, those resolved in
+ * the customer's favour ("confirmed errors") and the rate of confirmed errors per thousand readings. Read-only, derived from the
+ * readings, cases and steps. The reader is a user id (names are not on a report's tables; the screen resolves them).
+ */
+export const readerQuality = defineAggregateReport({
+  key: "metering.reader_quality",
+  module: "metering",
+  label: "Reader quality: readings disputed by customers",
+  permissions: PERMISSIONS,
+  from: sql`metering.reading r
+    left join metering.reading_disagreement d on d.organization_id = r.organization_id and d.staff_reading_id = r.id
+    left join lateral (select exists (select 1 from metering.disagreement_step s where s.organization_id = d.organization_id and s.disagreement_id = d.id and s.kind = 'accepted_customer') as wrong) w on true`,
+  baseWhere: sql`r.source in ('technician', 'office') and r.purpose = 'routine' and r.reader_user_id is not null and r.replaces_reading_id is null`,
+  dimensions: [
+    { key: "readerUserId", label: "Reader", type: "text", expr: sql`r.reader_user_id::text` },
+    { key: "month", label: "Month", type: "text", expr: sql`to_char(r.read_at, 'YYYY-MM')` },
+  ],
+  measures: [
+    { key: "readings", label: "Readings", type: "integer", expr: sql`count(distinct r.id)::int` },
+    { key: "disagreements", label: "Disputed by a customer", type: "integer", expr: sql`count(distinct d.id)::int` },
+    { key: "confirmedErrors", label: "Confirmed errors (customer was right)", type: "integer", expr: sql`count(distinct d.id) filter (where w.wrong)::int` },
+    { key: "errorsPerThousand", label: "Confirmed errors per 1,000 readings", type: "integer", expr: sql`(1000 * count(distinct d.id) filter (where w.wrong) / greatest(count(distinct r.id), 1))::int` },
+  ],
+  defaultGroupBy: ["readerUserId"],
+  filters: [
+    dateFilter("from", "From", (v) => sql`r.read_at >= ${v}::date`),
+    dateFilter("to", "To", (v) => sql`r.read_at < (${v}::date + 1)`),
+    uuidFilter("readerUserId", "Reader", (v) => sql`r.reader_user_id = ${v}::uuid`),
+  ],
+  scope: scopeOn("r.account_id"),
+});
+
+export const meteringReports = [readingsByOutcome, readStreaks, readerQuality];
