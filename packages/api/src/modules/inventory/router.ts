@@ -5,6 +5,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { procedureEnv } from "../../kernel/action-env";
 import { router } from "../../trpc";
+import { chargeFilter, listCharges, presentCharge, retryCharge } from "./charging";
 import { createItem, createStore, getItemDetail, itemCreateInput, itemFilter, itemUpdateInput, listItems, listStores, presentPosition, storeCreateInput, storeUpdateInput, updateItem, updateStore } from "./items";
 import { syncLowStock } from "./low-stock";
 import { presentMovement, quantityInput, reasonInput, recordMovement, reverseMovement } from "./movements";
@@ -176,6 +177,13 @@ export const inventoryRouter = router({
     returnToStore: p.issue
       .input(z.object({ id: z.uuid(), serial: serialInput, storeId: z.uuid() }))
       .mutation(({ ctx, input }) => moveSerial(procedureEnv(ctx), { id: input.id, serial: input.serial, kind: "return", to: { storeId: input.storeId } })),
+  }),
+
+  /** I-05: which consumptions were charged to the customer, skipped (and why) or failed. */
+  charges: router({
+    list: p.read.input(chargeFilter.default({ limit: 100, offset: 0 })).query(({ ctx, input }) => listCharges(ctx.tx, input)),
+    /** Re-evaluates a skipped or failed charge (after fixing the price, the job or the licence), or repeats a failed reversal. */
+    retry: p.manage.input(z.object({ movementId: z.uuid() })).mutation(async ({ ctx, input }) => presentCharge(await retryCharge(procedureEnv(ctx), input.movementId))),
   }),
 
   lowStock: router({

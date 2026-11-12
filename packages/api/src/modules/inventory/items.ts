@@ -1,6 +1,6 @@
 import type { Transaction } from "@flowless/db";
 import { item, location } from "@flowless/db/schema/inventory";
-import { ITEM_KINDS, ITEM_TRACKING } from "@flowless/shared-types";
+import { ITEM_KINDS, ITEM_TRACKING, MATERIAL_PRICING_BASES } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -19,6 +19,16 @@ import { getItem, getLocation, listPositions, type ItemRow } from "./store";
 const nonEmpty = (max: number) => z.string().transform(tidy).pipe(z.string().min(1).max(max));
 const level = z.string().trim().regex(/^\d{1,15}(\.\d{1,3})?$/, "A level with at most three decimal places");
 
+/** I-05: charging the customer. Off unless set; a billable item needs a charge item code and a pricing basis. */
+const billingFields = {
+  billable: z.boolean().default(false),
+  pricingBasis: z.enum(MATERIAL_PRICING_BASES).nullable().default(null),
+  /** Minor units a unit (basis `sale_price`). */
+  salePrice: z.bigint().nonnegative().max(10n ** 15n).nullable().default(null),
+  /** Markup on cost in basis points (basis `cost_plus`), 1000 = 10%. */
+  markupBp: z.number().int().min(0).max(100_000).nullable().default(null),
+};
+
 export const itemCreateInput = z.object({
   code: nonEmpty(40),
   name: nonEmpty(120),
@@ -31,6 +41,7 @@ export const itemCreateInput = z.object({
   ownerUserId: z.uuid().nullable().default(null),
   /** The Tariffs charge item code a unit consumed on a job is charged under (I-05, Phase 10 N3). */
   chargeItemCode: nonEmpty(40).nullable().default(null),
+  ...billingFields,
 });
 
 export const itemUpdateInput = z.object({
@@ -40,6 +51,10 @@ export const itemUpdateInput = z.object({
   reorderLevel: level.nullable().optional(),
   ownerUserId: z.uuid().nullable().optional(),
   chargeItemCode: nonEmpty(40).nullable().optional(),
+  billable: z.boolean().optional(),
+  pricingBasis: z.enum(MATERIAL_PRICING_BASES).nullable().optional(),
+  salePrice: z.bigint().nonnegative().max(10n ** 15n).nullable().optional(),
+  markupBp: z.number().int().min(0).max(100_000).nullable().optional(),
   active: z.boolean().optional(),
 });
 
@@ -62,12 +77,26 @@ export const presentItem = (row: ItemRow) => ({
   reorderLevel: row.reorderLevel,
   ownerUserId: row.ownerUserId,
   chargeItemCode: row.chargeItemCode,
+  billable: row.billable,
+  pricingBasis: row.pricingBasis,
+  salePrice: row.salePrice,
+  markupBp: row.markupBp,
   active: row.active,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
 });
 
+/** The billing shape the table also checks: a billable item names a charge item and a basis with what the basis needs. */
+function assertBillable(x: { billable: boolean; chargeItemCode: string | null; pricingBasis: string | null; salePrice: bigint | null; markupBp: number | null }) {
+  if (!x.billable) return;
+  if (!x.chargeItemCode) throw bad("A billable item needs a charge item code");
+  if (!x.pricingBasis) throw bad("A billable item needs a pricing basis");
+  if (x.pricingBasis === "sale_price" && x.salePrice === null) throw bad("Pricing by sale price needs a sale price");
+  if (x.pricingBasis === "cost_plus" && x.markupBp === null) throw bad("Pricing by cost plus needs a markup");
+}
+
 export async function createItem(env: ActionEnv, input: z.infer<typeof itemCreateInput>) {
+  assertBillable(input);
   if (input.meterModel && input.tracking !== "serial") throw bad("A meter model is tracked by serial number");
   await requireMember(env, input.ownerUserId);
   let row: ItemRow;
@@ -89,6 +118,7 @@ export async function updateItem(env: ActionEnv, input: z.infer<typeof itemUpdat
   const changes = Object.fromEntries(Object.entries(input).filter(([k, v]) => k !== "id" && v !== undefined && (row as Record<string, unknown>)[k] !== v));
   if (Object.keys(changes).length === 0) return presentItem(row);
   if ("meterModel" in changes && changes.meterModel && row.tracking !== "serial") throw bad("A meter model is tracked by serial number");
+  assertBillable({ ...row, ...changes } as Parameters<typeof assertBillable>[0]);
   if ("ownerUserId" in changes) await requireMember(env, changes.ownerUserId as string | null);
   const [updated] = await env.tx
     .update(item)

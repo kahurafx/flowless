@@ -104,3 +104,7 @@ export function registerKernel(kernel: KernelRegistrar) {
   // Accounts' termination check, payment gate and balance transfer (each `requires: ["billing"]`) and Tariffs' closed-period source.
   registerPorts();
 }
+
+// Phase 10 N3 (I-05): a one-off charge to an account (Inventory's material consumed on a job) and its mirror reversal.
+export { ONE_OFF_CHARGE_TYPES, postOneOffCharge, reverseOneOffCharge, type OneOffChargeInput, type OneOffChargeResult, type ReverseOneOffInput } from "./one-off";
+export { oneOffAmount, quantityMilli, roundHalfUp, type OneOffPricing } from "./one-off-pricing";

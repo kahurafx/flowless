@@ -2,7 +2,7 @@ import { document } from "@flowless/db/schema/billing";
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import type { UserActionEnv } from "../../kernel/action-env";
+import type { ActionEnv, UserActionEnv } from "../../kernel/action-env";
 import { plain } from "../../kernel/text";
 import { documentReversed } from "./events";
 import { documentByKey, documentById, linesOf, lockAccount, postDraft, transactionOf, type DocumentRow } from "./post";
@@ -36,7 +36,7 @@ export type RebillInput = z.infer<typeof rebillInputSchema>;
 const refuse = (message: string, code: "PRECONDITION_FAILED" | "CONFLICT" = "PRECONDITION_FAILED") => new TRPCError({ code, message });
 
 /** Refuses a document that cannot be voided: a reversal, one already reversed, or one with live notes against it. */
-async function assertVoidable(env: UserActionEnv, original: DocumentRow) {
+async function assertVoidable(env: ActionEnv, original: DocumentRow) {
   if (original.kind === "reversal") throw refuse("A reversal cannot be voided");
   const [again] = await env.tx.select({ id: document.id }).from(document).where(and(eq(document.reversesDocumentId, original.id)));
   if (again) throw refuse("This document is already voided", "CONFLICT");
@@ -48,7 +48,7 @@ async function assertVoidable(env: UserActionEnv, original: DocumentRow) {
 }
 
 /** Posts the reversal of `original` (the caller holds the account lock and has checked it can be voided). */
-async function postReversal(env: UserActionEnv, original: DocumentRow, reason: string, key: string) {
+async function postReversal(env: ActionEnv, original: DocumentRow, reason: string, key: string) {
   const lines = await linesOf(env.tx, original.id);
   const draftLines: DraftLine[] = lines.map((l) => ({
     lineType: l.lineType,
@@ -84,7 +84,7 @@ async function postReversal(env: UserActionEnv, original: DocumentRow, reason: s
   return posted;
 }
 
-export async function voidDocument(env: UserActionEnv, input: VoidInput) {
+export async function voidDocument(env: ActionEnv, input: VoidInput) {
   const original = await documentById(env.tx, input.documentId);
   await lockAccount(env.tx, original.accountId);
   const earlier = await documentByKey(env.tx, input.idempotencyKey);

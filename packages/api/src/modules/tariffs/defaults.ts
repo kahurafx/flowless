@@ -62,6 +62,7 @@ export const DEFAULT_INVOICE_TYPES: readonly DefaultInvoiceType[] = [
   { code: "usage", name: "Monthly usage", appliesTo: "account", numberPrefix: "INV-", dueDays: 14, overdueAction: "none", overdueAfterDays: 0, lines: [] },
   { code: "penalty", name: "Penalty", appliesTo: "account", numberPrefix: "PEN-", dueDays: 14, overdueAction: "none", overdueAfterDays: 0, lines: [] },
   { code: "adjustment", name: "Adjustment", appliesTo: "account", numberPrefix: "ADJ-", dueDays: 0, overdueAction: "none", overdueAfterDays: 0, lines: [] },
+  { code: "materials", name: "Materials", appliesTo: "account", numberPrefix: "MAT-", dueDays: 14, overdueAction: "none", overdueAfterDays: 0, lines: [] },
   { code: "deposit", name: "Deposit", appliesTo: "account", numberPrefix: "DEP-", dueDays: 14, overdueAction: "none", overdueAfterDays: 0, lines: ["deposit"] },
 ];
 

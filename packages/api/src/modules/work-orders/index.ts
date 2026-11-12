@@ -26,6 +26,8 @@ export { workOrderFileSubject } from "./files";
 export { kindPolicySetting } from "./policy";
 export { sweepOverdueWorkOrders } from "./sla";
 export { WORK_ORDER_KINDS, meterChangeCapture, meterInstallationCapture } from "./kinds";
+// I-05: what a job is about (its primary asset), for Inventory's material charge.
+export { jobSubject, type JobSubject } from "./job-subject";
 export { WORK_ORDER_BRANCH_PREFIX } from "./link/branch-guard";
 export { meterChangeCompleted, meterInstallationCompleted, workOrderAssigned, workOrderCompleted, workOrderCreated, workOrderStatusChanged, type WorkOrderCompleted } from "./events";
 

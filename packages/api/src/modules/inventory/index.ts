@@ -1,4 +1,6 @@
 import type { KernelRegistrar } from "../../kernel/registrar";
+import { chargeMaterialsConsumed } from "./charging";
+import { materialChargingSetting } from "./charging-settings";
 import { consistencySetting } from "./consistency-settings";
 import { registerPorts } from "./ports";
 import { custodyOnChange, custodyOnInstallation } from "./work-jobs";
@@ -22,11 +24,16 @@ export { checkMeterConsistency, consistencyKey, findings as consistencyFindings,
 export { everInstalledAt, installedAtServicePoints, statusOfSerials } from "./installed";
 export { custodyOnChange, custodyOnInstallation } from "./work-jobs";
 export { meterInstalledSource } from "./ports";
+export { chargeConsumption, chargeKey, chargeMaterialsConsumed, retryCharge, reverseConsumption, reversalKey } from "./charging";
+export { materialChargingSchema, materialChargingSetting, type MaterialChargingSetting } from "./charging-settings";
+export { materialPricing, type PricingInput } from "./charging-pricing";
 
 /** The valuation and consistency settings, the meter job consumers and the `meter_installed` gate; called in `wiring.ts`. */
 export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(valuationSetting);
   kernel.setting(consistencySetting);
+  kernel.setting(materialChargingSetting);
+  kernel.consumer(chargeMaterialsConsumed);
   kernel.consumer(custodyOnInstallation);
   kernel.consumer(custodyOnChange);
   registerPorts();
