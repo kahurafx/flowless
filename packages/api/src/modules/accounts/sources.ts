@@ -63,6 +63,21 @@ export function registerTerminationCheck(check: TerminationCheck | null, options
   terminationCheck.register(check, options);
 }
 
+/**
+ * Another module's write-off approval that may stand for the account's own C-11 write-off when terminating (Collections'
+ * `collections.write_off`, D-05, registers with `requires: ["collections"]`). It answers whether this approval is a
+ * write-off of this account; Accounts still checks status and amount itself.
+ */
+export type WriteOffAcceptor = (tx: Transaction, approval: { id: string; kind: string; subjectRef: string }, accountId: string) => boolean | Promise<boolean>;
+const writeOffAcceptor = definePort<WriteOffAcceptor>();
+export function registerWriteOffAcceptor(handler: WriteOffAcceptor | null, options: PortOptions = {}): void {
+  writeOffAcceptor.register(handler, options);
+}
+export async function acceptsWriteOff(tx: Transaction, approval: { id: string; kind: string; subjectRef: string }, accountId: string): Promise<boolean> {
+  const accept = await writeOffAcceptor.resolve(tx);
+  return accept ? await accept(tx, approval, accountId) : false;
+}
+
 export async function positionOf(tx: Transaction, organizationId: string, accountId: string): Promise<Position | null> {
   const check = await terminationCheck.resolve(tx);
   return check ? check(tx, organizationId, accountId) : null;

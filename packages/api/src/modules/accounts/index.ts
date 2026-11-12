@@ -69,9 +69,12 @@ export { dataQualitySourceIds, gatherFacts, handOverReadings, hasGateSource } fr
 export { planCommand, STATUS_COMMANDS, type AccountState, type StatusCommand } from "./lifecycle";
 
 // Termination (C-11): Billing registers the ledger check in Phase 4; the write-off approval and its consumer.
-export { registerTerminationCheck, type TerminationCheck } from "./sources";
+export { registerTerminationCheck, registerWriteOffAcceptor, type TerminationCheck, type WriteOffAcceptor } from "./sources";
 export type { Position } from "./termination";
 export { recordWriteOffDecision, writeOffApproval } from "./approvals";
+export { WRITE_OFF_KIND } from "./termination";
+// D-05: zone and category of accounts, for debtor ageing.
+export { accountPlacements, type AccountPlacement } from "./placements-read";
 
 // The application workflow (C-05): the pure stage machine, the survey approval and the Work Orders hand-off.
 export { ADVANCE_ACTIONS, activeStages, applicationConfigSchema, isFinalStage, nextStage, planAdvance, planEnd, type AdvanceAction, type ApplicationConfig } from "./application-stages";

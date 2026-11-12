@@ -7,8 +7,8 @@ import { accountActivated, accountTerminated } from "./events";
 import type { ActivationConfig } from "./gates";
 import type { MoveOf } from "./lifecycle";
 import type { AccountRow } from "./service";
-import { positionOf } from "./sources";
-import { settleTermination } from "./termination";
+import { acceptsWriteOff, positionOf } from "./sources";
+import { settleTermination, WRITE_OFF_KIND } from "./termination";
 
 /*
  * What the kinds of command that need more than a state change add to `runCommand`
@@ -87,7 +87,11 @@ export async function prepareTerminate(
   request: { approvalId: string | undefined; acknowledgeNoLedger: boolean },
 ): Promise<Prepared> {
   const position = await positionOf(env.tx, env.organizationId, row.id);
-  const writeOff = request.approvalId ? await approvalOutcome(env.tx, request.approvalId) : null;
+  let writeOff = request.approvalId ? await approvalOutcome(env.tx, request.approvalId) : null;
+  // A write-off approved by another module's process (Collections, D-05) for this account counts as the C-11 write-off.
+  if (writeOff && writeOff.kind !== WRITE_OFF_KIND && (await acceptsWriteOff(env.tx, writeOff, row.id))) {
+    writeOff = { ...writeOff, kind: WRITE_OFF_KIND, subjectRef: row.id };
+  }
   const settlement = settleTermination({
     accountId: row.id,
     position,
