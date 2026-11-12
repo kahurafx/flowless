@@ -133,7 +133,7 @@ async function applyCommand(env: ActionEnv, row: AccountRow, req: CommandRequest
       from: row.serviceStatus,
       to: updated!.serviceStatus,
       serviceReason: updated!.serviceStatusReason,
-      reasonCode: command.reasonCode ?? null,
+      ...(command.reasonCode ? { reasonCode: command.reasonCode } : {}),
     });
   }
   for (const publish of events) await publish(env, facts);
