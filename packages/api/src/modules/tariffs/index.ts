@@ -29,6 +29,7 @@ export {
   categoryPricing,
   chargeItemAmountInForce,
   chargeItemByCode,
+  invoiceTypeCodesById,
   invoiceTypeIdByCode,
   tariffVersionInForce,
   tariffVersionWithSiblings,

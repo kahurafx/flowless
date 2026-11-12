@@ -15,7 +15,7 @@ import { cycleInvoiceFacts, type CycleInvoiceFact } from "../billing";
 import { readingTasks, snapshotFor } from "../metering";
 import { campaignChanged } from "./events";
 import { holdKey } from "./deliver";
-import { remind, reminderSubjectRef, requestBill } from "./triggers";
+import { billReadyRule, remind, reminderSubjectRef, requestBill } from "./triggers";
 import { triggersSetting } from "./settings";
 import { BILL_TEMPLATE, READING_REMINDER_TEMPLATE } from "./templates";
 
@@ -115,6 +115,8 @@ export interface RunSummary {
   existing: number;
   listed: number;
   skipped: number;
+  /** Members whose invoice type is switched off for bill messages (`billReady.invoiceTypes`): not expected to be messaged, not failures. */
+  skippedInvoiceType: number;
   skippedReason: string;
 }
 
@@ -124,7 +126,7 @@ export interface RunSummary {
  * seam for tests to fail a run part way.
  */
 export async function runCampaign(ctx: RunContext, campaignId: string, options: { chunkSize?: number; afterChunk?: (index: number) => void | Promise<void> } = {}): Promise<RunSummary> {
-  const summary: RunSummary = { requested: 0, existing: 0, listed: 0, skipped: 0, skippedReason: "" };
+  const summary: RunSummary = { requested: 0, existing: 0, listed: 0, skipped: 0, skippedInvoiceType: 0, skippedReason: "" };
   const plan = await ctx.withTenant(async (tx) => {
     const row = await campaignRow(tx, campaignId);
     if (row.status === "cancelled") return { stop: "The campaign was cancelled" } as const;
@@ -137,7 +139,8 @@ export async function runCampaign(ctx: RunContext, campaignId: string, options: 
     if (audience.kind === "bill_ready") {
       if (!licensed.includes("billing")) return { stop: "Billing is not licensed" } as const;
       const facts = await cycleInvoiceFacts(tx, audience.cycleId);
-      return { audience, members, invoices: new Map((facts?.accounts ?? []).map((a) => [a.accountId, a] as const)) } as const;
+      const typeOn = await billReadyRule(tx, ctx.organizationId, triggers.billReady.invoiceTypes, (facts?.accounts ?? []).flatMap((a) => a.invoice?.invoiceTypeId ?? []));
+      return { audience, members, typeOn, invoices: new Map((facts?.accounts ?? []).map((a) => [a.accountId, a] as const)) } as const;
     }
     if (!licensed.includes("metering")) return { stop: "Metering is not licensed" } as const;
     const snapshot = await snapshotFor(tx, audience.routeId, audience.cycleDate);
@@ -163,6 +166,10 @@ export async function runCampaign(ctx: RunContext, campaignId: string, options: 
           const invoice = fact?.invoice;
           if (!invoice) {
             summary.skipped += 1;
+            continue;
+          }
+          if (!(plan as { typeOn: (id: string | null) => boolean }).typeOn(invoice.invoiceTypeId)) {
+            summary.skippedInvoiceType += 1;
             continue;
           }
           tally(await requestBill(tx, ctx.organizationId, { accountId: m.accountId, invoiceId: invoice.id, number: invoice.number, total: invoice.total.toString(), currency: invoice.currency, issuedOn: invoice.issuedOn, dueOn: invoice.dueOn, campaignId }));
@@ -261,6 +268,7 @@ export async function campaignView(tx: Transaction, input: z.infer<typeof campai
     const snapshot = await snapshotFor(tx, audience.routeId, audience.cycleDate);
     tasks = new Map((snapshot ? await readingTasks(tx, snapshot) : []).map((t) => [t.servicePointId, t.state] as const));
   }
+  const typeOn = audience.kind === "bill_ready" ? await billReadyRule(tx, row.organizationId, triggers.billReady.invoiceTypes, [...invoices.values()].flatMap((a) => a.invoice?.invoiceTypeId ?? [])) : () => true;
   const subjectType = audience.kind === "bill_ready" ? "invoice" : "reading_reminder";
   const refOf = (m: (typeof members)[number]) => (audience.kind === "bill_ready" ? (invoices.get(m.accountId)?.invoice?.id ?? null) : m.subjectRef);
 
@@ -273,7 +281,7 @@ export async function campaignView(tx: Transaction, input: z.infer<typeof campai
   }
   const holds = await openDedupeKeys(tx, "communications.hold:");
 
-  const counts = { expected: members.length, generated: 0, queued: 0, sent: 0, delivered: 0, failed: 0 };
+  const counts = { expected: members.length, generated: 0, queued: 0, sent: 0, delivered: 0, failed: 0, skippedInvoiceType: 0 };
   const unreached: Omit<UnreachedAccount, "accountNumber" | "customerName">[] = [];
   for (const m of members) {
     const ref = refOf(m);
@@ -288,6 +296,12 @@ export async function campaignView(tx: Transaction, input: z.infer<typeof campai
       if (msg.status === "failed") unreached.push({ ...base, reason: "failed", detail: msg.lastError ?? "Delivery failed", messageId: msg.id });
       else if (msg.status === "queued" && holds.has(holdKey("wallet"))) unreached.push({ ...base, reason: "wallet_hold", detail: "Held: the SMS wallet cannot cover a message", messageId: msg.id });
       else if (msg.status === "queued" && holds.has(holdKey("provider"))) unreached.push({ ...base, reason: "provider_unavailable", detail: "Held: no SMS provider is set up", messageId: msg.id });
+      continue;
+    }
+    // An invoice type switched off for bill messages is not an expected message: skipped, not unreached.
+    if (audience.kind === "bill_ready" && ref && !typeOn(invoices.get(m.accountId)?.invoice?.invoiceTypeId ?? null)) {
+      counts.skippedInvoiceType += 1;
+      counts.expected -= 1;
       continue;
     }
     const fb = ref ? fallbacks.get(ref) : undefined;

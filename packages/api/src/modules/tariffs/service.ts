@@ -280,6 +280,13 @@ export async function invoiceTypeIdByCode(tx: Transaction, organizationId: strin
   return row?.id ?? null;
 }
 
+/** Codes of invoice types by id (published read for Communications' bill-ready rule). A code never changes once created. */
+export async function invoiceTypeCodesById(tx: Transaction, organizationId: string, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await tx.select({ id: invoiceType.id, code: invoiceType.code }).from(invoiceType).where(and(eq(invoiceType.organizationId, organizationId), inArray(invoiceType.id, [...ids])));
+  return new Map(rows.map((r) => [r.id, r.code]));
+}
+
 /** A charge item by code with its amount in force on a date (published read for Billing). Null when the code is unknown. */
 export async function chargeItemByCode(tx: Transaction, organizationId: string, code: string, on: Date | IsoDate): Promise<{ item: ChargeItemRow; amount: AmountDto | null } | null> {
   const [item] = await tx

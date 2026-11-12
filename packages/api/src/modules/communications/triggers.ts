@@ -1,5 +1,5 @@
 import type { Transaction } from "@flowless/db";
-import { toDecimalString } from "@flowless/shared-types";
+import { billReadySendsFor, toDecimalString } from "@flowless/shared-types";
 import { z } from "zod";
 import { readSetting } from "../../kernel/config-store";
 import { loadEntitlements } from "../../kernel/entitlement-store";
@@ -8,6 +8,7 @@ import { defineJob } from "../../kernel/jobs";
 import { accountContacts } from "../accounts";
 import { documentIssued } from "../billing";
 import { readingTasks, selfReadPromptDue, snapshotFor } from "../metering";
+import { invoiceTypeCodesById } from "../tariffs";
 import { requestMessage, type RequestOutcome } from "./request";
 import { triggersSetting } from "./settings";
 import { BILL_TEMPLATE, READING_REMINDER_TEMPLATE } from "./templates";
@@ -38,10 +39,23 @@ export const billReadyConsumer = defineConsumer({
   async handle(ctx, payload) {
     if (ctx.replay || payload.kind !== "invoice") return;
     const { tx, organizationId } = ctx;
-    if (!(await readSetting(tx, triggersSetting)).value.billReady.enabled) return;
+    const billReady = (await readSetting(tx, triggersSetting)).value.billReady;
+    if (!billReady.enabled) return;
+    // Per invoice type (N-01): a type switched off sends nothing, and no exception either; a replay decides the same way.
+    if (!(await billReadyRule(tx, organizationId, billReady.invoiceTypes, [payload.invoiceTypeId]))(payload.invoiceTypeId)) return;
     await requestBill(tx, organizationId, { accountId: payload.accountId, invoiceId: payload.documentId, number: payload.number, total: payload.total, currency: payload.currency, issuedOn: payload.issuedOn, dueOn: payload.dueOn });
   },
 });
+
+/**
+ * N-01: the per-invoice-type rule for bill messages, for a batch of invoice type ids (one lookup). The code comes from
+ * Tariffs' published read; without Tariffs (or for an id it does not know) the type is unknown and follows the master switch,
+ * which the caller has already checked.
+ */
+export async function billReadyRule(tx: Transaction, organizationId: string, overrides: Record<string, boolean>, typeIds: readonly string[]): Promise<(typeId: string | null) => boolean> {
+  const codes = (await loadEntitlements(tx)).includes("tariffs") ? await invoiceTypeCodesById(tx, organizationId, [...new Set(typeIds)]) : new Map<string, string>();
+  return (typeId) => billReadySendsFor(overrides, typeId ? (codes.get(typeId) ?? null) : null);
+}
 
 /** The one way a bill message is asked for (the trigger and bill campaigns share it, so they share the key: subject invoice, ref = invoice id). */
 export async function requestBill(

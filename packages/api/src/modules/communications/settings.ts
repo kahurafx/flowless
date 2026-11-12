@@ -31,7 +31,17 @@ export const deliverySetting = defineSetting<DeliverySetting>({
 /** N-01, N-06, N-07: which events Communications turns into messages, resends and opt-out keywords, per organization. */
 export const triggersSettingSchema = z.object({
   /** A message when an invoice is issued (purpose invoice, template billing.invoice_issued). */
-  billReady: z.object({ enabled: z.boolean().default(true) }).default({ enabled: true }),
+  billReady: z
+    .object({
+      /** The master switch. */
+      enabled: z.boolean().default(true),
+      /**
+       * Per invoice type code: true sends, false does not. A code not listed follows the default
+       * (`billReadySendsFor`: every type sends except `materials`). Stored versions without this field read as `{}`.
+       */
+      invoiceTypes: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.boolean()).default({}),
+    })
+    .default({ enabled: true, invoiceTypes: {} }),
   /** A reading reminder when Metering says a customer should be asked for a reading, or staff request a route's reminders. */
   readingReminder: z.object({ enabled: z.boolean().default(true) }).default({ enabled: true }),
   resend: z

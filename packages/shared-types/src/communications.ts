@@ -69,6 +69,24 @@ export type FallbackRoute = (typeof FALLBACK_ROUTES)[number];
 export const MESSAGE_PURPOSES = ["invoice", "receipt", "reminder", "disconnection_notice", "reading_request", "campaign", "alert", "other"] as const;
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number];
 
+/**
+ * N-01: invoice types whose bill-ready SMS is off unless the organization says otherwise. Material charges
+ * (N3) are an account-level job cost, not a monthly bill, so they do not message the customer by default.
+ */
+export const BILL_READY_DEFAULT_OFF_INVOICE_TYPES: readonly string[] = ["materials"];
+
+/**
+ * N-01: does an invoice of this type get a bill-ready message, given the organization's per-code choices
+ * (`communications.triggers` `billReady.invoiceTypes`)? A configured code wins; otherwise the default above;
+ * an unknown code (null: the type could not be resolved) follows the master switch, which the caller checks first.
+ */
+export function billReadySendsFor(overrides: Readonly<Record<string, boolean>> | undefined, code: string | null): boolean {
+  if (code === null) return true;
+  const chosen = overrides?.[code];
+  if (chosen !== undefined) return chosen;
+  return !BILL_READY_DEFAULT_OFF_INVOICE_TYPES.includes(code);
+}
+
 /** Languages templates are written in. */
 export const TEMPLATE_LANGUAGES = ["en", "sw"] as const;
 export type TemplateLanguage = (typeof TEMPLATE_LANGUAGES)[number];
