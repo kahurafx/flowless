@@ -1,5 +1,7 @@
 import type { KernelRegistrar } from "../../kernel/registrar";
+import { registerServiceJobGuard } from "../accounts";
 import { evaluateJob } from "./jobs";
+import { closeRequestOnCancel, reconnectionSetting as reconnection, serviceJobGuard as guard } from "./service-requests";
 import { collectionsReports } from "./reports";
 import { commitmentsSetting, includeImportedSetting, rulesSetting } from "./settings";
 
@@ -9,7 +11,8 @@ import { commitmentsSetting, includeImportedSetting, rulesSetting } from "./sett
  * through Billing's published reads, and exclusions only through the published reads of Payments and Metering
  * (while licensed) and the Disputes port; it reads no other module's tables.
  */
-export { collectionsRouter } from "./router";
+export { createCollectionsRouter } from "./router";
+export { disconnectionCsv, holdCheck, serviceJobGuard, reconnectionSetting, stillOwing } from "./service-requests";
 export { commitmentClosed, commitmentCreated, commitmentDefaulted, taskChanged, taskCreated } from "./events";
 export { collectionsReports, collectorWorklist } from "./reports";
 export { evaluateJob, scheduleCollections } from "./jobs";
@@ -27,6 +30,9 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(rulesSetting);
   kernel.setting(commitmentsSetting);
   kernel.setting(includeImportedSetting);
+  kernel.setting(reconnection);
+  kernel.consumer(closeRequestOnCancel);
+  registerServiceJobGuard(guard, { requires: ["collections"] });
   kernel.job(evaluateJob);
   for (const report of collectionsReports) kernel.report(report);
 }

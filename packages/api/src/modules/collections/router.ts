@@ -1,9 +1,12 @@
 import { collectionRun } from "@flowless/db/schema/collections";
+import { SERVICE_REQUEST_KINDS } from "@flowless/shared-types";
 import { desc } from "drizzle-orm";
 import { z } from "zod";
 import { procedureEnv } from "../../kernel/action-env";
-import { router } from "../../trpc";
+import type { WorkRegistry } from "../../kernel/work";
+import { moduleProcedure, router } from "../../trpc";
 import { accountRefsById } from "../accounts";
+import { disconnectionCsv, listRequests, raiseDisconnectionJobs, raiseReconnectionJob, recordManualDisconnection, recordManualReconnection } from "./service-requests";
 import { cancelCommitment, checkCommitments, commitmentCreateInput, commitmentFilter, createCommitment, getCommitment, listCommitments } from "./commitments";
 import { todayOf } from "./common";
 import { disconnectionList } from "./disconnection";
@@ -25,7 +28,12 @@ const text = z.string().trim().min(1).max(500);
  * schedule whose status is derived. Disconnection itself is Work Orders' (N5): this module says who may be
  * listed and why others may not.
  */
-export const collectionsRouter = router({
+/** Office actions on a status also need `accounts:change_status`, like Billing's disconnection; they carry the viewer's scope. */
+const office = moduleProcedure("collections", "collections:read", "collections:manage", "accounts:change_status").use(async ({ ctx, next }) =>
+  next({ ctx: { viewer: { userId: ctx.session.user.id, scope: await ctx.scope() } } }),
+);
+
+export const createCollectionsRouter = (work: WorkRegistry) => router({
   tasks: router({
     list: p.read.input(taskFilter.default({ limit: 100, offset: 0 })).query(async ({ ctx, input }) => {
       const rows = await listTasks(ctx.tx, input);
@@ -66,6 +74,38 @@ export const collectionsRouter = router({
   disconnection: router({
     /** Accounts at a disconnection stage, split into eligible and excluded with the reasons. */
     list: p.read.input(z.object({ asOf: z.iso.date().optional(), limit: z.number().int().min(1).max(2000).optional(), offset: z.number().int().min(0).optional() }).default({})).query(({ ctx, input }) => disconnectionList(ctx.tx, input)),
+    /** The whole list as CSV for printing (D-01): eligible first, then the excluded with their reasons. */
+    export: p.read.query(async ({ ctx }) => {
+      const eligible: Awaited<ReturnType<typeof disconnectionList>>["eligible"] = [];
+      const excluded: Awaited<ReturnType<typeof disconnectionList>>["excluded"] = [];
+      for (let offset = 0; ; ) {
+        const page = await disconnectionList(ctx.tx, { offset });
+        eligible.push(...page.eligible);
+        excluded.push(...page.excluded);
+        if (page.nextOffset === null) return { filename: `disconnection-list-${page.asOf}.csv`, csv: disconnectionCsv({ eligible, excluded }), eligible: eligible.length, excluded: excluded.length };
+        offset = page.nextOffset;
+      }
+    }),
+    /** Raises a disconnection job per selected task through Work Orders (D-03); exclusions and arrears are re-checked now. */
+    raiseJobs: p.manage
+      .input(z.object({ taskIds: z.array(z.uuid()).min(1).max(200), assigneeId: z.uuid().nullable().optional(), dueAt: z.date().optional() }))
+      .mutation(({ ctx, input }) => raiseDisconnectionJobs(procedureEnv(ctx), work, input)),
+    /** The office confirms a disconnection itself (Work Orders off, or no visit needed): Accounts' command runs at once. */
+    recordManual: office
+      .input(z.object({ taskId: z.uuid(), reason: text, id: z.uuid().optional() }))
+      .mutation(({ ctx, input }) => recordManualDisconnection(procedureEnv(ctx), ctx.viewer, input)),
+  }),
+
+  reconnection: router({
+    /** Raises a reconnection job once the arrears are paid or a commitment is in good standing. */
+    raise: p.manage.input(z.object({ accountId: z.uuid(), note: text.optional(), assigneeId: z.uuid().nullable().optional() })).mutation(({ ctx, input }) => raiseReconnectionJob(procedureEnv(ctx), work, input)),
+    recordManual: office.input(z.object({ accountId: z.uuid(), reason: text, id: z.uuid().optional() })).mutation(({ ctx, input }) => recordManualReconnection(procedureEnv(ctx), ctx.viewer, input)),
+  }),
+
+  requests: router({
+    list: p.read
+      .input(z.object({ open: z.boolean().optional(), kind: z.enum(SERVICE_REQUEST_KINDS).optional(), accountId: z.uuid().optional(), limit: z.number().int().min(1).max(500).default(100) }).default({ limit: 100 }))
+      .query(({ ctx, input }) => listRequests(ctx.tx, input)),
   }),
 
   exclusions: router({
