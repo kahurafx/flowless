@@ -128,7 +128,8 @@ describe("sending a reading", () => {
     const again = await asCustomer(h.token).portal.readings.submit({ id, accountId: h.accountId, value: 175 });
     expect(again).toMatchObject({ readingId: id, replayed: true });
     expect(await code(asCustomer(h.token).portal.readings.submit({ id, accountId: h.accountId, value: 176 }))).toBe("CONFLICT");
-    const [{ n }] = await t.admin.execute<{ n: string }>(sql`select count(*) n from metering.reading where id = ${id}`) as [{ n: string }];
+    const [counted] = await t.admin.execute<{ n: string }>(sql`select count(*) n from metering.reading where id = ${id}`);
+    const n = counted!.n;
     expect(Number(n)).toBe(1);
     const list = await asCustomer(h.token).portal.readings.list({});
     expect(list).toMatchObject([{ id, value: 175, outcome: { status: "accepted" } }]);

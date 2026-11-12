@@ -5,6 +5,8 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { UserActionEnv } from "../../kernel/action-env";
 import { raiseException } from "../../kernel/exception-store";
+import { fileLinks } from "../../kernel/customer-files";
+import type { Storage } from "../../kernel/storage";
 import { accountVisibleTo, servicePointOf, visibleAccountIds, type Viewer } from "../accounts";
 import { billingFactsFor, compareWithStaff, disagreementRow, finishDisagreement, stateOf, stepsOf, type DisagreementRow } from "./disagreement";
 import { derivedId } from "./outcomes";
@@ -106,7 +108,7 @@ export async function requestReread(env: UserActionEnv, input: z.infer<typeof re
 const photoOf = (r: ReadingView) => ({ fileId: r.photoFileId, latitude: r.latitude, longitude: r.longitude });
 const present = (r: ReadingView) => ({ id: r.id, value: r.value, readAt: r.readAt, recordedAt: r.recordedAt, source: r.source, readerUserId: r.readerUserId, status: r.status, cleared: r.cleared, flags: r.flags, previousValue: r.previousValue, units: r.units, ...photoOf(r) });
 
-export async function disagreementView(tx: Transaction, viewer: Viewer, id: string) {
+export async function disagreementView(tx: Transaction, viewer: Viewer, id: string, storage?: Storage) {
   const c = await disagreementRow(tx, id);
   if (!c) throw notFound();
   if (viewer.scope.kind !== "all" && (!c.accountId || !(await accountVisibleTo(tx, viewer, c.accountId)))) throw notFound();
@@ -130,6 +132,8 @@ export async function disagreementView(tx: Transaction, viewer: Viewer, id: stri
     // The comparison as it is now, from the readings (the stored copy is only the record of what opened the case).
     comparison: await compareWithStaff(tx, staff, { id: customer.id, value: customer.value, readAt: customer.readAt }),
     billing: await billingFactsFor(tx, c.accountId, staff.readAt),
+    // Short-lived links to the dial photos (the customer's, and the reader's when there is one).
+    photos: Object.fromEntries([...(await fileLinks(tx, [customer.photoFileId, staff.photoFileId].filter((x): x is string => !!x), storage))]),
   };
 }
 

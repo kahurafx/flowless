@@ -61,6 +61,8 @@ export const correctionNeededOnRecorded = defineConsumer({
   async handle(ctx, e) {
     // A customer reading that agrees with the meter reader's is only a witness: it is never billed, so it corrects nothing.
     if (ctx.replay || !e.accountId || e.purpose !== "routine" || e.source === "estimate" || e.flags.includes("AGREES_WITH_STAFF")) return;
+    // A customer reading waiting for review changes no bill: if it is accepted later, the status consumer below asks.
+    if (e.source === "customer" && !e.cleared) return;
     const period = periodOfInstant(new Date(e.readAt), (await readSetting(ctx.tx, regionalSetting)).value.timeZone);
     if (e.flags.includes("CLOSED_PERIOD")) {
       await raiseNeeded(ctx.tx, ctx.organizationId, e.accountId, period, `A reading dated ${e.readAt.slice(0, 10)} arrived for a closed period`);
@@ -75,12 +77,16 @@ export const correctionNeededOnStatus = defineConsumer({
   module: "billing",
   event: readingStatusChanged,
   async handle(ctx, e) {
-    if (ctx.replay || !e.accountId || e.status !== "voided") return;
+    if (ctx.replay || !e.accountId) return;
+    const accepted = e.status === "valid" && e.cleared;
+    if (e.status !== "voided" && !accepted) return;
     const reading = await readingById(ctx.tx, e.readingId);
     if (!reading || reading.purpose !== "routine" || reading.kind === "estimate") return;
+    // A customer's late reading (read inside a closed period) that a reviewer cleared now changes what the period should have cost.
+    if (accepted && !(reading.source === "customer" && reading.flags.includes("CLOSED_PERIOD"))) return;
     const period = periodOfInstant(reading.readAt, (await readSetting(ctx.tx, regionalSetting)).value.timeZone);
-    if (await periodBilled(ctx.tx, e.accountId, period)) {
-      await raiseNeeded(ctx.tx, ctx.organizationId, e.accountId, period, `A reading of ${period} that was already billed was voided`);
+    if (accepted || (await periodBilled(ctx.tx, e.accountId, period))) {
+      await raiseNeeded(ctx.tx, ctx.organizationId, e.accountId, period, e.status === "voided" ? `A reading of ${period} that was already billed was voided` : `A late customer reading of ${period} was accepted`);
     }
   },
 });

@@ -135,7 +135,7 @@ describe("module combination matrix", () => {
       const second = newSessionToken(tenants.a.id);
       await t.admin.execute(sql`insert into portal.portal_session (organization_id, identity_id, token_hash, expires_at) values (${tenants.a.id}, ${identity}, ${second.hash}, now() + interval '1 hour')`);
       const secondCaller = createCaller({ db: t.app, session: null, customerToken: second.token, clientIp: null });
-      const needs: [string, unknown, "billing" | "payments"][] = [
+      const needs: [string, unknown, "billing" | "payments" | "metering"][] = [
         ["portal.bills.list", {}, "billing"],
         ["portal.bills.get", { id: missing }, "billing"],
         ["portal.bills.print", { id: missing }, "billing"],

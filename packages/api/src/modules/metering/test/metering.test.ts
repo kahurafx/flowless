@@ -266,12 +266,26 @@ describe("readings (M-02 to M-05)", () => {
     const m = await env.installedMeter(100);
     registerClosedPeriodSource(async () => ago(40));
     try {
-      const late = (await env.technician().metering.readings.record({ meterId: m.meter.id, value: 120, readAt: ago(45), source: "customer" })).reading;
-      expect(late).toMatchObject({ flags: ["CLOSED_PERIOD"], cleared: true, source: "customer" });
+      const late = (await env.technician().metering.readings.record({ meterId: m.meter.id, value: 120, readAt: ago(45), source: "office" })).reading;
+      expect(late).toMatchObject({ flags: ["CLOSED_PERIOD"], cleared: true, source: "office" });
       const recorded = (await events("metering.reading_recorded")).find((e) => e.payload.readingId === late.id);
       expect(recorded?.payload).toMatchObject({ inClosedPeriod: true, cleared: true });
       const open = (await env.technician().metering.readings.record({ meterId: m.meter.id, value: 130, readAt: ago(30), source: "technician" })).reading;
       expect(open.flags).toEqual([]);
+    } finally {
+      registerClosedPeriodSource(null);
+    }
+  });
+
+  it("holds a customer's late reading in a closed period for review: kept, never a baseline, with an exception (M-11, P4)", async () => {
+    const m = await env.installedMeter(100);
+    registerClosedPeriodSource(async () => ago(40));
+    try {
+      const late = (await env.technician().metering.readings.record({ meterId: m.meter.id, value: 120, readAt: ago(45), source: "customer" })).reading;
+      expect(late).toMatchObject({ flags: ["CLOSED_PERIOD"], cleared: false, status: "valid", source: "customer" });
+      const [ex] = await env.t.admin.execute<{ type: string }>(sql`select type from kernel.exception where dedupe_key = ${`reading:${late.id}`} and status <> 'resolved'`);
+      expect(ex?.type).toBe("READING_EXCEPTION");
+      expect((await env.admin.metering.readings.latestActual({ meterId: m.meter.id }))).toMatchObject({ value: 100 });
     } finally {
       registerClosedPeriodSource(null);
     }

@@ -150,7 +150,7 @@ export const meteringRouter = router({
    */
   disagreements: router({
     list: p.read.input(listDisagreementsInput.default({ state: "open", limit: 50 })).query(({ ctx, input }) => listDisagreements(ctx.tx, ctx.viewer, input)),
-    get: p.read.input(z.object({ id: z.uuid() })).query(({ ctx, input }) => disagreementView(ctx.tx, ctx.viewer, input.id)),
+    get: p.read.input(z.object({ id: z.uuid() })).query(({ ctx, input }) => disagreementView(ctx.tx, ctx.viewer, input.id, ctx.storage)),
     confirmStaff: p.approve.input(resolveInputSchema).mutation(async ({ ctx, input }) => {
       await disagreementView(ctx.tx, ctx.viewer, input.id);
       return confirmStaffReading(procedureEnv(ctx), input);
