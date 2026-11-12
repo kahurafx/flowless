@@ -106,7 +106,8 @@ export async function seedPortalData(cx: PortalSeedContext): Promise<PortalSeedO
   }
   if (homes.length < 2) return { ...outcome, skipped: "The demonstration meters (Communications seed) were not found on accounts with a usable phone" };
 
-  const done = !(await missing(api.portal.complaintDesk.get({ id: COMPLAINTS.open }))) && !(await missing(api.portal.complaintDesk.get({ id: COMPLAINTS.resolved })));
+  for (const h of homes) console.log("Portal seed: demo customer %s, phone %s (sign in at /portal/%s/sign-in; the code is in the message list)", h.customerName, h.phone, cx.organizationCode);
+  const done =!(await missing(api.portal.complaintDesk.get({ id: COMPLAINTS.open }))) && !(await missing(api.portal.complaintDesk.get({ id: COMPLAINTS.resolved })));
   const [h1, h2] = homes as [(typeof homes)[number], (typeof homes)[number]];
   if (!done) {
     const t1 = await signIn(cx, h1.phone);
