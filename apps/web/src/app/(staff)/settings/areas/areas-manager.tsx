@@ -1,7 +1,8 @@
 "use client";
 
 import { AREA_LEVELS, areaLevelLabel, areaParentProblem, type Area, type AreaLevel, type Route } from "@flowless/shared-types";
-import { PlusIcon } from "lucide-react";
+import { ListOrderedIcon, PlusIcon } from "lucide-react";
+import Link from "next/link";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +25,7 @@ import { createArea, createRoute, setArchived } from "./actions";
 const NONE = "none";
 const byCode = (a: { code: string }, b: { code: string }) => a.code.localeCompare(b.code, undefined, { numeric: true });
 
-export function AreasManager({ areas, routes, canManage }: { areas: Area[]; routes: Route[]; canManage: boolean }) {
+export function AreasManager({ areas, routes, canManage, canOrder }: { areas: Area[]; routes: Route[]; canManage: boolean; canOrder: boolean }) {
   const [showArchived, setShowArchived] = useState(false);
   const visible = <T extends { archivedAt: Date | null }>(rows: T[]) => (showArchived ? rows : rows.filter((r) => !r.archivedAt));
   const archivedCount = areas.filter((a) => a.archivedAt).length + routes.filter((r) => r.archivedAt).length;
@@ -55,6 +56,7 @@ export function AreasManager({ areas, routes, canManage }: { areas: Area[]; rout
           kind="route"
           canManage={canManage}
           eyebrow={(r) => (routes.some((child) => child.parentId === r.id) ? "Group" : "Route")}
+          orderHref={canOrder ? (r) => `/settings/areas/routes/${r.id}/order` : undefined}
         />
       </div>
     </div>
@@ -69,6 +71,7 @@ function TreeSection<T extends { id: string; code: string; name: string; archive
   kind,
   canManage,
   eyebrow,
+  orderHref,
 }: {
   title: string;
   empty: string;
@@ -77,6 +80,8 @@ function TreeSection<T extends { id: string; code: string; name: string; archive
   kind: "area" | "route";
   canManage: boolean;
   eyebrow: (item: T) => string;
+  /** A link to the walking-order editor for a route (U-02); absent for areas. */
+  orderHref?: ((item: T) => string) | undefined;
 }) {
   const headingId = useId();
   const [pending, startTransition] = useTransition();
@@ -111,6 +116,12 @@ function TreeSection<T extends { id: string; code: string; name: string; archive
               </span>
               <span className="shrink-0 font-mono text-xs text-muted-foreground">{item.code}</span>
               {item.archivedAt && <Badge variant="outline">Archived</Badge>}
+              {orderHref && !item.archivedAt && (
+                <Button variant="ghost" size="sm" render={<Link href={orderHref(item)} />}>
+                  <ListOrderedIcon />
+                  Walking order
+                </Button>
+              )}
               {canManage && (
                 <Button
                   variant="ghost"
