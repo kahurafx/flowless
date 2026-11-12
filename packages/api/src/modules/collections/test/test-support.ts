@@ -46,6 +46,7 @@ export async function setupCollectionsEnv() {
   const members = {
     admin: await addMember(t, tenants.a.id, "owner"),
     collector: await addMember(t, tenants.a.id, "collector"),
+    manager: await addMember(t, tenants.a.id, "manager"),
     clerk: await addMember(t, tenants.a.id, "clerk"),
     outsider: await addMember(t, tenants.b.id, "owner"),
     bare: await addMember(t, orgC, "owner"),
@@ -75,7 +76,7 @@ export async function setupCollectionsEnv() {
   const key = (prefix = "key") => `${prefix}-${++n}-${randomUUID().slice(0, 8)}`;
 
   /** An active account with a name and optionally a phone, and one bill issued today (due today) for `period`. */
-  async function account(over: { phone?: string } = {}) {
+  async function account(over: { phone?: string; zoneId?: string } = {}) {
     const customer = await admin.accounts.customers.create({
       type: "person",
       name: `Holder ${randomUUID().slice(0, 6)}`,
@@ -83,7 +84,7 @@ export async function setupCollectionsEnv() {
     });
     const a = await admin.accounts.create({ customerId: customer.id });
     await admin.accounts.activate({ accountId: a.id, reason: "Test" });
-    await admin.accounts.servicePoints.create({ accountId: a.id, address: "Plot 1", location: { lat: -1.2, lng: 36.9 }, zoneId: zone, connectionStatus: "CONNECTED" });
+    await admin.accounts.servicePoints.create({ accountId: a.id, address: "Plot 1", location: { lat: -1.2, lng: 36.9 }, zoneId: over.zoneId ?? zone, connectionStatus: "CONNECTED" });
     return a;
   }
 
@@ -113,6 +114,9 @@ export async function setupCollectionsEnv() {
     as,
     admin,
     collector: () => as(members.collector),
+    manager: () => as(members.manager),
+    zone,
+    schemeId: scheme.id,
     clerk: () => as(members.clerk),
     outsider: () => as(members.outsider),
     bare: () => as(members.bare),
