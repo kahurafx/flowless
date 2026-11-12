@@ -15,7 +15,7 @@ import { isUniqueViolation } from "../../kernel/pg-errors";
 import { organizationCurrencyOf } from "../../kernel/report-run";
 import type { WorkRegistry } from "../../kernel/work";
 import { accountContacts, runStatusCommand, servicePointsOf, type ServiceJobCompletion, type ServiceJobDecision, type Viewer } from "../accounts";
-import { overdueArrears } from "../billing";
+import { overdueArrears, postOneOffCharge } from "../billing";
 import { raiseWorkOrder, workOrderStatusChanged } from "../work-orders";
 import { todayOf } from "./common";
 import type { DisconnectionEntry } from "./disconnection";
@@ -44,7 +44,14 @@ export const derivedId = (seed: string) => {
 
 export const reconnectionSettingSchema = z.object({
   /** A reconnection fee as a Billing charge. Off by default; Billing's one-off charge interface is not published yet, so an enabled fee raises an exception for the office. */
-  fee: z.object({ enabled: z.boolean().default(false), chargeItemCode: z.string().trim().min(1).max(60).nullable().default(null) }).default({ enabled: false, chargeItemCode: null }),
+  fee: z
+    .object({
+      enabled: z.boolean().default(false),
+      chargeItemCode: z.string().trim().min(1).max(60).nullable().default(null),
+      /** The Tariffs invoice type the fee's invoice is numbered under (a stored value without it reads as null). */
+      invoiceTypeCode: z.string().trim().min(1).max(60).nullable().default(null),
+    })
+    .default({ enabled: false, chargeItemCode: null, invoiceTypeCode: null }),
 });
 export const reconnectionSetting = defineSetting({
   key: "collections.reconnection",
@@ -246,11 +253,35 @@ async function afterReconnection(tx: Transaction, organizationId: string, accoun
   await sendNotice(tx, organizationId, accountId, "collections.reconnection_done", `collections:reconnected:${requestId}`);
   const fee = (await readSetting(tx, reconnectionSetting)).value.fee;
   if (fee.enabled) {
+    // Charged through Billing's published one-off charge (N3), once per request (the document key is derived from it).
+    let problem: string;
+    if (!fee.chargeItemCode || !fee.invoiceTypeCode) {
+      problem = "The reconnection fee is switched on without a charge item code and an invoice type code in collections.reconnection.";
+    } else {
+      try {
+        const result = await tx.transaction((sp) =>
+          postOneOffCharge(systemEnv(sp as unknown as Transaction, organizationId), {
+            idempotencyKey: `reconnection_fee:${requestId}`,
+            accountId,
+            chargeItemCode: fee.chargeItemCode!,
+            invoiceTypeCode: fee.invoiceTypeCode!,
+            quantity: "1",
+            pricing: { kind: "charge_item_price" },
+            description: "Reconnection fee",
+            source: { reconnectionRequestId: requestId },
+          }),
+        );
+        if (result.outcome === "posted") return;
+        problem = result.message;
+      } catch (error) {
+        problem = error instanceof Error ? error.message : String(error);
+      }
+    }
     await raiseException(tx, organizationId, {
       type: "DISCONNECTION_NOT_EXECUTED",
       source: "collections",
       title: "A reconnection fee is due but could not be charged",
-      detail: `The reconnection fee${fee.chargeItemCode ? ` (${fee.chargeItemCode})` : ""} is switched on, and Billing has no published one-off charge yet. Charge it by hand.`,
+      detail: `The reconnection fee${fee.chargeItemCode ? ` (${fee.chargeItemCode})` : ""} is switched on but was not charged: ${problem} Charge it by hand.`,
       subject: { kind: "account", ref: accountId },
       ...(ownerUserId ? { ownerUserId } : {}),
       dedupeKey: `reconnection_fee:${requestId}`,
