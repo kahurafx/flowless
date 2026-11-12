@@ -122,5 +122,8 @@ Tests: `test/data-quality.test.ts` (integration), `data-quality.test.ts` (pure) 
 ## Published for the field app (Phase 9 P1, `billing-reads.ts`, `service-points.ts`)
 `service_point.route_sequence` (migration 0076; positive or null) is the route's walking order; `accounts.servicePoints.setRouteOrder({ routeId, servicePointIds })` (`accounts:update`, scope applies, audited `accounts.route_order_set`) numbers the listed points 1..n and clears the rest of the route; `routeServicePointFacts` returns it as `walkingSequence`. `servicePointCards(tx, viewer, ids)` returns `{ servicePointId, customerName, address }` for the points in the viewer's scope: the technician-safe minimal read Metering attaches to reading tasks.
 
+## Meter jobs (Phase 10 N2)
+`accountsAssetResolver` (module `accounts`) also resolves service points, which is what the Work Orders kinds `meter_installation` and `meter_change` are about. `serviceStateFacts(tx, afterId, limit)` (`billing-reads.ts`) pages service points in use (CONNECTED or DISCONNECTED) with their account's commercial and service status, area and route, for Inventory's nightly consistency check. Inventory registers the `meter_installed` gate source; Inventory's and Metering's job consumers call `recheckActivation`.
+
 ## Portal reads (Phase 9 P3 addition)
 `PortalAccount.firstHolder` (the customer was the account's first holder, so anything dated before their first period is theirs too).

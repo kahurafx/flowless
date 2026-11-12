@@ -6,7 +6,7 @@ import { raiseException } from "../../kernel/exception-store";
 import { meterChangeCapture, meterChangeCompleted, meterInstallationCapture, meterInstallationCompleted, type WorkOrderCompleted } from "../work-orders";
 import { recheckActivation, servicePointOf } from "../accounts";
 import { installMeter, replaceMeter } from "./installations";
-import { meterBySerial } from "./installed";
+import { installedMeters, meterBySerial } from "./installed";
 import { derivedId } from "./outcomes";
 
 /*
@@ -62,6 +62,8 @@ export const installFromJob = defineConsumer({
     await attempt(ctx.tx, ctx.organizationId, job, async (sp) => {
       const found = await meterBySerial(sp, capture.data.serial);
       if (!found) throw new TRPCError({ code: "NOT_FOUND", message: `Meter ${capture.data.serial} is not in the meter register: register it, then install it` });
+      // A replay of the event (or a second delivery after the office did it) finds the meter in place: nothing to do.
+      if ((await installedMeters(sp, [servicePointId])).some((i) => i.meterId === found.meterId)) return;
       const at = new Date();
       await installMeter(systemEnv(sp, ctx.organizationId), {
         id: derivedId(`work_order:${job.workOrderId}:install`),
@@ -88,6 +90,7 @@ export const changeFromJob = defineConsumer({
       const [oldMeter, newMeter] = [await meterBySerial(sp, capture.data.oldSerial), await meterBySerial(sp, capture.data.newSerial)];
       if (!oldMeter) throw new TRPCError({ code: "NOT_FOUND", message: `Meter ${capture.data.oldSerial} is not in the meter register` });
       if (!newMeter) throw new TRPCError({ code: "NOT_FOUND", message: `Meter ${capture.data.newSerial} is not in the meter register: register it, then change the meter` });
+      if ((await installedMeters(sp, [servicePointId])).some((i) => i.meterId === newMeter.meterId)) return;
       const reading = (seed: string, value: number, note: string) => ({ id: derivedId(`work_order:${job.workOrderId}:${seed}`), value, source: "technician" as const, quality: "good" as const, note, rolloverConfirmed: false });
       await replaceMeter(systemEnv(sp, ctx.organizationId), {
         id: derivedId(`work_order:${job.workOrderId}:replace`),

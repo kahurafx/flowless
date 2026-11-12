@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setEntitlements } from "./kernel/entitlement-store";
-import { drainOutbox } from "./kernel/events";
+import { activationConfigSchema } from "@flowless/shared-types";
+import { drainOutbox, replayEvents } from "./kernel/events";
 import { consumers } from "./wiring";
 import { expectCode, setupMeteringEnv, type MeteringEnv } from "./modules/metering/test/test-support";
 import { checkMeterConsistency, consistencyFindings, sweepMeterConsistency } from "./modules/inventory";
@@ -252,5 +253,38 @@ describe("the nightly consistency check (I-03)", () => {
     await setEntitlements(env.t.app, env.orgA, ["accounts", "inventory"]);
     await setConsistency({ enabled: true, connectedWithoutMeter: "off" });
     await expect(run()).resolves.toMatchObject({ raised: 0 });
+  });
+});
+
+describe("replays and automatic activation (C-06, W-03)", () => {
+  it("replaying the job events changes nothing and raises nothing", async () => {
+    const sp = await env.newServicePoint();
+    const meter = await bothRegisters();
+    const job = await raise("meter_installation", sp.servicePointId);
+    await complete(job.id, { serial: meter.serial, initialReading: 7 });
+    await drain();
+    const before = (await serialOf(meter.serial)).trail.length;
+    for (const name of ["metering.install_from_job", "inventory.custody_on_meter_installation"]) {
+      const consumer = consumers.find((c) => c.name === name)!;
+      expect(await replayEvents(env.t.app, consumer as never, { organizationId: env.orgA })).toBeGreaterThan(0);
+    }
+    expect((await serialOf(meter.serial)).trail).toHaveLength(before);
+    expect((await open("METER_JOB_NOT_APPLIED")).filter((e) => String(e.dedupe_key).endsWith(job.id))).toEqual([]);
+    expect(await env.admin.metering.installations.list({ servicePointId: sp.servicePointId })).toHaveLength(1);
+  });
+
+  it("activates the account by itself in auto mode once the meter is installed and read", async () => {
+    const current = (await env.admin.config.list()).find((s) => s.key === "accounts.activation")!;
+    await env.admin.config.set({ key: "accounts.activation", value: activationConfigSchema.parse({ mode: "auto", gates: { payment_threshold: { enabled: false } } }), expectedVersion: current.version });
+    try {
+      const sp = await env.newServicePoint();
+      const meter = await bothRegisters();
+      await complete((await raise("meter_installation", sp.servicePointId)).id, { serial: meter.serial, initialReading: 2 });
+      await drain();
+      expect((await env.admin.accounts.get({ id: sp.accountId })).commercialStatus).toBe("ACTIVE");
+    } finally {
+      const now = (await env.admin.config.list()).find((s) => s.key === "accounts.activation")!;
+      await env.admin.config.set({ key: "accounts.activation", value: activationConfigSchema.parse({}), expectedVersion: now.version });
+    }
   });
 });
