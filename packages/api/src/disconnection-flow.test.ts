@@ -205,6 +205,79 @@ describe("reconnection (D-03)", () => {
     expect((await open("DISCONNECTION_NOT_EXECUTED")).some((e) => String(e.dedupe_key).startsWith("reconnection_fee:"))).toBe(true);
     await setSetting("collections.reconnection", { fee: { enabled: false, chargeItemCode: null } });
   });
+
+  it("charges the reconnection fee through Billing's one-off charge once, and an unknown charge item stays a visible exception (N6)", async () => {
+    const item = await env.admin.tariffs.chargeItems.create({ code: "reconn_fee", name: "Reconnection fee", type: "fee", amount: 50_000n });
+    await setSetting("collections.reconnection", { fee: { enabled: true, chargeItemCode: "reconn_fee", invoiceTypeCode: "water_bill" } });
+    const { a, task } = await overdue();
+    await complete((await raise(task.id)).workOrderId!, "disconnection");
+    await drain();
+    await pay(a.id, await balance(a.id));
+    const raised = await col().reconnection.raise({ accountId: a.id, assigneeId: tech.userId });
+    await complete(raised.workOrderId!, "reconnection");
+    await drain();
+    expect(await serviceStatus(a.id)).toBe("CONNECTED");
+    const request = (await requestsOf(a.id, "reconnection"))[0]!;
+    expect(await balance(a.id)).toBe(50_000n);
+    const [fee] = await rows<{ idempotency_key: string; total: string }>(sql`select idempotency_key, total from billing.document where account_id = ${a.id} and idempotency_key = ${`reconnection_fee:${request.id}`}`);
+    expect(fee).toBeDefined();
+    expect((await open("DISCONNECTION_NOT_EXECUTED")).some((e) => e.dedupe_key === `reconnection_fee:${request.id}`)).toBe(false);
+    // Replaying the completion charges nothing more.
+    for (const c of consumers.filter((c) => c.name.startsWith("accounts.") || c.name.startsWith("collections."))) await replayEvents(env.t.app, c, { organizationId: env.orgA });
+    expect(await balance(a.id)).toBe(50_000n);
+
+    await setSetting("collections.reconnection", { fee: { enabled: true, chargeItemCode: "no_such_item", invoiceTypeCode: "water_bill" } });
+    const second = await overdue();
+    await complete((await raise(second.task.id)).workOrderId!, "disconnection");
+    await drain();
+    await pay(second.a.id, await balance(second.a.id));
+    const again = await col().reconnection.raise({ accountId: second.a.id, assigneeId: tech.userId });
+    await complete(again.workOrderId!, "reconnection");
+    await drain();
+    const req2 = (await requestsOf(second.a.id, "reconnection"))[0]!;
+    expect((await open("DISCONNECTION_NOT_EXECUTED")).some((e) => e.dedupe_key === `reconnection_fee:${req2.id}`)).toBe(true);
+    expect(await balance(second.a.id)).toBe(0n);
+    await setSetting("collections.reconnection", { fee: { enabled: false, chargeItemCode: null, invoiceTypeCode: null } });
+  });
+});
+
+describe("a cancelled job and an open dispute (D-03, D-04)", () => {
+  it("frees the account's request when its disconnection job is cancelled, so a new one can be raised", async () => {
+    const { a, task } = await overdue();
+    const first = await raise(task.id);
+    expect(first.status).toBe("raised");
+    await env.admin.workOrders.cancel({ id: first.workOrderId! });
+    await drain();
+    expect((await requestsOf(a.id))[0]).toMatchObject({ result: "cancelled" });
+    const second = await raise(task.id);
+    expect(second).toMatchObject({ status: "raised" });
+    expect(second.workOrderId).not.toBe(first.workOrderId);
+  });
+
+  it("keeps an account with an open dispute off the list when raising, and holds a disconnection when the dispute opened while the crew was out", async () => {
+    const held = await overdue();
+    const { workOrderId } = await raise(held.task.id);
+    const dispute = await col().disputes.open({ accountId: held.a.id, summary: "Customer disputes the bill on site" });
+    await complete(workOrderId!, "disconnection");
+    await drain();
+    expect(await serviceStatus(held.a.id)).toBe("CONNECTED");
+    expect((await requestsOf(held.a.id))[0]).toMatchObject({ result: "held" });
+    expect((await open("DISCONNECTION_NOT_EXECUTED")).map((e) => e.dedupe_key)).toContain(`disconnection_held:${workOrderId}`);
+    expect((await col().tasks.get({ id: held.task.id })).status).not.toBe("done");
+
+    // With the dispute open the task is also excluded at raise time, and shows its reason on the list.
+    const other = await overdue();
+    const open2 = await col().disputes.open({ accountId: other.a.id, summary: "Disputed" });
+    expect(await col().disconnection.raiseJobs({ taskIds: [other.task.id] })).toMatchObject([{ status: "excluded", reasons: [{ reason: "open_dispute" }] }]);
+    const list = await col().disconnection.list({});
+    expect(list.excluded.find((e) => e.accountId === other.a.id)?.reasons.map((r) => r.reason)).toContain("open_dispute");
+    expect(list.eligible.some((e) => e.accountId === other.a.id)).toBe(false);
+
+    // Closing the disputes frees the accounts again.
+    await col().disputes.decide({ id: dispute.id, outcome: "rejected", note: "No grounds" });
+    await col().disputes.cancel({ id: open2.id, note: "Withdrawn" });
+    expect(await col().disconnection.raiseJobs({ taskIds: [other.task.id] })).toMatchObject([{ status: "raised" }]);
+  });
 });
 
 describe("the office path with Work Orders unlicensed (D-03)", () => {
