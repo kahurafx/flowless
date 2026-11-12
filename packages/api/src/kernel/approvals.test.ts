@@ -29,7 +29,7 @@ const rebate = defineApproval({
   ],
   policy: {
     levels: [
-      { label: "Accountant", permission: "collections:approve_rebate" },
+      { label: "Accountant", permission: "billing:approve" },
       { label: "Manager", permission: "collections:manage", minAmount: "500000" },
     ],
     slaHours: 24,
@@ -161,7 +161,7 @@ describe("approvals", () => {
     const before = await as(clerk).ask({ ref: "1012", amount: KES(8000) });
     await as(owner).config.set({
       key: "approvals.kernel.test_rebate",
-      value: { levels: [{ label: "Accountant", permission: "collections:approve_rebate", minAmount: "200000" }], slaHours: 4 },
+      value: { levels: [{ label: "Accountant", permission: "billing:approve", minAmount: "200000" }], slaHours: 4 },
       expectedVersion: 0,
     });
     // Under KES 2,000 nobody needs to look at it any more.
