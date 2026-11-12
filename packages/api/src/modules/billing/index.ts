@@ -105,6 +105,11 @@ export function registerKernel(kernel: KernelRegistrar) {
   registerPorts();
 }
 
+// Phase 10 N7 (D-05, D-06): write-off and penalty waiver as typed credits, and the open items by due date for debtor ageing.
+export { postWriteOff, writeOffPosition, WRITE_OFF_POSTING_KINDS, type WriteOffInput, type WriteOffPosition, type WriteOffPostingKind, type WriteOffResult } from "./write-off";
+export { planPenaltyWaiver, planWriteOff, waivable, type OpenItem, type Share } from "./write-off-plan";
+export { agedBalances, type AgedAccount, type AgedItem } from "./aged-items";
+
 // Phase 10 N3 (I-05): a one-off charge to an account (Inventory's material consumed on a job) and its mirror reversal.
 export { ONE_OFF_CHARGE_TYPES, postOneOffCharge, reverseOneOffCharge, type OneOffChargeInput, type OneOffChargeResult, type ReverseOneOffInput } from "./one-off";
 export { oneOffAmount, quantityMilli, roundHalfUp, type OneOffPricing } from "./one-off-pricing";

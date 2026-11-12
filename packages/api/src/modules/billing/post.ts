@@ -1,5 +1,5 @@
 import type { Transaction } from "@flowless/db";
-import { document, documentLine, ledgerEntry, ledgerTransaction, type BillingSource, type DocumentKind, type LedgerEntryType } from "@flowless/db/schema/billing";
+import { document, documentLine, ledgerEntry, ledgerTransaction, type BillingSource, type DocumentKind, type LedgerAccount, type LedgerEntryType } from "@flowless/db/schema/billing";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { ActionEnv } from "../../kernel/action-env";
@@ -44,6 +44,8 @@ export interface Draft {
   dimensions?: Dimensions;
   /** For a reversal: the ledger transaction it mirrors (null when the original posted no entries). */
   mirrorOf?: string | null;
+  /** The ledger account facing the receivable on every line; default by line type (revenue). A write-off uses `write_off_expense`. */
+  counterAccount?: LedgerAccount;
   /** `migration` for history the importer writes (Q-05): the document and its ledger transaction are marked. Default `live`. */
   source?: BillingSource;
 }
@@ -180,7 +182,7 @@ async function postEntries(env: ActionEnv, draft: Draft, doc: DocumentRow): Prom
         documentLinePosition: position,
       };
       entries.push({ ...common, lineNo: entries.length, side: receivableSide, ledgerAccount: "receivable" });
-      entries.push({ ...common, lineNo: entries.length, side: receivableSide === "debit" ? "credit" : "debit", ledgerAccount: counterAccount(l.lineType) });
+      entries.push({ ...common, lineNo: entries.length, side: receivableSide === "debit" ? "credit" : "debit", ledgerAccount: draft.counterAccount ?? counterAccount(l.lineType) });
     });
   }
   if (entries.length === 0) return null;
