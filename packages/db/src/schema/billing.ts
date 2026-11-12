@@ -532,6 +532,74 @@ export const revenueCase = billing.table(
   ],
 );
 
+/* ---------- final bill pending queue (B-12) ---------- */
+
+export const FINAL_BILL_PENDING_EVENTS = ["pending", "issued", "skipped", "superseded"] as const;
+export type FinalBillPendingEvent = (typeof FINAL_BILL_PENDING_EVENTS)[number];
+export const FINAL_BILL_PENDING_REASONS = ["review_mode", "reading_blocked", "held_bill", "no_dial", "other"] as const;
+export type FinalBillPendingReason = (typeof FINAL_BILL_PENDING_REASONS)[number];
+
+/**
+ * The "final bill pending" queue as an append-only event log (B-12): a field disconnection whose final bill was not
+ * made atomically (review timing, a blocked reading, a held bill, no dial). The `pending` row has `pending_id = id`
+ * and fixes the account, the disconnection event and the period; one later terminal row (`issued` with the final bill,
+ * `skipped` with a reason, `superseded` by a reconnection in the same period) closes it. Nothing is updated or
+ * deleted; the status is derived. `disconnection_event_id` is the id the Accounts command and the final bill key
+ * (`final:<id>`) use, so a retry of the same event cannot add a second item. A trigger refuses an event on an unknown
+ * or closed item, one that changes the account, and a second item for one disconnection event.
+ */
+export const finalBillPending = billing.table(
+  "final_bill_pending",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    seq: bigint("seq", { mode: "number" }).generatedAlwaysAsIdentity().notNull(),
+    organizationId: organizationId(),
+    pendingId: uuid("pending_id").notNull(),
+    event: text("event", { enum: FINAL_BILL_PENDING_EVENTS }).notNull(),
+    /** Opaque Accounts ids. */
+    accountId: uuid("account_id").notNull(),
+    servicePointId: uuid("service_point_id"),
+    /** The disconnection event's id (the Accounts command id and the final bill key). */
+    disconnectionEventId: uuid("disconnection_event_id").notNull(),
+    /** Billing period of the disconnection, "YYYY-MM". */
+    period: text("period").notNull(),
+    /** The final dial the crew read, when there is one. */
+    dial: integer("dial"),
+    rollover: boolean("rollover").notNull().default(false),
+    /** The Metering final reading, opaque, when one was recorded. */
+    readingId: uuid("reading_id"),
+    /** Only on `pending`. */
+    reason: text("reason", { enum: FINAL_BILL_PENDING_REASONS }),
+    detail: text("detail").notNull().default(""),
+    /** Facts the event rests on (the held code, the turn-off fee charge item, the reconnection id). */
+    data: jsonb("data"),
+    /** The final bill an `issued` event made. */
+    documentId: uuid("document_id"),
+    exceptionId: uuid("exception_id"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }),
+    actorUserId: uuid("actor_user_id"),
+    source: text("source").notNull().default("web"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("final_bill_pending_seq_unique").on(t.seq),
+    unique("final_bill_pending_organization_id_id_unique").on(t.organizationId, t.id),
+    foreignKey({ name: "final_bill_pending_pending_fk", columns: [t.organizationId, t.pendingId], foreignColumns: [t.organizationId, t.id] }),
+    index("final_bill_pending_log_idx").on(t.organizationId, t.pendingId, t.seq),
+    index("final_bill_pending_account_idx").on(t.organizationId, t.accountId),
+    uniqueIndex("final_bill_pending_event_unique").on(t.organizationId, t.disconnectionEventId).where(sql`${t.event} = 'pending'`),
+    check("final_bill_pending_event_valid", oneOf(t.event, FINAL_BILL_PENDING_EVENTS)),
+    check("final_bill_pending_reason_valid", sql`${t.reason} is null or ${t.reason} in ('review_mode', 'reading_blocked', 'held_bill', 'no_dial', 'other')`),
+    check("final_bill_pending_head_self", sql`(${t.event} = 'pending') = (${t.pendingId} = ${t.id})`),
+    check("final_bill_pending_reason_on_pending", sql`(${t.event} = 'pending') = (${t.reason} is not null)`),
+    check("final_bill_pending_period_valid", sql`${t.period} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+    check("final_bill_pending_dial_valid", sql`${t.dial} is null or ${t.dial} >= 0`),
+    check("final_bill_pending_document_on_issued", sql`(${t.event} = 'issued') = (${t.documentId} is not null)`),
+    check("final_bill_pending_skipped_note", sql`${t.event} <> 'skipped' or length(btrim(${t.detail})) > 0`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
 /* ---------- payment allocations (P-04, B-17) ---------- */
 
 export const PAYMENT_ALLOCATION_KINDS = ["invoice", "arrears", "credit"] as const;

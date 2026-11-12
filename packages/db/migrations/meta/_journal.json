@@ -666,6 +666,20 @@
       "when": 1794504178077,
       "tag": "0094_dispute_cases_access",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1794524332921,
+      "tag": "0095_final_bill_pending",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1794524344550,
+      "tag": "0096_final_bill_pending_access",
+      "breakpoints": true
     }
   ]
 }
