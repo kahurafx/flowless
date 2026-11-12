@@ -36,3 +36,6 @@ Phase 7 steps C1 (schema and skeleton), C2 (delivery pipeline), C3+C4 (fallback 
 - Email, push and WhatsApp have no provider; they go to the fallback queue as `provider_unavailable`.
 - A failed delivery report is final (no automatic re-queue); Africa's Talking delivery reports are not IP-allowlisted.
 - No `MODULE_REQUIRES` entry: Communications degrades without Accounts (account-linked ids are opaque).
+
+## Portal templates (Phase 9 P4)
+The catalogue also holds `portal.reading_received`, `portal.reading_confirmed`, `portal.reading_corrected` and `portal.complaint_update` (en and sw), sent by the portal through `notify()`.

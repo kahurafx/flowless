@@ -468,12 +468,14 @@ describe("audit and logs", () => {
     expect(actions).toContain("portal.sign_in");
     expect(actions).toContain("portal.claim_redeemed");
     expect(actions).toContain("portal.otp_requested");
-    const text = JSON.stringify(entries);
-    for (const phone of [ALICE.msisdn, BOB.msisdn, CAROL_NEW.msisdn, "0711", "0722"]) expect(text).not.toContain(phone);
+    // Entries hold random UUIDs, whose digits can contain "0711" by chance: look for a phone number as a run of digits that is not part of a longer one, outside UUIDs.
+    const text = JSON.stringify(entries).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "<uuid>");
+    for (const phone of [ALICE.msisdn, BOB.msisdn, CAROL_NEW.msisdn, "0711 111 111", "0711111111", "0722222222"]) expect(text, phone).not.toMatch(new RegExp(`(?<!\\d)${phone.replace(/\s/g, "\\s?")}(?!\\d)`));
     const stored = await rows(sql`select code_hash from portal.otp_challenge`);
     expect(stored.every((r) => /^[0-9a-f]{64}$/.test(r.code_hash))).toBe(true);
     const rate = await rows(sql`select key_hash from portal.rate_event`);
-    expect(JSON.stringify(rate)).not.toContain("2547");
+    // Keyed hashes (random hex, which can contain any digits): what matters is that every key is a hash, never a phone number or an address.
+    expect(rate.every((r) => /^[0-9a-f]{64}$/.test(r.key_hash))).toBe(true);
     for (const e of entries.filter((x) => x.action === "portal.sign_in")) expect(e.actor_label).toMatch(/^Portal (identity|visitor)/);
   });
 });

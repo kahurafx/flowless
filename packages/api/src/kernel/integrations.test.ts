@@ -82,7 +82,11 @@ describe("signatures (K-11)", () => {
     const stored = encryptSecret("whsec_abc");
     expect(stored).not.toContain("whsec_abc");
     expect(decryptSecret(stored)).toBe("whsec_abc");
-    expect(() => decryptSecret(stored.replace(/.$/, "A"))).toThrow();
+    // Tamper with the first character of the ciphertext, always to a different one (replacing the last character with "A" changed nothing one time in 64 when it already was "A": the intermittent failure).
+    const [version, iv, tag, body] = stored.split(".");
+    const tampered = [version, iv, tag, `${body![0] === "A" ? "B" : "A"}${body!.slice(1)}`].join(".");
+    expect(tampered).not.toBe(stored);
+    expect(() => decryptSecret(tampered)).toThrow();
   });
 });
 
