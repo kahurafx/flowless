@@ -139,13 +139,13 @@ const en = {
   // Dispute
   "dispute.title": "My reading is different",
   "dispute.lead": "Tell us what your meter showed and send a photo of the dial. We compare it with the reading used for this bill.",
-  "dispute.window": "Send this within {days} days of the bill date for the fastest check.",
-  "dispute.windowPast": "This bill is past the {days} day window. You can still send your reading and we will look at it.",
+  "dispute.window": "Send this soon after the bill date for the fastest check.",
+  "dispute.windowPast": "This bill is older than the utility's fast-check period. We received your reading and will still look at it, but it may take longer.",
   "dispute.photo": "Photo of the dial",
   "dispute.photoRequired": "A photo of the dial is needed.",
   "dispute.value": "Number on the dial",
   "dispute.submit": "Send my reading",
-  "dispute.sent": "We received your reading.",
+  "dispute.sent": "We received your reading. We compare it with the reading used for this bill and will tell you the outcome.",
   "dispute.reference": "Your reference is {reference}. Keep it if you contact the utility.",
 
   // Statements
@@ -181,6 +181,7 @@ const en = {
   "payments.status.reversed": "Reversed",
   "payments.more": "Show more payments",
   "payments.noReceipt": "A receipt number is not ready yet.",
+  "payments.open": "Details",
 
   // Pay
   "pay.title": "Pay by M-Pesa",
@@ -435,13 +436,13 @@ const sw: Record<Key, string> = {
 
   "dispute.title": "Usomaji wangu ni tofauti",
   "dispute.lead": "Tuambie mita yako ilionyesha nini na utume picha ya mita. Tunalinganisha na usomaji uliotumika kwenye bili hii.",
-  "dispute.window": "Tuma ndani ya siku {days} tangu tarehe ya bili ili ukaguzi uwe wa haraka.",
-  "dispute.windowPast": "Bili hii imepita dirisha la siku {days}. Bado unaweza kutuma usomaji wako nasi tutauangalia.",
+  "dispute.window": "Tuma mapema baada ya tarehe ya bili ili ukaguzi uwe wa haraka.",
+  "dispute.windowPast": "Bili hii ni ya zamani kuliko kipindi cha ukaguzi wa haraka cha kampuni. Tumepokea usomaji wako na bado tutauangalia, lakini inaweza kuchukua muda zaidi.",
   "dispute.photo": "Picha ya mita",
   "dispute.photoRequired": "Picha ya mita inahitajika.",
   "dispute.value": "Namba kwenye mita",
   "dispute.submit": "Tuma usomaji wangu",
-  "dispute.sent": "Tumepokea usomaji wako.",
+  "dispute.sent": "Tumepokea usomaji wako. Tunaulinganisha na usomaji uliotumika kwenye bili hii na tutakujulisha matokeo.",
   "dispute.reference": "Namba yako ya kumbukumbu ni {reference}. Ihifadhi ukiwasiliana na kampuni.",
 
   "statements.title": "Taarifa za akaunti",
@@ -475,6 +476,7 @@ const sw: Record<Key, string> = {
   "payments.status.reversed": "Imerudishwa",
   "payments.more": "Onyesha malipo zaidi",
   "payments.noReceipt": "Namba ya risiti bado haijawa tayari.",
+  "payments.open": "Maelezo",
 
   "pay.title": "Lipa kwa M-Pesa",
   "pay.lead": "Tunatuma ombi kwenye simu yako. Weka PIN yako ya M-Pesa huko ili kukamilisha.",

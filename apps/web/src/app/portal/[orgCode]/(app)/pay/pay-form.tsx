@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState } from "react";
+import { useAttemptKey } from "@/components/portal/attempt-key";
 import { Button, FormAlert, SelectField, TextField } from "@/components/portal/ui";
 import type { Lang } from "@/lib/portal/format";
 import { t } from "@/lib/portal/i18n";
@@ -9,18 +10,13 @@ import { PAY_START } from "./pay-state";
 
 export function PayForm({ orgCode, lang, accounts, currency, phone, initialAccount }: { orgCode: string; lang: Lang; accounts: { id: string; number: string }[]; currency: string; phone: string; initialAccount: string }) {
   const [state, action, pending] = useActionState(payAction, PAY_START);
-  // One key per attempt: minted after mount (a random value cannot be server-rendered), kept across retries, replaced only when the server says it was spent.
-  const [key, setKey] = useState("");
-  useEffect(() => setKey(crypto.randomUUID()), []);
-  useEffect(() => {
-    if (state.newKey) setKey(crypto.randomUUID());
-  }, [state]);
+  const stamp = useAttemptKey("idempotencyKey");
 
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate>
+    <form action={action} className="flex flex-col gap-4" noValidate onSubmit={(event) => stamp(event.currentTarget, state.newKey)}>
       <input type="hidden" name="orgCode" value={orgCode} />
       <input type="hidden" name="currency" value={currency} />
-      <input type="hidden" name="idempotencyKey" value={key} />
+      <input type="hidden" name="idempotencyKey" defaultValue="" />
       <FormAlert>{state.error}</FormAlert>
       {accounts.length === 1 ? (
         <>

@@ -56,7 +56,7 @@ async function Payments({ params, searchParams }: Pick<PageProps<"/portal/[orgCo
                   href={portalPath(orgCode, `/payments/${p.id}`)}
                   aria-label={t(lang, "payments.view", { reference: p.reference })}
                 >
-                  {p.receiptNumber ? t(lang, "payments.receipt") : t(lang, "app.viewAll")}
+                  {p.receiptNumber ? t(lang, "payments.receipt") : t(lang, "payments.open")}
                 </a>
               </p>
             </li>

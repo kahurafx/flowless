@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, FormAlert, TextField, TextLink } from "@/components/portal/ui";
 import { portalPath } from "@/lib/portal/paths";
 import type { Lang } from "@/lib/portal/format";
@@ -16,21 +16,11 @@ import { START_STATE } from "./sign-in-state";
 export function SignInFlow({ orgCode, lang, mode }: { orgCode: string; lang: Lang; mode: "phone" | "claim" }) {
   const [state, action, pending] = useActionState(signInAction, START_STATE);
   const heading = useRef<HTMLParagraphElement>(null);
-  const [now, setNow] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (state.resendAt === null) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [state.resendAt]);
-
   // After a step changes, move the screen reader to the new instructions.
   useEffect(() => {
     if (state.step === "code") heading.current?.focus();
   }, [state.step]);
 
-  const wait = state.resendAt !== null && now !== null ? Math.max(0, Math.ceil((state.resendAt - now) / 1000)) : 0;
   const hidden = (
     <>
       <input type="hidden" name="orgCode" value={orgCode} />
@@ -70,19 +60,7 @@ export function SignInFlow({ orgCode, lang, mode }: { orgCode: string; lang: Lan
             {pending ? t(lang, "signin.verifying") : t(lang, "signin.verify")}
           </Button>
         </form>
-        <form action={action} className="flex flex-col gap-2">
-          {hidden}
-          <input type="hidden" name="intent" value="request" />
-          <input type="hidden" name="phone" value={state.phone} />
-          <input type="hidden" name="claimCode" value={state.claimCode} />
-          <Button type="submit" variant="secondary" disabled={pending || wait > 0}>
-            {t(lang, "signin.resend")}
-          </Button>
-          {/* A polite status, not a ticking announcement: only the whole sentence changes when the wait ends. */}
-          <p className="text-sm text-muted-foreground" aria-live="off">
-            {wait > 0 ? t(lang, "signin.resendIn", { seconds: wait }) : null}
-          </p>
-        </form>
+        <ResendForm key={state.resendAt ?? 0} action={action} hidden={hidden} phone={state.phone} claimCode={state.claimCode} resendAt={state.resendAt} pending={pending} lang={lang} />
         <TextLink href={portalPath(orgCode, mode === "claim" ? "/claim" : "/sign-in")} prefetch={false}>
           {t(lang, "signin.changePhone")}
         </TextLink>
@@ -113,6 +91,29 @@ export function SignInFlow({ orgCode, lang, mode }: { orgCode: string; lang: Lan
       <Button type="submit" disabled={pending}>
         {pending ? t(lang, "signin.sending") : t(lang, mode === "claim" ? "claim.submit" : "signin.sendCode")}
       </Button>
+    </form>
+  );
+}
+
+/** The resend button and its cooldown. Keyed on the time of the last send, so it starts a fresh countdown for each code. */
+function ResendForm({ action, hidden, phone, claimCode, resendAt, pending, lang }: { action: (form: FormData) => void; hidden: ReactNode; phone: string; claimCode: string; resendAt: number | null; pending: boolean; lang: Lang }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const wait = resendAt === null ? 0 : Math.max(0, Math.ceil((resendAt - now) / 1000));
+  return (
+    <form action={action} className="flex flex-col gap-2">
+      {hidden}
+      <input type="hidden" name="intent" value="request" />
+      <input type="hidden" name="phone" value={phone} />
+      <input type="hidden" name="claimCode" value={claimCode} />
+      <Button type="submit" variant="secondary" disabled={pending || wait > 0}>
+        {t(lang, "signin.resend")}
+      </Button>
+      {/* Not a live region: a ticking announcement every second would drown the screen reader. */}
+      <p className="text-sm text-muted-foreground">{wait > 0 ? t(lang, "signin.resendIn", { seconds: wait }) : null}</p>
     </form>
   );
 }
