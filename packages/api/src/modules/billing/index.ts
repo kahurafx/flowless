@@ -68,6 +68,9 @@ export { postPayment, reversePayment, paymentPostings, type PaymentPosting, type
 export { paymentPolicySchema, paymentPolicySetting, planAllocation, explicitAllocation } from "./allocation";
 export { openDocuments } from "./open-items";
 
+// D-01, D-02: Collections reads arrears (native vs imported) and the payments received against a commitment.
+export { overdueArrears, paymentsReceived, type OverdueArrears, type PaymentReceived } from "./arrears-reads";
+
 // Phase 8 (Q-03 to Q-07): imported opening balances and history. `legacyLedgerSummary` is the derived per-account figure the
 // reconciliation gate (M5) compares with the legacy closing balance; `legacyWindowOf` is an account's cutover window.
 export { billingImportLoaders } from "./import";

@@ -13,7 +13,7 @@ const horizon = (asOf: string | null) => sql`coalesce(${asOf}::date, 'infinity':
 /** A derived table of the open documents: one row per document with `open > 0`. */
 export function openDocumentsSql(asOf: string | null, accountId?: string): SQL {
   return sql`(
-    select d.id as document_id, d.account_id, d.issued_on, d.due_on, d.created_at,
+    select d.id as document_id, d.account_id, d.issued_on, d.due_on, d.source, d.created_at,
            (select e.zone_id from billing.ledger_entry e where e.document_id = d.id and e.ledger_account = 'receivable' limit 1) as zone_id,
            (select e.category_id from billing.ledger_entry e where e.document_id = d.id and e.ledger_account = 'receivable' limit 1) as category_id,
            d.total
