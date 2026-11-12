@@ -65,7 +65,7 @@ describe("default seeding", () => {
     expect(items.every((i) => i.amount === null)).toBe(true);
 
     const types = await env.admin.tariffs.invoiceTypes.list();
-    expect(types.map((t) => t.code).sort()).toEqual(["adjustment", "deposit", "new_connection", "penalty", "usage"]);
+    expect(types.map((t) => t.code).sort()).toEqual(["adjustment", "deposit", "materials", "new_connection", "penalty", "usage"]);
     const connection = types.find((t) => t.code === "new_connection")!;
     expect(connection).toMatchObject({ appliesTo: "application", overdue: { action: "pause_application" }, terms: { kind: "full" } });
     expect(connection.lines.map((l) => l.code)).toEqual(["application_fee", "connection_fee", "meter", "materials", "labour", "deposit"]);

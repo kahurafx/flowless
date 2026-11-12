@@ -28,6 +28,7 @@ describe("wiring", () => {
       "communications.self_read_reminder",
       "migration.release_no_baseline",
       "portal.notify_reading_outcome",
+      "inventory.charge_materials_consumed",
       "inventory.custody_on_meter_installation",
       "inventory.custody_on_meter_change",
       "kernel.webhooks.fan_out:payments.payment_recorded",
@@ -108,6 +109,7 @@ describe("wiring", () => {
   it("registers Inventory's valuation setting", () => {
     expect(settings.map((s) => s.key)).toContain("inventory.valuation");
     expect(settings.map((s) => s.key)).toContain("inventory.consistency");
+    expect(settings.map((s) => s.key)).toContain("inventory.materialCharging");
   });
 
   it("registers Migration's pipeline: the three jobs and the batch upload subject, and a loader registry that refuses doubles", () => {

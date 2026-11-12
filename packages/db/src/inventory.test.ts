@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Transaction } from "./client";
-import { item, location, serialEvent, serialUnit, stockMovement } from "./schema";
+import { item, location, materialCharge, serialEvent, serialUnit, stockMovement } from "./schema";
 import { withTenant } from "./tenant";
 import { startTestDatabase, tenants, type TestDatabase } from "./testing";
 
@@ -121,5 +121,32 @@ describe("inventory (I-01)", () => {
     const found = await t.app.execute<{ organization_id: string }>(sql`select * from inventory.low_stock_organizations(null, 50)`);
     expect(found.map((r) => r.organization_id)).toContain(tenants.a.id);
     expect(found.map((r) => r.organization_id)).not.toContain(tenants.b.id);
+  });
+
+  it("checks the billing shape of an item and guards the charge decision table (I-05)", async () => {
+    const base = { organizationId: tenants.a.id, name: "Pipe", kind: "fitting" as const, unit: "each" };
+    const code = () => `BI-${randomUUID().slice(0, 8)}`;
+    const insert = (over: Partial<typeof item.$inferInsert>) => asA((tx) => tx.insert(item).values({ ...base, code: code(), ...over }));
+    await expect(insert({ billable: true })).rejects.toMatchObject(pgError(/item_billable_shape/));
+    await expect(insert({ billable: true, chargeItemCode: "materials" })).rejects.toMatchObject(pgError(/item_billable_shape/));
+    await expect(insert({ billable: true, chargeItemCode: "materials", pricingBasis: "sale_price" })).rejects.toMatchObject(pgError(/item_billable_shape/));
+    await expect(insert({ billable: true, chargeItemCode: "materials", pricingBasis: "cost_plus" })).rejects.toMatchObject(pgError(/item_billable_shape/));
+    await expect(insert({ pricingBasis: "guess" as never })).rejects.toMatchObject(pgError(/item_pricing_basis_valid/));
+    await expect(insert({ salePrice: -1n })).rejects.toMatchObject(pgError(/item_price_nonnegative/));
+    await insert({ billable: true, chargeItemCode: "materials", pricingBasis: "sale_price", salePrice: 100n });
+    const i = await newItem();
+    await asA((tx) => tx.execute(sql`update inventory.item set billable = false, sale_price = 5 where id = ${i.id}`));
+
+    const s = await newStore();
+    const move = (await asA((tx) => tx.insert(stockMovement).values(receipt(tenants.a.id, i.id, s.id, { kind: "consumption", toLocationId: null, fromLocationId: s.id, unitCost: null })).returning()))[0]!;
+    const row = { organizationId: tenants.a.id, movementId: move.id, itemId: i.id, status: "skipped" as const, quantity: "1.000" };
+    const [charge] = await asA((tx) => tx.insert(materialCharge).values(row).returning());
+    await expect(asA((tx) => tx.insert(materialCharge).values(row))).rejects.toMatchObject(pgError(/material_charge_movement_unique/));
+    await expect(asA((tx) => tx.insert(materialCharge).values({ ...row, movementId: randomUUID() }))).rejects.toMatchObject(pgError(/material_charge_movement_fk|foreign key/));
+    await expect(asA((tx) => tx.execute(sql`update inventory.material_charge set status = 'charged' where id = ${charge!.id}`))).rejects.toMatchObject(pgError(/material_charge_charged_has_document/));
+    await asA((tx) => tx.execute(sql`update inventory.material_charge set status = 'charged', document_id = ${randomUUID()} where id = ${charge!.id}`));
+    await expect(asA((tx) => tx.execute(sql`update inventory.material_charge set movement_id = ${randomUUID()} where id = ${charge!.id}`))).rejects.toMatchObject(pgError(/permission denied/));
+    await expect(asA((tx) => tx.execute(sql`delete from inventory.material_charge where id = ${charge!.id}`))).rejects.toMatchObject(pgError(/permission denied/));
+    expect(await asB((tx) => tx.select().from(materialCharge))).toEqual([]);
   });
 });

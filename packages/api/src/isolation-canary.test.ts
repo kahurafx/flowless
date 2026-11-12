@@ -48,7 +48,7 @@ interface Canary {
   /** Tenant B's portal identity, link, one-time code, claim code, session and branding (Phase 9 P2). */
   portal: { identity: string; claim: string; challenge: string; session: string; claimCode: string; token: string; file: string; complaint: string };
   /** Tenant B's item, store, holder custody, movements, serial unit and its events (Phase 10 N1). */
-  inventory: { item: string; store: string; holder: string; movement: string; unit: string; serial: string; serialItem: string; crew: string };
+  inventory: { item: string; store: string; holder: string; movement: string; unit: string; serial: string; serialItem: string; crew: string; consumption: string; jobId: string };
   /** Tenant B's run, task with its events, commitment with installments and events (Phase 10 N4). */
   collections: { run: string; task: string; account: string; commitment: string };
   /** Tenant B's meters, installation and readings, through the Metering API (Phase 5 P5-1a). */
@@ -279,7 +279,12 @@ async function seedInventory(): Promise<Canary["inventory"]> {
   await t.admin.execute(sql`insert into inventory.stock_movement (organization_id, kind, item_id, quantity, line_value, from_location_id, to_location_id, work_order_id, source, fingerprint) values (${org}, 'issue', ${item}, 2, 2000, ${store}, ${holder}, ${randomUUID()}, 'api', 'g')`);
   await t.admin.execute(sql`insert into inventory.serial_unit (id, organization_id, item_id, serial, unit_cost) values (${unit}, ${org}, ${serialItem}, ${serialNo}, 4500)`);
   await t.admin.execute(sql`insert into inventory.serial_event (organization_id, serial_unit_id, kind, to_status, to_location_id, source, fingerprint) values (${org}, ${unit}, 'register', 'in_store', ${store}, 'api', 'f')`);
-  return { item: item!, serialItem: serialItem!, store: store!, holder: holder!, movement: movement!, unit: unit!, serial: serialNo, crew: crew! };
+  // I-05: a consumption on a job and its charge decision.
+  const consumption = randomUUID();
+  const jobId = randomUUID();
+  await t.admin.execute(sql`insert into inventory.stock_movement (id, organization_id, kind, item_id, quantity, line_value, from_location_id, work_order_id, source, fingerprint) values (${consumption}, ${org}, 'consumption', ${item}, 1, 1000, ${holder}, ${jobId}, 'api', 'h')`);
+  await t.admin.execute(sql`insert into inventory.material_charge (organization_id, movement_id, item_id, work_order_id, status, reason_code, quantity) values (${org}, ${consumption}, ${item}, ${jobId}, 'skipped', 'not_billable', 1)`);
+  return { item: item!, serialItem: serialItem!, store: store!, holder: holder!, movement: movement!, unit: unit!, serial: serialNo, crew: crew!, consumption, jobId };
 }
 
 /** Tenant B's key, endpoint, a test delivery and one logged attempt (K-11), through the integrations API. */
@@ -1174,6 +1179,8 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "inventory.serials.install": (b) => [{ id: randomUUID(), serial: b.inventory.serial, servicePointId: randomUUID() }],
   "inventory.serials.remove": (b) => [{ id: randomUUID(), serial: b.inventory.serial, servicePointId: randomUUID(), to: { storeId: b.inventory.store } }],
   "inventory.lowStock.check": () => [undefined],
+  "inventory.charges.list": (b) => [undefined, { workOrderId: b.inventory.jobId }, { status: "skipped", itemId: b.inventory.item }],
+  "inventory.charges.retry": (b) => [{ movementId: b.inventory.consumption }],
   "portal.branding.get": () => [undefined],
   "portal.branding.set": () => [{ displayName: "Canary Water A", logoUrl: null, primaryColor: "#112233", accentColor: null, supportPhone: null, supportEmail: null, termsText: null }],
   "portal.claims.issue": (b) => [{ customerId: b.accounts.customer, reason: "no_phone" }],
@@ -1349,7 +1356,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering, payments communications and migration table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(129);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(130);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {
