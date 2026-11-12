@@ -10,7 +10,7 @@ import { organizationCurrencyOf } from "../../kernel/report-run";
 import { accountContacts, type AccountContact } from "../accounts";
 import { overdueArrears } from "../billing";
 import { checkCommitments, type CommitmentCheck } from "./commitments";
-import { todayOf } from "./common";
+import { mapInChunks, todayOf } from "./common";
 import { evaluateAll, type ArrearsFact, type Stage, type StageHit } from "./rules";
 import { includeImportedSetting, rulesSetting } from "./settings";
 import { createTask, isOpen, lastClosed, moveTask, type TaskRow } from "./tasks";
@@ -133,7 +133,7 @@ export async function runEvaluation(env: ActionEnv, options: EvaluateOptions): P
   // Open tasks (all accounts: the set is small, one per account and stage at most).
   const openTasks = (await tx.select().from(collectionTask).where(inArray(collectionTask.status, ["open", "in_progress"]))).filter((t) => isOpen(t.status));
   const openByKey = new Map(openTasks.map((t) => [`${t.accountId}:${t.stageKey}`, t]));
-  const closed = await lastClosed(tx, [...hits.keys()]);
+  const closed = await mapInChunks([...hits.keys()], (c) => lastClosed(tx, c));
   const stageByKey = new Map<string, Stage>();
   for (const s of rules.stages) if (!stageByKey.has(s.key) || s.categoryIds.length === 0) stageByKey.set(s.key, s);
 
@@ -207,7 +207,7 @@ export async function runEvaluation(env: ActionEnv, options: EvaluateOptions): P
     await moveTask(env, task.id, { kind: "cancelled", outcome: why, note: why === "cleared" ? "Arrears cleared or no longer counted" : "A later stage took over" });
   }
   if (toCreate.length) {
-    const contacts = await accountContacts(tx, toCreate.filter((c) => c.hit.stage.action === "reminder" || c.hit.stage.action === "final_notice").map((c) => c.fact.accountId));
+    const contacts = await mapInChunks(toCreate.filter((c) => c.hit.stage.action === "reminder" || c.hit.stage.action === "final_notice").map((c) => c.fact.accountId), (c) => accountContacts(tx, c));
     const currency = await organizationCurrencyOf(tx);
     for (const { hit, fact } of toCreate) {
       const task = await createTask(env, {

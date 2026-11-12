@@ -303,6 +303,7 @@ describe("imported legacy arrears (owner decision)", () => {
     await env.bill(a.id);
     // The bill is marked as imported history, as the Migration loaders mark theirs.
     await env.t.admin.execute(sql`update billing.document set source = 'migration' where account_id = ${a.id}`);
+    await env.t.admin.execute(sql`update billing.ledger_transaction set source = 'migration' where organization_id = ${env.orgA} and document_id in (select id from billing.document where account_id = ${a.id})`);
     return a;
   }
   afterEach(() => setSetting(includeImportedSetting.key, { enabled: false }));
@@ -343,6 +344,77 @@ describe("imported legacy arrears (owner decision)", () => {
     expect((await evalAt(1)).hits.find((h) => h.accountId === a.id)).toBeUndefined();
     await setSetting(includeImportedSetting.key, { enabled: true });
     expect((await evalAt(1)).hits.find((h) => h.accountId === a.id)).toMatchObject({ stageKey: "disconnection", overdue: 7000n, includesImported: true });
+  });
+});
+
+describe("balances no document explains", () => {
+  it("counts a native transfer-in (a succession) as native arrears, dated by its transaction, even with the imported switch off", async () => {
+    const a = await env.account();
+    const id = randomUUID();
+    await env.t.admin.execute(sql`with h as (
+        insert into billing.ledger_transaction (id, organization_id, entry_type, currency, entry_count, effective_on, source, idempotency_key, description)
+        values (${id}, ${env.orgA}, 'transfer', 'KES', 2, ${addDays(today, -40)}, 'live', ${`tr-${id}`}, 'Balance transferred in') returning id)
+      insert into billing.ledger_entry (organization_id, transaction_id, line_no, currency, side, amount, ledger_account, account_id)
+      select ${env.orgA}, h.id, e.line_no, 'KES', e.side, 4000, e.ledger_account, ${a.id}
+        from h, (values (0, 'debit', 'receivable'), (1, 'credit', 'transfer_clearing')) as e(line_no, side, ledger_account)`);
+    const hit = (await evalAt(1)).hits.find((h) => h.accountId === a.id);
+    expect(hit).toMatchObject({ stageKey: "visit", overdue: 4000n, includesImported: false, daysOverdue: 41 });
+  });
+});
+
+describe("reading disagreements, paging and the worklist export", () => {
+  it("keeps an account with an open reading disagreement off the eligible list, with the case reference", async () => {
+    const a = await env.account();
+    await env.bill(a.id);
+    await evalAt(50);
+    await setEntitlements(env.t.app, env.orgA, [...BASE, "metering"]);
+    const reference = `RD-${randomUUID().slice(0, 6).toUpperCase()}`;
+    await env.t.admin.transaction(async (tx) => {
+      await tx.execute(sql`set local session_replication_role = replica`);
+      await tx.execute(sql`insert into metering.reading_disagreement (organization_id, reference, customer_reading_id, staff_reading_id, meter_id, account_id, reason, origin, priority, evidence)
+        values (${env.orgA}, ${reference}, ${randomUUID()}, ${randomUUID()}, ${randomUUID()}, ${a.id}, 'lower', 'detected', 'normal', '{}'::jsonb)`);
+    });
+    const list = await col().disconnection.list({});
+    expect(list.eligible.find((e) => e.accountId === a.id)).toBeUndefined();
+    const excluded = list.excluded.find((e) => e.accountId === a.id);
+    expect(excluded?.reasons).toMatchObject([{ reason: "open_reading_disagreement", detail: expect.stringContaining(reference) }]);
+    // With Metering unlicensed it is not consulted.
+    await setEntitlements(env.t.app, env.orgA, [...BASE]);
+    expect((await col().disconnection.list({})).eligible.find((e) => e.accountId === a.id)).toBeDefined();
+  });
+
+  it("pages the disconnection list and says when it was cut", async () => {
+    for (let i = 0; i < 2; i++) {
+      const a = await env.account();
+      await env.bill(a.id);
+    }
+    await evalAt(50);
+    const whole = await col().disconnection.list({});
+    const total = whole.eligible.length + whole.excluded.length;
+    expect(total).toBeGreaterThanOrEqual(2);
+    expect(whole.truncated).toBe(false);
+    const seen: string[] = [];
+    let offset: number | undefined = 0;
+    let pages = 0;
+    while (offset !== undefined) {
+      const page = await col().disconnection.list({ limit: 1, offset });
+      seen.push(...[...page.eligible, ...page.excluded].map((e) => e.taskId));
+      pages += 1;
+      expect(page.truncated).toBe(page.nextOffset !== null);
+      offset = page.nextOffset ?? undefined;
+    }
+    expect(pages).toBe(total);
+    expect(new Set(seen).size).toBe(total);
+  });
+
+  it("exports the collector worklist as a report", async () => {
+    const a = await env.account();
+    await env.bill(a.id);
+    await evalAt(35);
+    const [task] = (await tasksOf(a.id)).filter((t) => t.action === "collector_task");
+    const run = await env.admin.reports.run({ key: "collections.collector_worklist", params: { status: "open" } });
+    expect(run.rows.map((r) => r.taskId)).toContain(task!.id);
+    await expectCode(env.clerk().reports.run({ key: "collections.collector_worklist", params: {} }), "FORBIDDEN");
   });
 });
 

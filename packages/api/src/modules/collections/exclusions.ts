@@ -3,6 +3,7 @@ import type { ExclusionReason } from "@flowless/shared-types";
 import { loadEntitlements } from "../../kernel/entitlement-store";
 import { accountsWithOpenDisagreement } from "../metering";
 import { pendingClaimsByAccount } from "../payments";
+import { mapInChunks } from "./common";
 import { goodStandingByAccount } from "./commitments";
 import { openDisputeAccounts } from "./ports";
 
@@ -31,18 +32,18 @@ export async function exclusionsFor(tx: Transaction, accountIds: readonly string
   const add = (accountId: string, exclusion: Exclusion) => out.set(accountId, [...(out.get(accountId) ?? []), exclusion]);
   const licensed = await loadEntitlements(tx);
 
-  for (const [accountId, c] of await goodStandingByAccount(tx, accountIds, today)) {
+  for (const [accountId, c] of await mapInChunks(accountIds, (c) => goodStandingByAccount(tx, c, today))) {
     add(accountId, { reason: "commitment_in_good_standing", detail: c.nextDue ? `Commitment in good standing; next installment ${c.nextDue.dueOn}` : "Commitment in good standing", ref: c.commitmentId });
   }
   const disputes = await openDisputeAccounts.resolve(tx);
   if (disputes) {
-    for (const [accountId, list] of await disputes(tx, accountIds)) for (const d of list) add(accountId, { reason: "open_dispute", detail: `Open dispute ${d.reference}`, ref: d.disputeId });
+    for (const [accountId, list] of await mapInChunks(accountIds, (c) => disputes(tx, c))) for (const d of list) add(accountId, { reason: "open_dispute", detail: `Open dispute ${d.reference}`, ref: d.disputeId });
   }
   if (licensed.includes("metering")) {
-    for (const [accountId, list] of await accountsWithOpenDisagreement(tx, accountIds)) for (const d of list) add(accountId, { reason: "open_reading_disagreement", detail: `Open reading disagreement ${d.reference}`, ref: d.disagreementId });
+    for (const [accountId, list] of await mapInChunks(accountIds, (c) => accountsWithOpenDisagreement(tx, c))) for (const d of list) add(accountId, { reason: "open_reading_disagreement", detail: `Open reading disagreement ${d.reference}`, ref: d.disagreementId });
   }
   if (licensed.includes("payments")) {
-    for (const [accountId, list] of await pendingClaimsByAccount(tx, accountIds)) for (const c of list) add(accountId, { reason: "pending_payment_claim", detail: `Customer says they paid (code ${c.transactionCode})`, ref: c.claimId });
+    for (const [accountId, list] of await mapInChunks(accountIds, (c) => pendingClaimsByAccount(tx, c))) for (const c of list) add(accountId, { reason: "pending_payment_claim", detail: `Customer says they paid (code ${c.transactionCode})`, ref: c.claimId });
   }
   return out;
 }

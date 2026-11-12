@@ -29,17 +29,30 @@ export interface DisconnectionEntry {
 
 export interface DisconnectionList {
   asOf: string;
+  /** True when more open entries exist beyond this page: ask again with `offset` = `nextOffset`. */
+  truncated: boolean;
+  nextOffset: number | null;
   eligible: DisconnectionEntry[];
   excluded: (DisconnectionEntry & { reasons: { reason: ExclusionReason; detail: string; ref: string | null }[] })[];
 }
 
-export async function disconnectionList(tx: Transaction, options: { asOf?: string } = {}): Promise<DisconnectionList> {
+export const DISCONNECTION_PAGE = 500;
+
+/**
+ * One page of the list, oldest task first. Entries of a page are split into eligible and excluded; `truncated`
+ * says there are more pages, so a consumer never mistakes a page for the whole list.
+ */
+export async function disconnectionList(tx: Transaction, options: { asOf?: string; limit?: number; offset?: number } = {}): Promise<DisconnectionList> {
   const asOf = options.asOf ?? (await todayOf(tx));
-  const tasks = (await listTasks(tx, { open: true, action: "disconnection_list", limit: 500, offset: 0 })).filter((t) => (OPEN_TASK_STATUSES as readonly string[]).includes(t.status));
+  const limit = Math.min(Math.max(options.limit ?? DISCONNECTION_PAGE, 1), 2000);
+  const offset = options.offset ?? 0;
+  const fetched = (await listTasks(tx, { open: true, action: "disconnection_list", limit: limit + 1, offset })).filter((t) => (OPEN_TASK_STATUSES as readonly string[]).includes(t.status));
+  const truncated = fetched.length > limit;
+  const tasks = fetched.slice(0, limit);
   const ids = [...new Set(tasks.map((t) => t.accountId))];
   const refs = await accountRefsById(tx, ids);
   const exclusions = await exclusionsFor(tx, ids, asOf);
-  const out: DisconnectionList = { asOf, eligible: [], excluded: [] };
+  const out: DisconnectionList = { asOf, truncated, nextOffset: truncated ? offset + limit : null, eligible: [], excluded: [] };
   for (const t of tasks) {
     const view = presentTask(t, refs.get(t.accountId));
     const entry: DisconnectionEntry = {

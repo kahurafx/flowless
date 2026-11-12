@@ -95,6 +95,10 @@ describe("template management (N-07)", () => {
     expect(list.filter((x) => x.channel === "sms").map((x) => `${x.key}:${x.language}`).sort()).toEqual([
       "billing.invoice_issued:en",
       "billing.invoice_issued:sw",
+      "collections.final_notice:en",
+      "collections.final_notice:sw",
+      "collections.reminder:en",
+      "collections.reminder:sw",
       "metering.reading_reminder:en",
       "metering.reading_reminder:sw",
       "payments.receipt:en",

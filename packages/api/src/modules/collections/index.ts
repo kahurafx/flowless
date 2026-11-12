@@ -1,5 +1,6 @@
 import type { KernelRegistrar } from "../../kernel/registrar";
 import { evaluateJob } from "./jobs";
+import { collectionsReports } from "./reports";
 import { commitmentsSetting, includeImportedSetting, rulesSetting } from "./settings";
 
 /*
@@ -10,10 +11,11 @@ import { commitmentsSetting, includeImportedSetting, rulesSetting } from "./sett
  */
 export { collectionsRouter } from "./router";
 export { commitmentClosed, commitmentCreated, commitmentDefaulted, taskChanged, taskCreated } from "./events";
+export { collectionsReports, collectorWorklist } from "./reports";
 export { evaluateJob, scheduleCollections } from "./jobs";
 export { runEvaluation, gatherFacts, type EvaluationResult } from "./evaluate";
 export { checkCommitments, goodStandingByAccount } from "./commitments";
-export { disconnectionList, type DisconnectionList, type DisconnectionEntry } from "./disconnection";
+export { disconnectionList, DISCONNECTION_PAGE, type DisconnectionList, type DisconnectionEntry } from "./disconnection";
 export { exclusionsFor, type Exclusion } from "./exclusions";
 export { openDisputeAccounts, registerOpenDisputeAccounts, type OpenDispute, type OpenDisputeAccounts } from "./ports";
 export { evaluateAccount, evaluateAll, rulesSchema, stagesFor, type ArrearsFact, type CollectionRules, type Stage } from "./rules";
@@ -26,4 +28,5 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(commitmentsSetting);
   kernel.setting(includeImportedSetting);
   kernel.job(evaluateJob);
+  for (const report of collectionsReports) kernel.report(report);
 }

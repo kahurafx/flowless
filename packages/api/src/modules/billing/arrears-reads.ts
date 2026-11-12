@@ -1,10 +1,12 @@
 import type { Transaction } from "@flowless/db";
 import { sql } from "drizzle-orm";
+import { inIds } from "../../kernel/report-builder";
 import { openDocumentsSql } from "./open-items";
 
 /*
  * Billing's published reads for Collections (D-01, D-02). Read only, derived on every call from the ledger and
- * the documents, scoped by the caller's transaction, nothing stored.
+ * the documents, scoped by the caller's transaction, nothing stored. Account lists go in as ONE bound parameter
+ * (a JSON array), so a large tenant cannot hit Postgres' parameter limit.
  */
 
 export interface OverdueArrears {
@@ -16,18 +18,20 @@ export interface OverdueArrears {
   /**
    * Overdue on invoices and debit notes Flowless issued: open amount of documents whose due date (the issue date
    * when it has none) is before `asOf`, never more than the balance (unallocated credit can leave old documents
-   * open while the customer owes nothing).
+   * open while the customer owes nothing). For an account with no imported postings it also holds the part of the
+   * balance no document explains (a balance transferred in by a succession, a debit posted without a document),
+   * dated by its ledger transaction, once that date has passed.
    */
   nativeOverdue: bigint;
   /** The oldest of those due dates. */
   nativeOldestDueOn: string | null;
   /**
-   * What remains of the balance after the native documents, kept apart because it comes from imported legacy
-   * history: imported invoices, the imported opening balance and imported adjustments (less any unallocated credit).
-   * Zero when the account has none. All of it is past due by definition (it predates the cutover).
+   * What remains of the balance after the native documents, for an account that HAS imported legacy postings:
+   * imported invoices, the imported opening balance and imported adjustments (less any unallocated credit).
+   * Zero for an account with none. All of it is past due by definition (it predates the cutover).
    */
   importedBalance: bigint;
-  /** The oldest open imported invoice's due date, else the cutover date of the account's imported opening balance. */
+  /** The oldest open imported invoice's due date, else the cutover date of the imported opening balance. */
   importedOldestDueOn: string | null;
 }
 
@@ -37,7 +41,7 @@ export interface OverdueArrears {
  */
 export async function overdueArrears(tx: Transaction, filter: { asOf: string; accountIds?: readonly string[]; after?: string | null; limit?: number }): Promise<OverdueArrears[]> {
   if (filter.accountIds && filter.accountIds.length === 0) return [];
-  const only = filter.accountIds ? sql`and b.account_id in (${sql.join(filter.accountIds.map((i) => sql`${i}`), sql`, `)})` : sql``;
+  const only = filter.accountIds ? sql`and ${inIds(sql`b.account_id`, filter.accountIds)}` : sql``;
   const after = filter.after ? sql`and b.account_id > ${filter.after}::uuid` : sql``;
   const limit = filter.limit ? sql`limit ${filter.limit}` : sql``;
   const rows = await tx.execute<{
@@ -64,21 +68,45 @@ export async function overdueArrears(tx: Transaction, filter: { asOf: string; ac
         from ${openDocumentsSql(null)}
        where od.open > 0
        group by od.account_id
+    ), imported as (
+      select distinct e.account_id
+        from billing.ledger_entry e
+        join billing.ledger_transaction t on t.organization_id = e.organization_id and t.id = e.transaction_id
+       where e.ledger_account = 'receivable' and t.source = 'migration'
+    ), loose as (
+      -- Debits on the receivable that no document explains and that did not come from an import (a succession's transfer-in, an adjustment).
+      select e.account_id, min(t.effective_on) as first_on
+        from billing.ledger_entry e
+        join billing.ledger_transaction t on t.organization_id = e.organization_id and t.id = e.transaction_id
+       where e.ledger_account = 'receivable' and e.side = 'debit' and t.document_id is null and t.source <> 'migration'
+         and t.entry_type not in ('payment', 'reversal')
+       group by e.account_id
+    ), joined as (
+      select b.account_id, b.balance, d.category_id, d.native_oldest, d.imported_oldest,
+             coalesce(d.native_overdue, 0) as native_overdue_docs,
+             greatest(0, b.balance - coalesce(d.native_open, 0)) as remainder,
+             (i.account_id is not null or d.imported_oldest is not null) as has_imported,
+             l.first_on as loose_on
+        from bal b
+        left join docs d on d.account_id = b.account_id
+        left join imported i on i.account_id = b.account_id
+        left join loose l on l.account_id = b.account_id
+       where b.balance > 0 ${only} ${after}
     )
-    select b.account_id, d.category_id, b.balance::text as balance,
-           least(coalesce(d.native_overdue, 0), b.balance)::text as native_overdue,
-           d.native_oldest::text as native_oldest,
-           greatest(0, b.balance - coalesce(d.native_open, 0))::text as imported_balance,
-           coalesce(d.imported_oldest, (
-             select lb.cutover_date from billing.legacy_balance lb
-              where lb.account_id = b.account_id and lb.reverses_balance_id is null
-                and not exists (select 1 from billing.legacy_balance x where x.reverses_balance_id = lb.id)
-              order by lb.created_at desc limit 1))::text as imported_oldest
-      from bal b
-      left join docs d on d.account_id = b.account_id
-     where b.balance > 0 ${only} ${after}
-       and (coalesce(d.native_overdue, 0) > 0 or b.balance - coalesce(d.native_open, 0) > 0)
-     order by b.account_id
+    select j.account_id, j.category_id, j.balance::text as balance,
+           least(j.balance, j.native_overdue_docs + case when not j.has_imported and j.loose_on < ${filter.asOf}::date then j.remainder else 0 end)::text as native_overdue,
+           (case when not j.has_imported and j.remainder > 0 and j.loose_on < ${filter.asOf}::date then least(coalesce(j.native_oldest, j.loose_on), j.loose_on) else j.native_oldest end)::text as native_oldest,
+           (case when j.has_imported then j.remainder else 0 end)::text as imported_balance,
+           (case when j.has_imported then coalesce(j.imported_oldest, (
+              select lb.cutover_date from billing.legacy_balance lb
+               where lb.account_id = j.account_id and lb.reverses_balance_id is null
+                 and not exists (select 1 from billing.legacy_balance x where x.reverses_balance_id = lb.id)
+               order by lb.created_at desc limit 1)) end)::text as imported_oldest
+      from joined j
+     where j.native_overdue_docs > 0
+        or (j.has_imported and j.remainder > 0)
+        or (not j.has_imported and j.remainder > 0 and j.loose_on < ${filter.asOf}::date)
+     order by j.account_id
      ${limit}`);
   return rows.map((r) => ({
     accountId: r.account_id,
@@ -109,7 +137,7 @@ export async function paymentsReceived(tx: Transaction, filter: { accountIds: re
       from billing.ledger_entry e
       join billing.ledger_transaction t on t.organization_id = e.organization_id and t.id = e.transaction_id
      where t.entry_type = 'payment' and e.ledger_account = 'receivable'
-       and e.account_id in (${sql.join(filter.accountIds.map((i) => sql`${i}`), sql`, `)})
+       and ${inIds(sql`e.account_id`, filter.accountIds)}
        and t.effective_on >= ${filter.from}::date
        and not exists (select 1 from billing.ledger_transaction r where r.reverses_transaction_id = t.id)
      group by e.account_id, t.id, t.effective_on

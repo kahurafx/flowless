@@ -65,7 +65,7 @@ export const collectionsRouter = router({
 
   disconnection: router({
     /** Accounts at a disconnection stage, split into eligible and excluded with the reasons. */
-    list: p.read.input(z.object({ asOf: z.iso.date().optional() }).default({})).query(({ ctx, input }) => disconnectionList(ctx.tx, input)),
+    list: p.read.input(z.object({ asOf: z.iso.date().optional(), limit: z.number().int().min(1).max(2000).optional(), offset: z.number().int().min(0).optional() }).default({})).query(({ ctx, input }) => disconnectionList(ctx.tx, input)),
   }),
 
   exclusions: router({
