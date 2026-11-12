@@ -22,9 +22,40 @@ try {
   for (const file of ["maplibre-gl-worker.mjs", "maplibre-gl-shared.mjs"]) copyFileSync(join(dist, file), join(target, file));
 }
 
+// Customer portal headers. Next's bootstrap and the theme script are inline, and a per-request nonce
+// would make every page dynamic, so scripts and styles allow 'unsafe-inline' (no eval outside dev).
+// Photos go straight to object storage with a presigned PUT, hence https: in connect-src.
+const portalCsp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' https: data: blob:",
+  "font-src 'self' data:",
+  `connect-src 'self' https:${process.env.NODE_ENV === "development" ? " ws: http:" : ""}`,
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  async headers() {
+    return [
+      {
+        source: "/portal/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: portalCsp },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "same-origin" },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {
