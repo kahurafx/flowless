@@ -68,5 +68,9 @@ export const workOrderCompleted = defineEvent("work_order.completed", workOrderC
 
 /** A meter installation job finished (W-01, W-03): Metering installs the meter, Inventory records custody, Accounts rechecks activation. */
 export const meterInstallationCompleted = defineEvent("work_order.meter_installation_completed", workOrderCompletedSchema);
+/** A disconnection job finished (D-03). `outcome` done = the supply was cut; partial or no_fault = it was not (access refused, paid on site). */
+export const disconnectionCompleted = defineEvent("work_order.disconnection_completed", workOrderCompletedSchema);
+/** A reconnection job finished (D-03). */
+export const reconnectionCompleted = defineEvent("work_order.reconnection_completed", workOrderCompletedSchema);
 /** A meter change job finished: the old meter comes off and the new one goes on at the same service point. */
 export const meterChangeCompleted = defineEvent("work_order.meter_change_completed", workOrderCompletedSchema);

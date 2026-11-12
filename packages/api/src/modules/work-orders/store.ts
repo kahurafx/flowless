@@ -265,7 +265,7 @@ export interface EventRecord {
   position?: GeoPoint | undefined;
 }
 
-export async function recordEvent(ctx: WoCtx, e: EventRecord) {
+export async function recordEvent(ctx: Pick<WoCtx, "tx" | "organizationId" | "session">, e: EventRecord) {
   try {
     await ctx.tx.insert(workOrderEvent).values({
       id: e.id,
@@ -329,7 +329,7 @@ export async function updateOrder(ctx: WoCtx, id: string, patch: Partial<typeof 
   return row!;
 }
 
-export async function nextCode(ctx: WoCtx): Promise<string> {
+export async function nextCode(ctx: Pick<WoCtx, "tx" | "organizationId">): Promise<string> {
   // First insert hands out 1 and leaves 2; each later call bumps the counter and reads it back.
   const [row] = await ctx.tx
     .insert(workOrderCounter)

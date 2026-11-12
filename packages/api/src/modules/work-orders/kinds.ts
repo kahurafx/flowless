@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineWorkKind, type WorkKindDef } from "../../kernel/work";
-import { meterChangeCompleted, meterInstallationCompleted } from "./events";
+import { disconnectionCompleted, meterChangeCompleted, meterInstallationCompleted, reconnectionCompleted } from "./events";
 
 const dial = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const serial = z.string().trim().min(1, "Enter the meter serial").max(64);
@@ -24,6 +24,33 @@ export const meterChangeCapture = z.object({
   /** The store the old meter is handed in to; without one it stays in the technician's custody until returned. */
   storeId: z.uuid().optional(),
   notes: z.string().trim().max(2000).default(""),
+});
+
+/** How the supply was cut (D-03). Outcome `done` of the job means it was; anything else means it was not. */
+export const disconnectionCapture = z.object({
+  method: z.enum(["valve_closed", "line_plugged", "meter_removed", "other"]),
+  /** The dial when the supply was cut, for the final bill. */
+  finalReading: dial.optional(),
+  notes: z.string().trim().max(2000).default(""),
+});
+
+export const reconnectionCapture = z.object({
+  /** The dial found when the supply was restored. */
+  reading: dial.optional(),
+  notes: z.string().trim().max(2000).default(""),
+});
+
+/** What an inspection for a suspected illegal connection found. */
+export const illegalConnectionCapture = z.object({
+  finding: z.enum(["none", "bypass", "tampered_meter", "unauthorised_connection", "other"]),
+  notes: z.string().trim().min(1, "Describe what was found").max(2000),
+});
+
+/** What a dispute inspection (D-04) found; the dispute case (N6) is built on it. */
+export const disputeInspectionCapture = z.object({
+  finding: z.string().trim().min(1, "Record the finding").max(2000),
+  meterReading: dial.optional(),
+  meterCondition: z.enum(["working", "faulty", "missing", "not_inspected"]).default("not_inspected"),
 });
 
 /**
@@ -94,5 +121,57 @@ export const WORK_ORDER_KINDS: readonly WorkKindDef[] = [
     evidence: { gps: true },
     completionEvent: meterChangeCompleted,
     slaHours: 72,
+  }),
+  // Phase 10 N5 (D-03): the supply is cut or restored at a service point; Accounts applies it from the completion event.
+  defineWorkKind({
+    key: "disconnection",
+    module: "work-orders",
+    label: "Disconnection",
+    target: "asset",
+    review: "none",
+    tier: "full",
+    gis: "none",
+    capture: disconnectionCapture,
+    evidence: { photos: 1, gps: true },
+    completionEvent: disconnectionCompleted,
+    slaHours: 48,
+  }),
+  defineWorkKind({
+    key: "reconnection",
+    module: "work-orders",
+    label: "Reconnection",
+    target: "asset",
+    review: "none",
+    tier: "full",
+    gis: "none",
+    capture: reconnectionCapture,
+    evidence: { gps: true },
+    completionEvent: reconnectionCompleted,
+    defaultPriority: "high",
+    slaHours: 24,
+  }),
+  defineWorkKind({
+    key: "illegal_connection",
+    module: "work-orders",
+    label: "Illegal connection inspection",
+    target: "asset",
+    review: "required",
+    tier: "full",
+    gis: "none",
+    capture: illegalConnectionCapture,
+    evidence: { photos: 1, gps: true },
+    slaHours: 120,
+  }),
+  defineWorkKind({
+    key: "dispute_inspection",
+    module: "work-orders",
+    label: "Dispute inspection",
+    target: "asset",
+    review: "required",
+    tier: "full",
+    gis: "none",
+    capture: disputeInspectionCapture,
+    evidence: { photos: 1, gps: true },
+    slaHours: 96,
   }),
 ];
