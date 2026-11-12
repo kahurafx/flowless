@@ -113,3 +113,6 @@ export { agedBalances, type AgedAccount, type AgedItem } from "./aged-items";
 // Phase 10 N3 (I-05): a one-off charge to an account (Inventory's material consumed on a job) and its mirror reversal.
 export { ONE_OFF_CHARGE_TYPES, postOneOffCharge, reverseOneOffCharge, type OneOffChargeInput, type OneOffChargeResult, type ReverseOneOffInput } from "./one-off";
 export { oneOffAmount, quantityMilli, roundHalfUp, type OneOffPricing } from "./one-off-pricing";
+
+// Phase 10 N6 (D-04): a credit note another module had approved under its own K-05 kind (a dispute rebate), and the bill facts a rebate is computed on.
+export { postApprovedCredit, billFacts, type ApprovedCreditInput, type ApprovedCreditResult, type BillFacts } from "./notes";

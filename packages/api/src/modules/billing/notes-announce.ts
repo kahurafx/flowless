@@ -1,11 +1,11 @@
-import type { UserActionEnv } from "../../kernel/action-env";
+import type { ActionEnv } from "../../kernel/action-env";
 import { plain } from "../../kernel/text";
 import { documentIssued } from "./events";
 import type { postDraft } from "./post";
 import { documentFacts } from "./present";
 
 /** Audit and event for a posted credit or debit note, citing the approval that allowed it. */
-export async function announceNote(env: UserActionEnv, posted: Awaited<ReturnType<typeof postDraft>>, approvalId: string, reasonCode: string | null) {
+export async function announceNote(env: ActionEnv, posted: Awaited<ReturnType<typeof postDraft>>, approvalId: string, reasonCode: string | null) {
   const d = posted.document;
   if (d.kind !== "credit_note" && d.kind !== "debit_note") throw new Error("Not a note");
   await env.audit({
