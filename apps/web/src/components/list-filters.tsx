@@ -20,6 +20,8 @@ export interface ListFilter {
 export function withParams(current: URLSearchParams, changes: Record<string, string | null>): string {
   const next = new URLSearchParams(current);
   next.delete("after");
+  next.delete("before");
+  next.delete("page");
   for (const [key, value] of Object.entries(changes)) {
     if (value) next.set(key, value);
     else next.delete(key);
