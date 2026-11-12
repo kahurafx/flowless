@@ -54,7 +54,6 @@ async function Statements({ params, searchParams }: Pick<PageProps<"/portal/[org
         ) : (
           <TableFrame label={t(lang, "statements.caption", { number: s.accountNumber })}>
             <table className="w-full text-left text-base">
-              <caption className="sr-only">{t(lang, "statements.caption", { number: s.accountNumber })}</caption>
               <thead>
                 <tr className="border-b text-sm text-muted-foreground">
                   <th scope="col" className="px-3 py-2 font-medium">{t(lang, "statements.date")}</th>

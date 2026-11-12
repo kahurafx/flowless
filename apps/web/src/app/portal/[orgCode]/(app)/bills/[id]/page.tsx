@@ -62,7 +62,7 @@ async function Bill({ params }: Pick<PageProps<"/portal/[orgCode]/bills/[id]">, 
         <BillLines lang={lang} currency={bill.currency} lines={bill.lines} />
       </section>
       <div className="mt-6 flex flex-wrap gap-2">
-        {bill.outstanding > 0n && bill.kind === "invoice" ? (
+        {bill.outstanding > 0n ? (
           <ButtonLink variant="primary" href={`${portalPath(orgCode, "/pay")}?account=${bill.accountId}`}>
             {t(lang, "nav.pay")}
           </ButtonLink>

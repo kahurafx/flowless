@@ -16,7 +16,6 @@ export function BillLines({ lang, currency, lines }: { lang: Lang; currency: str
   return (
     <TableFrame label={t(lang, "bills.lines")}>
       <table className="w-full text-left text-base">
-        <caption className="sr-only">{t(lang, "bills.lines")}</caption>
         <thead>
           <tr className="border-b text-sm text-muted-foreground">
             <th scope="col" className="px-3 py-2 font-medium">

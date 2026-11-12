@@ -2,7 +2,6 @@ import { PORTAL_COOKIE, clientErrorMessage, clientIpOf, createCaller } from "@fl
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
-import { cache } from "react";
 import { getDb } from "@/server/db";
 import { readableMessage } from "@/lib/error-message";
 import { errorKind, type ErrorKind } from "@/lib/portal/errors";
@@ -22,13 +21,14 @@ const SESSION_SECONDS = 30 * 24 * 60 * 60;
 export { isOrgCode, portalPath };
 
 /** The chosen language (cookie), English by default. Reads cookies: call inside Suspense. */
-export const getLang = cache(async (): Promise<Lang> => {
+export async function getLang(): Promise<Lang> {
+  // Not memoized with React `cache`: a server action and the render that follows it see different cookie stores.
   const value = (await cookies()).get(LANG_COOKIE)?.value;
   return isLang(value) ? value : "en";
-});
+}
 
 /** An in-process caller acting as the signed-in customer (or as nobody, for the sign-in calls). */
-export const portalApi = cache(async () => {
+export async function portalApi() {
   // The API reads the clock (rate limits, expiry): this is request-time work, never part of a prerender.
   await connection();
   const [jar, requestHeaders] = await Promise.all([cookies(), headers()]);
@@ -39,7 +39,7 @@ export const portalApi = cache(async () => {
     customerToken: jar.get(PORTAL_COOKIE)?.value ?? null,
     clientIp: clientIpOf(requestHeaders),
   });
-});
+}
 
 export type PortalApi = Awaited<ReturnType<typeof portalApi>>;
 
