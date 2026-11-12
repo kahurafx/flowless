@@ -47,6 +47,8 @@ export const EXCEPTION_TYPES = [
   "DISCONNECTION_NOT_EXECUTED",
   // D-05: an approved write-off or penalty waiver that Billing could not post.
   "WRITE_OFF_NOT_POSTED",
+  // D-04: an approved dispute rebate could not be posted to Billing as a credit.
+  "DISPUTE_REBATE_FAILED",
 ] as const;
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number];
 

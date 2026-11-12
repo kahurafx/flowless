@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { COMMITMENT_EVENT_KINDS, EVALUATION_TRIGGERS, SERVICE_REQUEST_KINDS, SERVICE_REQUEST_MODES, SERVICE_REQUEST_RESULTS, STAGE_ACTIONS, TASK_EVENT_KINDS, TASK_OUTCOMES, TASK_STATUSES, WRITE_OFF_EVENT_KINDS, WRITE_OFF_KINDS } from "@flowless/shared-types";
+import { DISPUTE_EVENT_KINDS, DISPUTE_ORIGINS, DISPUTE_OUTCOMES, DISPUTE_STATUSES, COMMITMENT_EVENT_KINDS, EVALUATION_TRIGGERS, SERVICE_REQUEST_KINDS, SERVICE_REQUEST_MODES, SERVICE_REQUEST_RESULTS, STAGE_ACTIONS, TASK_EVENT_KINDS, TASK_OUTCOMES, TASK_STATUSES, WRITE_OFF_EVENT_KINDS, WRITE_OFF_KINDS } from "@flowless/shared-types";
 import { tenantPolicy } from "../tenant";
 import { organization } from "./auth";
 
@@ -305,6 +305,102 @@ export const writeOffEvent = collections.table(
     uniqueIndex("write_off_event_one_posted").on(t.organizationId, t.requestId).where(sql`${t.kind} = 'posted'`),
     index("write_off_event_request_idx").on(t.organizationId, t.requestId, t.createdAt),
     check("write_off_event_kind_valid", oneOf(t.kind, WRITE_OFF_EVENT_KINDS)),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/**
+ * D-04: a dispute case about a bill or a period. `subject_key` (`bill:<document id>`, `period:<YYYY-MM>` or `account`)
+ * makes one open case per account and subject. Only the working columns change; a trigger refuses a status change the
+ * newest `dispute_event` does not describe, and a closed or cancelled case is final. The complaint, disagreement, bill,
+ * work order and credit document ids are opaque (other modules own them).
+ */
+export const disputeCase = collections.table(
+  "dispute_case",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    reference: text("reference").notNull(),
+    accountId: uuid("account_id").notNull(),
+    subjectKey: text("subject_key").notNull(),
+    billDocumentId: uuid("bill_document_id"),
+    billNumber: text("bill_number"),
+    period: text("period"),
+    summary: text("summary").notNull(),
+    origin: text("origin", { enum: DISPUTE_ORIGINS }).notNull(),
+    complaintId: uuid("complaint_id"),
+    disagreementId: uuid("disagreement_id"),
+    status: text("status", { enum: DISPUTE_STATUSES }).notNull().default("open"),
+    outcome: text("outcome", { enum: DISPUTE_OUTCOMES }),
+    rebateAmount: bigint("rebate_amount", { mode: "bigint" }),
+    approvalId: uuid("approval_id"),
+    creditDocumentId: uuid("credit_document_id"),
+    creditNumber: text("credit_number"),
+    workOrderId: uuid("work_order_id"),
+    workOrderCode: text("work_order_code"),
+    openedByUserId: uuid("opened_by_user_id").notNull(),
+    createdAt: stamp(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("dispute_case_organization_id_id_unique").on(t.organizationId, t.id),
+    unique("dispute_case_reference_unique").on(t.organizationId, t.reference),
+    uniqueIndex("dispute_case_one_open").on(t.organizationId, t.accountId, t.subjectKey).where(sql`${t.closedAt} is null`),
+    uniqueIndex("dispute_case_work_order_once").on(t.organizationId, t.workOrderId).where(sql`${t.workOrderId} is not null`),
+    index("dispute_case_account_idx").on(t.organizationId, t.accountId, t.createdAt),
+    check("dispute_case_status_valid", oneOf(t.status, DISPUTE_STATUSES)),
+    check("dispute_case_origin_valid", oneOf(t.origin, DISPUTE_ORIGINS)),
+    check("dispute_case_outcome_valid", sql`${t.outcome} is null or ${oneOf(t.outcome, DISPUTE_OUTCOMES)}`),
+    check("dispute_case_closed", sql`(${t.closedAt} is null) = (${t.status} in ('open', 'pending_approval', 'approved'))`),
+    check("dispute_case_outcome_on_close", sql`(${t.status} = 'closed') = (${t.outcome} is not null)`),
+    check("dispute_case_rebate_nonnegative", sql`${t.rebateAmount} is null or ${t.rebateAmount} >= 0`),
+    check("dispute_case_subject", sql`${t.subjectKey} = case when ${t.billDocumentId} is not null then 'bill:' || ${t.billDocumentId}::text when ${t.period} is not null then 'period:' || ${t.period} else 'account' end`),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
+/** The insert-only log of a dispute case. `data` holds what the kind needs (the finding, the rebate proposal, the credit). */
+export const disputeEvent = collections.table(
+  "dispute_event",
+  {
+    /** Minted by the client or derived, so a retry is the same event. */
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    seq: bigint("seq", { mode: "number" }).generatedAlwaysAsIdentity().notNull(),
+    disputeId: uuid("dispute_id").notNull(),
+    kind: text("kind", { enum: DISPUTE_EVENT_KINDS }).notNull(),
+    fromStatus: text("from_status", { enum: DISPUTE_STATUSES }),
+    toStatus: text("to_status", { enum: DISPUTE_STATUSES }).notNull(),
+    note: text("note"),
+    data: jsonb("data").notNull().default(sql`'{}'::jsonb`),
+    /** Null for the system. */
+    actorUserId: uuid("actor_user_id"),
+    source: text("source").notNull(),
+    createdAt: stamp(),
+  },
+  (t) => [
+    unique("dispute_event_organization_id_id_unique").on(t.organizationId, t.id),
+    foreignKey({ name: "dispute_event_dispute_fk", columns: [t.organizationId, t.disputeId], foreignColumns: [disputeCase.organizationId, disputeCase.id] }),
+    index("dispute_event_dispute_idx").on(t.organizationId, t.disputeId, t.seq),
+    check("dispute_event_kind_valid", oneOf(t.kind, DISPUTE_EVENT_KINDS)),
+    check(
+      "dispute_event_shape",
+      sql`(case ${t.kind}
+        when 'opened' then ${t.fromStatus} is null and ${t.toStatus} = 'open'
+        when 'linked' then ${t.fromStatus} in ('open', 'pending_approval', 'approved') and ${t.toStatus} = ${t.fromStatus}
+        when 'noted' then ${t.fromStatus} in ('open', 'pending_approval', 'approved') and ${t.toStatus} = ${t.fromStatus} and ${t.note} is not null
+        when 'inspection_requested' then ${t.fromStatus} = 'open' and ${t.toStatus} = 'open'
+        when 'finding_recorded' then ${t.fromStatus} in ('open', 'pending_approval', 'approved') and ${t.toStatus} = ${t.fromStatus}
+        when 'rebate_proposed' then ${t.fromStatus} = 'open' and ${t.toStatus} = 'pending_approval'
+        when 'rebate_rejected' then ${t.fromStatus} = 'pending_approval' and ${t.toStatus} = 'open'
+        when 'rebate_approved' then ${t.fromStatus} = 'pending_approval' and ${t.toStatus} = 'approved'
+        when 'rebate_failed' then ${t.fromStatus} = 'approved' and ${t.toStatus} = 'approved'
+        when 'rebate_posted' then ${t.fromStatus} = 'approved' and ${t.toStatus} = 'closed'
+        when 'closed' then ${t.fromStatus} = 'open' and ${t.toStatus} = 'closed'
+        when 'cancelled' then ${t.fromStatus} = 'open' and ${t.toStatus} = 'cancelled' and ${t.note} is not null
+        else false end)`,
+    ),
     tenantPolicy(t.organizationId),
   ],
 );

@@ -82,6 +82,7 @@ export const exceptionTypeLabel: Record<ExceptionType, string> = {
   SERVICE_JOB_NOT_APPLIED: "Service job not applied",
   DISCONNECTION_NOT_EXECUTED: "Disconnection not carried out",
   WRITE_OFF_NOT_POSTED: "Write-off not posted",
+  DISPUTE_REBATE_FAILED: "Dispute rebate not posted",
   UNMATCHED_PAYMENT: "Unmatched payment",
   UNDELIVERED_MESSAGE: "Undelivered message",
   STALE_ACTIVATION: "Stale activation",
