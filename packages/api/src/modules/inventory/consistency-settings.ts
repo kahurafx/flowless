@@ -14,6 +14,8 @@ export const consistencySettingSchema = z.object({
   disconnectionRemovesMeter: z.boolean().default(false),
   connectedWithoutMeter: z.enum(["off", "after_removal", "always"]).default("after_removal"),
   ownerUserId: z.uuid().nullable().default(null),
+  /** Where a meter taken off at disconnection goes (a store id). Without one it stays in the custody of the technician who did the job. */
+  disconnectionStoreId: z.uuid().nullable().default(null),
 });
 export type ConsistencySetting = z.infer<typeof consistencySettingSchema>;
 

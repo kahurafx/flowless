@@ -6,7 +6,12 @@ import { createHash } from "node:crypto";
 import { systemEnv, type ActionEnv } from "../../kernel/action-env";
 import { defineConsumer } from "../../kernel/events";
 import { raiseException } from "../../kernel/exception-store";
-import { recheckActivation, servicePointOf } from "../accounts";
+import { recheckActivation, serviceStatusChanged, servicePointOf, servicePointsOf, WORK_ORDER_DISCONNECTION } from "../accounts";
+import { readSetting } from "../../kernel/config-store";
+import { loadEntitlements } from "../../kernel/entitlement-store";
+import { removeOnDisconnection } from "../metering";
+import { consistencySetting } from "./consistency-settings";
+import { installedAtServicePoints } from "./installed";
 import { meterChangeCapture, meterChangeCompleted, meterInstallationCapture, meterInstallationCompleted, type WorkOrderCompleted } from "../work-orders";
 import { currentOf, moveSerial } from "./serials";
 import { normalizeSerial } from "./serial-machine";
@@ -123,5 +128,49 @@ export const custodyOnChange = defineConsumer({
       await installUnit(env, job, c.newSerial, servicePointId, "new");
     });
     await recheck(ctx.tx, ctx.organizationId, servicePointId);
+  },
+});
+
+/**
+ * Disconnection takes the meter off (I-03), when the organization says so (`inventory.consistency`
+ * `disconnectionRemovesMeter`): the unit comes off into the configured store, or the custody of the technician who
+ * did the job, and Metering's installation is closed too, so the nightly check finds both registers agreeing.
+ * Follows Accounts' service status event for a work order disconnection (so it only happens after Accounts applied
+ * it, and not for a disconnection the office recorded without a visit). Ids derive from the command, so a replay
+ * changes nothing; whatever cannot be done is a METER_JOB_NOT_APPLIED exception.
+ */
+export const removeMeterOnDisconnection = defineConsumer({
+  name: "inventory.remove_meter_on_disconnection",
+  module: "inventory",
+  event: serviceStatusChanged,
+  async handle(ctx, e) {
+    if (e.to !== "DISCONNECTED" || e.reasonCode !== WORK_ORDER_DISCONNECTION) return;
+    const setting = (await readSetting(ctx.tx, consistencySetting)).value;
+    if (!setting.disconnectionRemovesMeter) return;
+    const points = await servicePointsOf(ctx.tx, e.accountId);
+    const installed = await installedAtServicePoints(ctx.tx, points.map((p) => p.servicePointId));
+    const metering = (await loadEntitlements(ctx.tx)).includes("metering");
+    for (const unit of installed) {
+      try {
+        await ctx.tx.transaction(async (sp) => {
+          const env = systemEnv(sp as Transaction, ctx.organizationId);
+          const to = setting.disconnectionStoreId ? { storeId: setting.disconnectionStoreId } : e.actorUserId ? { holder: { kind: "user" as const, id: e.actorUserId } } : null;
+          if (!to) throw refusal(`Meter ${unit.serial} came off at disconnection and there is no store or technician to hand it to`);
+          await moveSerial(env, { id: derivedId(`disconnection:${e.commandId}:${unit.serial}:remove`), serial: unit.serial, kind: "remove", reference: unit.servicePointId, to });
+          if (metering) await removeOnDisconnection(env, { commandId: e.commandId, servicePointId: unit.servicePointId, reason: `Removed at disconnection (${e.reason})` });
+        });
+      } catch (error) {
+        if (!(error instanceof TRPCError)) throw error;
+        await raiseException(ctx.tx, ctx.organizationId, {
+          type: "METER_JOB_NOT_APPLIED",
+          source: "inventory",
+          title: `Meter ${unit.serial} was not recorded as removed at disconnection`,
+          detail: error.message,
+          subject: { kind: "account", ref: e.accountId },
+          ...(e.actorUserId ? { ownerUserId: e.actorUserId } : {}),
+          dedupeKey: `inventory_disconnection:${e.commandId}:${unit.serial}`,
+        });
+      }
+    }
   },
 });

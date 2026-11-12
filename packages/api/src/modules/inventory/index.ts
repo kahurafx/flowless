@@ -3,7 +3,7 @@ import { chargeMaterialsConsumed } from "./charging";
 import { materialChargingSetting } from "./charging-settings";
 import { consistencySetting } from "./consistency-settings";
 import { registerPorts } from "./ports";
-import { custodyOnChange, custodyOnInstallation } from "./work-jobs";
+import { custodyOnChange, custodyOnInstallation, removeMeterOnDisconnection } from "./work-jobs";
 import { valuationSetting } from "./settings";
 
 /*
@@ -22,7 +22,7 @@ export { valuationSetting } from "./settings";
 export { consistencySetting, consistencySettingSchema, type ConsistencySetting } from "./consistency-settings";
 export { checkMeterConsistency, consistencyKey, findings as consistencyFindings, sweepMeterConsistency } from "./consistency";
 export { everInstalledAt, installedAtServicePoints, statusOfSerials } from "./installed";
-export { custodyOnChange, custodyOnInstallation } from "./work-jobs";
+export { custodyOnChange, custodyOnInstallation, removeMeterOnDisconnection } from "./work-jobs";
 export { meterInstalledSource } from "./ports";
 export { chargeConsumption, chargeKey, chargeMaterialsConsumed, retryCharge, reverseConsumption, reversalKey } from "./charging";
 export { materialChargingSchema, materialChargingSetting, type MaterialChargingSetting } from "./charging-settings";
@@ -36,5 +36,6 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.consumer(chargeMaterialsConsumed);
   kernel.consumer(custodyOnInstallation);
   kernel.consumer(custodyOnChange);
+  kernel.consumer(removeMeterOnDisconnection);
   registerPorts();
 }

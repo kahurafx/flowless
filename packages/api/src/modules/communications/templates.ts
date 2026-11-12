@@ -135,6 +135,27 @@ export const CATALOG: readonly CatalogEntry[] = [
       sw: "TAHADHARI YA MWISHO: {{name}}, akaunti {{accountNumber}} inadaiwa {{currency}} {{amount}}, siku {{daysOverdue}}. Lipa sasa au maji yako yatakatwa.",
     },
   },
+  // Collections (Phase 10 N5, D-03): sent after a disconnection or reconnection is applied.
+  {
+    key: "collections.disconnection_executed",
+    label: "Supply disconnected",
+    purpose: "disconnection_notice",
+    placeholders: { name: "Wanjiru Kamau", accountNumber: "MJ-00123", currency: "KES" },
+    defaults: {
+      en: "Dear {{name}}, the water supply for account {{accountNumber}} has been disconnected for non-payment. Pay your arrears to have it restored.",
+      sw: "Mpendwa {{name}}, maji ya akaunti {{accountNumber}} yamekatwa kwa kutolipa deni. Lipa deni lako ili yarudishwe.",
+    },
+  },
+  {
+    key: "collections.reconnection_done",
+    label: "Supply reconnected",
+    purpose: "alert",
+    placeholders: { name: "Wanjiru Kamau", accountNumber: "MJ-00123", currency: "KES" },
+    defaults: {
+      en: "Dear {{name}}, the water supply for account {{accountNumber}} has been reconnected. Thank you.",
+      sw: "Mpendwa {{name}}, maji ya akaunti {{accountNumber}} yamerudishwa. Asante.",
+    },
+  },
 ];
 
 export const catalogEntry = (key: string) => CATALOG.find((c) => c.key === key);

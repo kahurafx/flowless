@@ -1,11 +1,11 @@
 import type { Transaction } from "@flowless/db";
 import { TRPCError } from "@trpc/server";
-import { systemEnv } from "../../kernel/action-env";
+import { systemEnv, type ActionEnv } from "../../kernel/action-env";
 import { defineConsumer } from "../../kernel/events";
 import { raiseException } from "../../kernel/exception-store";
 import { meterChangeCapture, meterChangeCompleted, meterInstallationCapture, meterInstallationCompleted, type WorkOrderCompleted } from "../work-orders";
 import { recheckActivation, servicePointOf } from "../accounts";
-import { installMeter, replaceMeter } from "./installations";
+import { installMeter, removeMeter, replaceMeter } from "./installations";
 import { installedMeters, meterBySerial } from "./installed";
 import { derivedId } from "./outcomes";
 
@@ -105,3 +105,15 @@ export const changeFromJob = defineConsumer({
     await recheck(ctx.tx, ctx.organizationId, servicePointId);
   },
 });
+
+/**
+ * A disconnection that takes the meter off (I-03): closes the installation at the service point, once per
+ * disconnection command (the id derives from it). Published for Inventory, which decides whether the organization
+ * removes meters on disconnection. Returns false when no meter was installed there.
+ */
+export async function removeOnDisconnection(env: ActionEnv, input: { commandId: string; servicePointId: string; reason: string }): Promise<boolean> {
+  const [installed] = await installedMeters(env.tx, [input.servicePointId]);
+  if (!installed) return false;
+  await removeMeter(env, { id: derivedId(`disconnection:${input.commandId}:${input.servicePointId}`), meterId: installed.meterId, removedAt: new Date(), to: "in_stock", reason: input.reason });
+  return true;
+}

@@ -61,7 +61,7 @@ export { meteringReports } from "./reports";
 
 // Phase 10 N2 (I-02, I-03): the installed meters by serial, for Inventory's gate and nightly check; the job consumers.
 export { installedMeters, meterBySerial, type InstalledMeter } from "./installed";
-export { changeFromJob, installFromJob } from "./work-jobs";
+export { changeFromJob, installFromJob, removeOnDisconnection } from "./work-jobs";
 
 // Phase 9 P4: customer readings and disagreements (U-01, M-03, M-11, D-02).
 export { accountsWithOpenDisagreement, disagreementOfAnyReading, customerOutcomes, type CustomerReadingOutcome } from "./disagreement";
