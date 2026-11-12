@@ -183,6 +183,12 @@ describe("a customer's reading against a billed cycle", () => {
     const [open] = await env.admin.metering.disagreements.list({ state: "open", accountId: a.accountId });
     expect(open).toBeTruthy();
     await expectCode(env.admin.metering.disagreements.get({ id: randomUUID() }), "NOT_FOUND");
+    // Found by the reading id (the exception's subject), either side; unknown is null; hidden from the outsider.
+    const full = await env.admin.metering.disagreements.get({ id: open!.id });
+    expect(await env.admin.metering.disagreements.byReading({ readingId: full.customerReading.id })).toMatchObject({ id: open!.id, reference: open!.reference, state: "open" });
+    expect(await env.admin.metering.disagreements.byReading({ readingId: full.staffReading.id })).toMatchObject({ id: open!.id });
+    expect(await env.admin.metering.disagreements.byReading({ readingId: randomUUID() })).toBeNull();
+    await expectCode(env.outsider().metering.disagreements.byReading({ readingId: full.customerReading.id }), "NOT_FOUND");
     await expectCode(env.outsider().metering.disagreements.get({ id: open!.id }), "NOT_FOUND");
   });
 });

@@ -18,7 +18,7 @@ const OUTCOME: Record<SyncStatus, { label: string; tone: Tone; hint?: string }> 
   unchanged: { label: "No change needed", tone: "neutral" },
   stale: { label: "Kept as history", tone: "warn", hint: "The record is kept, but the asset wasn't changed: something newer already exists, or you can't change it there." },
   replayed: { label: "Already received", tone: "neutral" },
-  conflict: { label: "Under review", tone: "warn", hint: "Synced. Someone else already has a reading for this cycle, so a supervisor will decide which one counts. Nothing was lost." },
+  conflict: { label: "Under review", tone: "warn", hint: "Synced. A reading already exists for this cycle, so yours is kept but not used for billing yet, and flagged for a supervisor to review. Nothing was lost." },
   rejected: { label: "Couldn't apply", tone: "danger", hint: "The server said no. Try again, discard it, or ask your supervisor." },
   dropped: { label: "Dropped", tone: "neutral", hint: "This was discarded and won't be sent." },
 };

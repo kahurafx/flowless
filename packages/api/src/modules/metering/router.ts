@@ -6,6 +6,7 @@ import { procedureEnv } from "../../kernel/action-env";
 import { accountVisibleTo, servicePointCards, servicePointOf, visibleAccountIds, type Viewer } from "../accounts";
 import { router } from "../../trpc";
 import { bulkDueInputSchema, bulkSchedule } from "./bulk";
+import { disagreementOfAnyReading } from "./disagreement";
 import { acceptCustomerReading, confirmStaffReading, disagreementView, listDisagreements, listInputSchema as listDisagreementsInput, requestReread, rereadInputSchema, resolveInputSchema } from "./disagreement-resolve";
 import { listSnapshots, readingTasks, snapshotById, snapshotFor, snapshotsInputSchema, takeSnapshot, takeSnapshotInputSchema, type SnapshotView } from "./eligibility";
 import { handoversInputSchema, linkClosingInputSchema, linkClosingReading, listHandovers } from "./handover";
@@ -151,6 +152,13 @@ export const meteringRouter = router({
   disagreements: router({
     list: p.read.input(listDisagreementsInput.default({ state: "open", limit: 50 })).query(({ ctx, input }) => listDisagreements(ctx.tx, ctx.viewer, input)),
     get: p.read.input(z.object({ id: z.uuid() })).query(({ ctx, input }) => disagreementView(ctx.tx, ctx.viewer, input.id, ctx.storage)),
+    /** The case a reading belongs to (as the customer's or the reader's reading), for the link on the exception. Null when none. */
+    byReading: p.read.input(z.object({ readingId: z.uuid() })).query(async ({ ctx, input }) => {
+      const c = await disagreementOfAnyReading(ctx.tx, input.readingId);
+      if (!c) return null;
+      const v = await disagreementView(ctx.tx, ctx.viewer, c.id, ctx.storage);
+      return { id: v.id, reference: v.reference, state: v.state, priority: v.priority, accountId: v.accountId };
+    }),
     confirmStaff: p.approve.input(resolveInputSchema).mutation(async ({ ctx, input }) => {
       await disagreementView(ctx.tx, ctx.viewer, input.id);
       return confirmStaffReading(procedureEnv(ctx), input);

@@ -5,9 +5,10 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { createHash, randomInt } from "node:crypto";
 import { z } from "zod";
+import type { Storage } from "../../kernel/storage";
 import type { ActionEnv, UserActionEnv } from "../../kernel/action-env";
 import { readSetting } from "../../kernel/config-store";
-import { ownUploadedPhotos } from "../../kernel/customer-files";
+import { fileLinks, ownUploadedPhotos } from "../../kernel/customer-files";
 import { assignByDedupeKey, openDedupeKeys, raiseException, resolveByDedupeKey } from "../../kernel/exception-store";
 import { notify } from "../../kernel/notification-store";
 import { portalCustomers } from "../accounts";
@@ -308,6 +309,10 @@ export async function assignComplaint(env: UserActionEnv, input: z.infer<typeof 
   const d = derive(row, (await eventsOf(env.tx, [row.id])).get(row.id) ?? []);
   if (d.status === "closed") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This complaint is closed" });
   if (d.assigneeUserId === input.userId) return { id: row.id, assigneeUserId: d.assigneeUserId, replayed: true };
+  if (input.userId) {
+    const [m] = await env.tx.execute<{ ok: boolean }>(sql`select kernel.is_member(${env.organizationId}::uuid, ${input.userId}::uuid) as ok`);
+    if (!m?.ok) throw new TRPCError({ code: "BAD_REQUEST", message: "That person is not a member of this organization" });
+  }
   await addEvent(env.tx, env.organizationId, { complaintId: row.id, kind: "assigned", actorKind: "staff", actorRef: env.actor.userId, assigneeUserId: input.userId, body: "", visibleToCustomer: false });
   await assignByDedupeKey(env.tx, key(row.id), input.userId);
   await assignByDedupeKey(env.tx, overdueKey(row.id), input.userId);
@@ -355,6 +360,21 @@ export async function linkComplaintCase(env: ActionEnv, input: { complaintId: st
   await addEvent(env.tx, env.organizationId, { complaintId: row.id, kind: "linked", actorKind: env.actor.userId ? "staff" : "system", actorRef: env.actor.userId, linkKind: input.kind, linkRef: input.ref, body: "", visibleToCustomer: false });
   await env.audit({ action: "portal.complaint_linked", subjectType: "complaint", subjectId: row.id, after: { kind: input.kind, ref: input.ref } });
   return { linked: true as const };
+}
+
+export const linkInput = z.object({ complaintId: z.uuid(), kind: z.string().trim().min(1).max(40), ref: z.string().trim().min(1).max(200) });
+
+/** Staff-side link (a dispute or work order screen records that it carries this complaint on). Same rules as the published function. */
+export const linkCaseByStaff = (env: UserActionEnv, input: z.infer<typeof linkInput>) => linkComplaintCase(env, input);
+
+/** Download links for the photos on a complaint's timeline (staff only; the customer's own uploads, short-lived). */
+export async function complaintPhotos(env: ActionEnv, id: string, storage?: Storage) {
+  const row = await load(env.tx, id);
+  const events = (await eventsOf(env.tx, [row.id])).get(row.id) ?? [];
+  const ids = [...new Set(events.flatMap((e) => e.fileIds))];
+  const own = await ownUploadedPhotos(env.tx, row.identityId, ids);
+  const links = await fileLinks(env.tx, [...own], storage);
+  return [...links].map(([fileId, l]) => ({ fileId, fileName: l.fileName, mimeType: l.mimeType, url: l.url }));
 }
 
 /** What another module may know of a complaint: its reference, category, account, customer, status and links. */

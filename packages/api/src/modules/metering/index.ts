@@ -57,7 +57,7 @@ export { metersWithoutBaseline, type MeterWithoutBaseline } from "./import";
 export { meteringReports } from "./reports";
 
 // Phase 9 P4: customer readings and disagreements (U-01, M-03, M-11, D-02).
-export { accountsWithOpenDisagreement, customerOutcomes, type CustomerReadingOutcome } from "./disagreement";
+export { accountsWithOpenDisagreement, disagreementOfAnyReading, customerOutcomes, type CustomerReadingOutcome } from "./disagreement";
 export { compareReadings, type Comparison, type ComparisonInput, type DisagreementConfig } from "./disagreement-math";
 export { meteringDisagreementSchema, meteringDisagreementSetting, readingDisagreementOpened, readingDisagreementResolved, registerReadingBillingFacts, type ReadingBillingFacts } from "./disagreement-events";
 export { customerMeters, customerReadings, submitCustomerReading, type CustomerMeter, type CustomerReadingRow, type CustomerScope } from "./customer-readings";

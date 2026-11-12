@@ -1,7 +1,7 @@
 import type { Transaction } from "@flowless/db";
 import { disagreementStep, readingDisagreement } from "@flowless/db/schema/metering";
 import { DISAGREEMENT_FINAL_STEPS, type CustomerReadingStatus, type DisagreementOrigin, type DisagreementPriority, type DisagreementReason } from "@flowless/shared-types";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { randomInt } from "node:crypto";
 import type { ActionEnv } from "../../kernel/action-env";
@@ -138,6 +138,12 @@ export async function disagreementRow(tx: Transaction, id: string): Promise<Disa
 
 export async function disagreementOfReading(tx: Transaction, customerReadingId: string): Promise<DisagreementRow | null> {
   const [row] = await tx.select().from(readingDisagreement).where(eq(readingDisagreement.customerReadingId, customerReadingId));
+  return row ?? null;
+}
+
+/** The case a reading is part of, whether it is the customer's reading or the reader's. */
+export async function disagreementOfAnyReading(tx: Transaction, readingId: string): Promise<DisagreementRow | null> {
+  const [row] = await tx.select().from(readingDisagreement).where(or(eq(readingDisagreement.customerReadingId, readingId), eq(readingDisagreement.staffReadingId, readingId)));
   return row ?? null;
 }
 

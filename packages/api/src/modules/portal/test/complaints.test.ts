@@ -89,6 +89,37 @@ describe("sending a complaint", () => {
     expect(await staff().portal.complaintDesk.assign({ id, userId: supervisor.userId })).toMatchObject({ replayed: true });
   });
 
+  it("refuses an assignee who is not a member of the organization (another organization's user, or a stranger)", async () => {
+    const id = randomUUID();
+    await asCustomer(alice.token).portal.complaints.create({ id, category: "service", body: "Assign me wrongly" });
+    expect(await code(staff().portal.complaintDesk.assign({ id, userId: randomUUID() }))).toBe("BAD_REQUEST");
+    const other = await addMember(t, tenants.b.id, "clerk");
+    expect(await code(staff().portal.complaintDesk.assign({ id, userId: other.userId }))).toBe("BAD_REQUEST");
+    expect((await staff().portal.complaintDesk.get({ id })).assigneeUserId).toBeNull();
+    // Unassigning needs no member.
+    expect(await code(staff().portal.complaintDesk.assign({ id, userId: null }))).toBe("OK");
+  });
+
+  it("lets staff link a case and download the photos on the timeline", async () => {
+    const photoId = randomUUID();
+    const c = asCustomer(alice.token);
+    const { file } = await c.portal.uploads.announce({ id: photoId, fileName: "leak.jpg", mimeType: "image/jpeg", sizeBytes: 2048 });
+    const [row] = await t.admin.execute<{ storage_key: string }>(sql`select storage_key from kernel.file where id = ${file.id}`);
+    mem.put(row!.storage_key, 2048);
+    await c.portal.uploads.confirm({ id: photoId });
+    const id = randomUUID();
+    await c.portal.complaints.create({ id, category: "leak", body: "Leak with a photo", fileIds: [photoId] });
+    const photos = await staff().portal.complaintDesk.photos({ id });
+    expect(photos).toHaveLength(1);
+    expect(photos[0]).toMatchObject({ fileId: photoId, fileName: "leak.jpg", mimeType: "image/jpeg" });
+    expect(await code(staff().portal.complaintDesk.photos({ id: randomUUID() }))).toBe("NOT_FOUND");
+    expect(await code(callerFor(t, cashier).portal.complaintDesk.photos({ id }))).toBe("FORBIDDEN");
+    expect(await staff().portal.complaintDesk.linkCase({ complaintId: id, kind: "dispute", ref: "DSP-9" })).toEqual({ linked: true });
+    expect(await staff().portal.complaintDesk.linkCase({ complaintId: id, kind: "dispute", ref: "DSP-9" })).toEqual({ linked: false });
+    expect((await staff().portal.complaintDesk.get({ id })).links).toEqual([{ kind: "dispute", ref: "DSP-9" }]);
+    expect(await code(callerFor(t, cashier).portal.complaintDesk.linkCase({ complaintId: id, kind: "x", ref: "y" }))).toBe("FORBIDDEN");
+  });
+
   it("keeps a customer to their own complaints and photos, and limits a day's complaints", async () => {
     const id = randomUUID();
     const made = await asCustomer(alice.token).portal.complaints.create({ id, category: "billing", body: "My bill looks wrong" });

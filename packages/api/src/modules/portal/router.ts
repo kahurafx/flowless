@@ -7,7 +7,7 @@ import { portalAccounts, portalCustomers } from "../accounts";
 import { balances, claimInput, getBill, getPayment, listBills, listPayments, pageInput, payInput, paymentStatus, printBill, startPayment, statementInput, statementOf, submitClaim } from "./customer";
 import { CLAIM_REASONS, issueClaim, listClaims, revokeClaim } from "./claims";
 import { announceCustomerPhoto, confirmCustomerPhoto, customerAnnounceInput } from "../../kernel/customer-files";
-import { addCustomerNote, assignComplaint, assignInput, complaintCategories, createComplaint, createInput, getComplaint, getMyComplaint, listComplaints, listMyComplaints, moveComplaint, noteInput, respondInput, respondToComplaint, staffListInput, statusInput } from "./complaints";
+import { addCustomerNote, assignComplaint, assignInput, complaintCategories, createComplaint, createInput, complaintPhotos, getComplaint, linkCaseByStaff, linkInput, getMyComplaint, listComplaints, listMyComplaints, moveComplaint, noteInput, respondInput, respondToComplaint, staffListInput, statusInput } from "./complaints";
 import { disputeBillReading, disputeInput, listMyReadings, myMeters, submitInput, submitReading } from "./readings";
 import { codeInput, normalizePhone, phoneInput, requestOtp, smsAvailable, startClaim, verifyOtp } from "./otp";
 import { portalProcedures as p } from "./procedures";
@@ -133,6 +133,10 @@ export const portalRouter = router({
     get: p.staffManage.input(z.object({ id: z.uuid() })).query(({ ctx, input }) => getComplaint(procedureEnv(ctx), input.id)),
     assign: p.staffManage.input(assignInput).mutation(({ ctx, input }) => assignComplaint(procedureEnv(ctx), input)),
     respond: p.staffManage.input(respondInput).mutation(({ ctx, input }) => respondToComplaint(procedureEnv(ctx), input)),
+    /** Records that a case elsewhere (a dispute, a work order) carries this complaint on. Idempotent per kind and reference. */
+    linkCase: p.staffManage.input(linkInput).mutation(({ ctx, input }) => linkCaseByStaff(procedureEnv(ctx), input)),
+    /** Short-lived download links for the photos on the complaint. */
+    photos: p.staffManage.input(z.object({ id: z.uuid() })).query(({ ctx, input }) => complaintPhotos(procedureEnv(ctx), input.id, ctx.storage)),
     setStatus: p.staffManage.input(statusInput).mutation(({ ctx, input }) => moveComplaint(procedureEnv(ctx), input)),
   }),
   /** "This transaction code was my payment" (P-07). Needs Payments. */
