@@ -624,6 +624,20 @@
       "when": 1794471292231,
       "tag": "0088_inventory_charging_access",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1794481873233,
+      "tag": "0089_service_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1794481875806,
+      "tag": "0090_service_requests_access",
+      "breakpoints": true
     }
   ]
 }
