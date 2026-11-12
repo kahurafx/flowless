@@ -12,3 +12,4 @@ export * from "./payments";
 export * from "./communications";
 export * from "./migration";
 export * from "./portal";
+export * from "./inventory";

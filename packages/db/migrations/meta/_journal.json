@@ -575,6 +575,20 @@
       "when": 1794458525320,
       "tag": "0081_kernel_is_member",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1794461207038,
+      "tag": "0082_inventory",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1794461218110,
+      "tag": "0083_inventory_access",
+      "breakpoints": true
     }
   ]
 }

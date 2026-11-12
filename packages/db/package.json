@@ -12,6 +12,7 @@
     "./schema/metering": "./src/schema/metering.ts",
     "./schema/payments": "./src/schema/payments.ts",
     "./schema/communications": "./src/schema/communications.ts",
+    "./schema/inventory": "./src/schema/inventory.ts",
     "./schema/migration": "./src/schema/migration.ts",
     "./schema/portal": "./src/schema/portal.ts",
     "./schema/tariffs": "./src/schema/tariffs.ts",
