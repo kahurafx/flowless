@@ -21,6 +21,14 @@ const DEFAULTS: Record<string, unknown> = {
   },
   [POLICY_KEYS.communicationsWallet]: { lowBalanceThreshold: 0, currency: "KES", varianceTolerance: 0 },
   [POLICY_KEYS.communicationsReminderFee]: { enabled: false, amount: 0, currency: "KES", mode: "confirmed_delivery" },
+  [POLICY_KEYS.portalReadingDispute]: { windowDays: 14, photoRequired: true, perDayLimit: 10 },
+  [POLICY_KEYS.paymentsPortalPay]: { minAmount: 1000, maxAmount: 15000000, perIdentityPerHour: 5, perAccountPerHour: 10 },
+  [POLICY_KEYS.portalSecurity]: {
+    otp: { length: 6, ttlMinutes: 10, maxAttempts: 5, resendAfterSeconds: 30 },
+    limits: { otpPerPhone: 5, otpPerAddress: 30, otpPerOrganization: 500, failuresPerAddress: 20, failuresPerPhone: 15, claimsPerIdentity: 10, claimsPerAddress: 30 },
+    session: { ttlHours: 720 },
+    claim: { ttlHours: 72, requireOtp: true },
+  },
 };
 
 describe("policy settings forms", () => {
@@ -67,6 +75,13 @@ describe("policy settings forms", () => {
     const fee = POLICY_SPECS[POLICY_KEYS.communicationsReminderFee]!;
     expect(valueFromForm(fee, { ...valueToForm(fee, DEFAULTS[POLICY_KEYS.communicationsReminderFee], "KES"), enabled: "true" }, "KES").ok).toBe(false);
     expect(valueFromForm(fee, { ...valueToForm(fee, DEFAULTS[POLICY_KEYS.communicationsReminderFee], "KES"), enabled: "true", amount: "150" }, "KES")).toMatchObject({ ok: true, value: { enabled: true, amount: 150 } });
+  });
+
+  it("the complaints setting edits its numbers and keeps the categories it does not edit", () => {
+    const spec = POLICY_SPECS[POLICY_KEYS.portalComplaints]!;
+    const stored = { categories: [{ key: "leak", label: "Leak" }], assignWithinHours: 24, resolveWithinDays: 7, perDayLimit: 10 };
+    const form = { ...valueToForm(spec, stored, "KES"), resolveWithinDays: "5" };
+    expect(valueFromForm(spec, form, "KES", stored)).toEqual({ ok: true, value: { ...stored, resolveWithinDays: 5 } });
   });
 
   it("outcome mapping stores only overrides", () => {

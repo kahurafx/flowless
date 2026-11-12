@@ -29,6 +29,10 @@ export const POLICY_KEYS = {
   communicationsTriggers: "communications.triggers",
   communicationsWallet: "communications.wallet",
   communicationsReminderFee: "communications.reminderFee",
+  portalReadingDispute: "portal.readingDispute",
+  portalComplaints: "portal.complaints",
+  portalSecurity: "portal.security",
+  paymentsPortalPay: "payments.portal_pay",
 } as const;
 export const POLICY_KEY_LIST: readonly string[] = Object.values(POLICY_KEYS);
 export const BILLING_KEYS = [POLICY_KEYS.billingPolicy, POLICY_KEYS.billingCycle, POLICY_KEYS.billingReview, POLICY_KEYS.billingCorrections, POLICY_KEYS.revenueProtection] as const;
@@ -37,6 +41,9 @@ export const METERING_KEYS = [POLICY_KEYS.meteringValidation, POLICY_KEYS.meteri
 export const PAYMENTS_KEYS = [POLICY_KEYS.paymentsReceipts, POLICY_KEYS.paymentsPolling, POLICY_KEYS.paymentsStatementFormat, POLICY_KEYS.paymentsReconciliation] as const;
 
 export const COMMUNICATIONS_KEYS = [POLICY_KEYS.communicationsDelivery, POLICY_KEYS.communicationsTriggers, POLICY_KEYS.communicationsWallet, POLICY_KEYS.communicationsReminderFee] as const;
+
+/** The Customer portal settings page (U-01, M-11, P-01). `payments.portal_pay` is offered only when Payments is licensed (the page skips a setting the API does not list). */
+export const PORTAL_KEYS = [POLICY_KEYS.portalReadingDispute, POLICY_KEYS.portalComplaints, POLICY_KEYS.paymentsPortalPay, POLICY_KEYS.portalSecurity] as const;
 
 /** `list` is a comma-separated list of short words (opt-out keywords). */
 type Kind = "int" | "number" | "text" | "textarea" | "select" | "bool" | "money" | "list";
@@ -276,6 +283,58 @@ export const POLICY_SPECS: Record<string, PolicySpec> = {
       { path: "amount", label: "Fee (minor units)", kind: "int", min: 0, max: 1_000_000_000, hint: "Required above zero when switched on." },
       { path: "currency", label: "Currency", kind: "text" },
       { path: "mode", label: "Due", kind: "select", options: opts({ confirmed_delivery: "When the provider confirms delivery", on_submit: "When the provider accepts the message" }) },
+    ],
+  },
+  [POLICY_KEYS.portalReadingDispute]: {
+    key: POLICY_KEYS.portalReadingDispute,
+    title: "Customer readings and bill disputes",
+    description: "How long after a bill a customer's reading dispute is handled first, whether a dial photo is required and how many readings one customer may send a day (M-03, M-11).",
+    fields: [
+      { path: "windowDays", label: "Priority window after a bill is issued (days)", kind: "int", min: 0, max: 365, hint: "Inside it, with a photo, a dispute is high priority. Outside it the reading is still stored and compared." },
+      { path: "photoRequired", label: "A dial photo is required for a bill dispute", kind: "bool" },
+      { path: "perDayLimit", label: "Readings one customer may send a day", kind: "int", min: 1, max: 100 },
+    ],
+  },
+  [POLICY_KEYS.portalComplaints]: {
+    key: POLICY_KEYS.portalComplaints,
+    title: "Customer complaints",
+    description: "When an unassigned or unresolved complaint becomes overdue, and how many a customer may send a day (U-01). The categories customers choose from are edited below.",
+    fields: [
+      { path: "assignWithinHours", label: "Overdue if nobody has taken it after (hours)", kind: "int", min: 1, max: 720 },
+      { path: "resolveWithinDays", label: "Overdue if unresolved after (days)", kind: "int", min: 1, max: 365 },
+      { path: "perDayLimit", label: "Complaints one customer may send a day", kind: "int", min: 1, max: 100 },
+    ],
+  },
+  [POLICY_KEYS.paymentsPortalPay]: {
+    key: POLICY_KEYS.paymentsPortalPay,
+    title: "Paying from the portal",
+    description: "Limits on one M-Pesa push started by a customer in the portal (P-01). Amounts are in minor units (cents), so 1000 is 10.00.",
+    fields: [
+      { path: "minAmount", label: "Smallest payment (minor units)", kind: "int", min: 1, max: 1_000_000_000 },
+      { path: "maxAmount", label: "Largest payment (minor units)", kind: "int", min: 1, max: 10_000_000_000 },
+      { path: "perIdentityPerHour", label: "Pushes one customer may start an hour", kind: "int", min: 1, max: 1000 },
+      { path: "perAccountPerHour", label: "Pushes one account may receive an hour", kind: "int", min: 1, max: 1000 },
+    ],
+  },
+  [POLICY_KEYS.portalSecurity]: {
+    key: POLICY_KEYS.portalSecurity,
+    title: "Portal sign-in limits",
+    description: "One-time code, claim code and session lifetimes, attempt limits and rate limits per hour (NF-05). Limits count every request, whether or not the number is known.",
+    fields: [
+      { path: "otp.length", label: "One-time code length (digits)", kind: "int", min: 4, max: 8 },
+      { path: "otp.ttlMinutes", label: "One-time code valid for (minutes)", kind: "int", min: 1, max: 60 },
+      { path: "otp.maxAttempts", label: "Wrong guesses before a code locks", kind: "int", min: 1, max: 10 },
+      { path: "otp.resendAfterSeconds", label: "Wait before another code to the same number (seconds)", kind: "int", min: 0, max: 600 },
+      { path: "limits.otpPerPhone", label: "Codes per phone an hour", kind: "int", min: 1, max: 100 },
+      { path: "limits.otpPerAddress", label: "Codes per network address an hour", kind: "int", min: 1, max: 1000 },
+      { path: "limits.otpPerOrganization", label: "Codes for the whole organization an hour", kind: "int", min: 1, max: 100000 },
+      { path: "limits.failuresPerAddress", label: "Wrong codes per address an hour", kind: "int", min: 1, max: 1000 },
+      { path: "limits.failuresPerPhone", label: "Wrong codes per phone an hour", kind: "int", min: 1, max: 1000 },
+      { path: "limits.claimsPerIdentity", label: "Payment claims per customer an hour", kind: "int", min: 1, max: 1000 },
+      { path: "limits.claimsPerAddress", label: "Payment claims per address an hour", kind: "int", min: 1, max: 1000 },
+      { path: "session.ttlHours", label: "Session lasts (hours)", kind: "int", min: 1, max: 8760 },
+      { path: "claim.ttlHours", label: "Claim code valid for (hours)", kind: "int", min: 1, max: 720 },
+      { path: "claim.requireOtp", label: "Redeeming a claim code also needs a one-time code", kind: "bool", hint: "Applies when Communications is licensed." },
     ],
   },
 };

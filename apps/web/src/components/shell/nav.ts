@@ -1,6 +1,9 @@
 import type { Entitlements, ModuleKey, Permission } from "@flowless/shared-types";
 import {
   BadgeCheckIcon,
+  GlobeIcon,
+  MessageCircleWarningIcon,
+  SplitIcon,
   BanknoteIcon,
   HandCoinsIcon,
   LandmarkIcon,
@@ -96,6 +99,8 @@ const NAV: readonly NavItem[] = [
   { href: "/metering/visits", label: "Visits", icon: FootprintsIcon, module: "metering", permission: "readings:read" },
   { href: "/metering/rounds", label: "Reading rounds", icon: RouteIcon, module: "metering", permission: "readings:read" },
   { href: "/metering/handovers", label: "Reading handovers", icon: ArrowLeftRightIcon, module: "metering", permission: "readings:read" },
+  // Phase 9: reading disagreements are a Metering queue (customer readings against the reader's).
+  { href: "/metering/disagreements", label: "Reading disagreements", icon: SplitIcon, module: "metering", permission: "readings:read" },
   // The Payments group (Phase 6): queue, suspense, manual receipts, claims, statement import, reconciliation.
   { href: "/payments", label: "Payments", icon: BanknoteIcon, module: "payments", permission: "payments:read" },
   { href: "/payments/suspense", label: "Suspense", icon: MessageSquareWarningIcon, module: "payments", permission: "payments:read" },
@@ -115,6 +120,9 @@ const NAV: readonly NavItem[] = [
   { href: "/migration/reconciliation", label: "Cutover reconciliation", icon: DatabaseBackupIcon, module: "migration", permission: "migration:read" },
   { href: "/migration/baseline", label: "No baseline", icon: RadarIcon, module: "migration", permission: "migration:read" },
   { href: "/migration/parallel-run", label: "Parallel run", icon: GitCompareIcon, module: "migration", permission: "migration:read" },
+  // The Customer portal group (Phase 9): branding and claim codes, and the complaint desk.
+  { href: "/portal-admin", label: "Customer portal", icon: GlobeIcon, module: "portal", permission: "portal:manage" },
+  { href: "/complaints", label: "Complaints", icon: MessageCircleWarningIcon, module: "portal", permission: "portal:manage" },
   // Integrations are a kernel screen (K-11): API keys and webhooks.
   { href: "/integrations/api-keys", label: "API keys", icon: KeyRoundIcon, permission: "integrations:manage" },
   { href: "/integrations/webhooks", label: "Webhooks", icon: WebhookIcon, permission: "integrations:manage" },
@@ -135,6 +143,7 @@ const NAV: readonly NavItem[] = [
   { href: "/settings/payments/providers", label: "Payment providers", icon: CreditCardIcon, module: "payments", permission: "payments:configure" },
   { href: "/settings/communications", label: "Communications settings", icon: SlidersHorizontalIcon, module: "communications", permission: "settings:manage" },
   { href: "/settings/communications/providers", label: "SMS providers", icon: SmartphoneIcon, module: "communications", permission: "communications:configure" },
+  { href: "/settings/portal", label: "Portal settings", icon: SlidersHorizontalIcon, module: "portal", permission: "settings:manage" },
   { href: "/settings/team", label: "Team and permissions", icon: ShieldCheckIcon, permission: "access:manage" },
   { href: "/settings/audit", label: "Audit log", icon: HistoryIcon, permission: "audit:read" },
   { href: "/settings/support", label: "Support access", icon: LifeBuoyIcon, permission: "access:manage" },

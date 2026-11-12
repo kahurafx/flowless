@@ -23,6 +23,7 @@ import {
   type OutcomeForm,
   type ScheduleRow,
 } from "@/lib/policy-settings";
+import { categoriesFromForm, categoriesToForm, type CategoryRow } from "@/lib/portal-view";
 import { SettingShell, type SettingMeta } from "./accounts/setting-shell";
 import { useDraft, type FormFrame } from "./accounts/use-draft";
 
@@ -164,6 +165,55 @@ export function BulkSchedulesForm({ meta, value, frame, dmas }: { meta: SettingM
           Add a schedule
         </Button>
       </div>
+    </SettingShell>
+  );
+}
+
+/** U-01: the complaint deadlines (ordinary fields) and the categories customers pick from (a list of key and name). */
+export function ComplaintsSettingForm({ meta, value, frame }: { meta: SettingMeta; value: unknown; frame: FormFrame }) {
+  const spec = POLICY_SPECS["portal.complaints"]!;
+  const draft = useDraft<{ fields: Record<string, string>; categories: CategoryRow[] }>({ fields: valueToForm(spec, value, frame.currency), categories: categoriesToForm(value) });
+  const { fields, categories } = draft.value;
+  const setCategory = (i: number, patch: Partial<CategoryRow>) => draft.set({ fields, categories: categories.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
+  return (
+    <SettingShell
+      title={spec.title}
+      description={spec.description}
+      meta={meta}
+      dirty={draft.dirty}
+      build={() => {
+        const numbers = valueFromForm(spec, fields, frame.currency, value);
+        const cats = categoriesFromForm(categories);
+        if (!numbers.ok || !cats.ok) return { ok: false, problems: [...(numbers.ok ? [] : numbers.problems), ...(cats.ok ? [] : cats.problems)] };
+        return { ok: true, value: { ...(numbers.value as Record<string, unknown>), categories: cats.value } };
+      }}
+      onDiscard={draft.reset}
+      {...frame}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        {spec.fields.map((f) => (
+          <Field key={f.path} spec={f} value={fields[f.path] ?? ""} onChange={(v) => draft.set({ fields: { ...fields, [f.path]: v }, categories })} currency={frame.currency} />
+        ))}
+      </div>
+      <fieldset className="mt-6 grid gap-3">
+        <legend className="text-sm font-medium">Categories customers choose from</legend>
+        <p className="text-xs text-muted-foreground">The key is kept on each complaint; change a name freely, but leave a key alone once complaints use it. A new row may leave the key empty.</p>
+        {categories.map((c, i) => (
+          <div key={i} className="flex flex-wrap items-center gap-2">
+            <Input aria-label={`Category ${i + 1} name`} value={c.label} onChange={(e) => setCategory(i, { label: e.target.value })} maxLength={80} className="w-56" />
+            <Input aria-label={`Category ${i + 1} key`} value={c.key} onChange={(e) => setCategory(i, { key: e.target.value })} maxLength={40} className="w-44 font-mono text-xs" placeholder="key" />
+            <Button type="button" variant="ghost" size="icon" aria-label={`Remove category ${i + 1}`} onClick={() => draft.set({ fields, categories: categories.filter((_, j) => j !== i) })}>
+              <Trash2Icon />
+            </Button>
+          </div>
+        ))}
+        <div>
+          <Button type="button" variant="outline" size="sm" onClick={() => draft.set({ fields, categories: [...categories, { key: "", label: "" }] })}>
+            <PlusIcon />
+            Add a category
+          </Button>
+        </div>
+      </fieldset>
     </SettingShell>
   );
 }

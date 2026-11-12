@@ -269,8 +269,7 @@ export const COMPARISON_REASON_LABELS: Record<string, string> = {
   excess: "The gap is more than the meter would plausibly have run",
 };
 
-const AGE_BUCKETS = { all: "", fresh: "0-2 days", week: "3-7 days", old: "Over 7 days" } as const;
-export type AgeFilter = keyof typeof AGE_BUCKETS;
+export type AgeFilter = "fresh" | "week" | "old";
 export const AGE_FILTER_OPTIONS = [
   { value: "fresh", label: "Up to 2 days" },
   { value: "week", label: "3 to 7 days" },
