@@ -127,3 +127,6 @@ Tests: `test/data-quality.test.ts` (integration), `data-quality.test.ts` (pure) 
 
 ## Portal reads (Phase 9 P3 addition)
 `PortalAccount.firstHolder` (the customer was the account's first holder, so anything dated before their first period is theirs too).
+
+## Disconnection and reconnection jobs (Phase 10 N5)
+`service-jobs.ts`: consumers `accounts.disconnect_from_job` / `accounts.reconnect_from_job` apply `disconnect_service` / `reconnect_service` as the technician who completed the job (source `system`, reason `Disconnection work order <code>`, reason code `work_order_disconnection` / `work_order_reconnection`, id derived from the work order). First they ask the port `registerServiceJobGuard` (Collections registers it, requires `collections`); with none, a job with outcome `done` applies. A state already reached is fine; a refusal raises `SERVICE_JOB_NOT_APPLIED`. `accounts.service_status_changed` now also carries the optional `reasonCode`.
