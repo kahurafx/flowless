@@ -255,7 +255,7 @@ describe("(c) a commitment in good standing never appears in a disconnection lis
     await col().runs.evaluate({ asOf: today });
     expect(await onList(x.a.id)).toMatchObject({ eligible: false });
     expect(await rows(sql`select 1 from collections.service_request where account_id = ${x.a.id}`)).toEqual([]);
-    const csv = JSON.stringify(await col().disconnection.export({}));
+    const csv = JSON.stringify(await col().disconnection.export());
     expect(csv).toContain(control.a.number);
 
     // Cancel the dispute: the commitment (and the rest) still keep it off.
