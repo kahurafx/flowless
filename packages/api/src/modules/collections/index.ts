@@ -1,6 +1,9 @@
 import type { KernelRegistrar } from "../../kernel/registrar";
 import { registerServiceJobGuard } from "../accounts";
 import { evaluateJob } from "./jobs";
+import { applyRebateOutcome, openDisputesOf, recordInspectionFinding, releaseCancelledInspection } from "./disputes";
+import { disputeRebateApproval, disputesSetting } from "./dispute-policy";
+import { registerOpenDisputeAccounts } from "./ports";
 import { closeRequestOnCancel, reconnectionSetting as reconnection, serviceJobGuard as guard } from "./service-requests";
 import { collectionsReports } from "./reports";
 import { registerWriteOffAcceptor } from "../accounts";
@@ -31,6 +34,10 @@ export { openDisputeAccounts, registerOpenDisputeAccounts, type OpenDispute, typ
 export { evaluateAccount, evaluateAll, rulesSchema, stagesFor, type ArrearsFact, type CollectionRules, type Stage } from "./rules";
 export { goodStanding, standingOf, statusOf } from "./standing";
 export { commitmentsSetting, includeImportedSetting, rulesSetting } from "./settings";
+// D-04: disputes and rebates.
+export { applyRebateOutcome, openDisputesOf, postRebate, recordInspectionFinding, releaseCancelledInspection, inspectionPending } from "./disputes";
+export { computeRebate, disputeRebateApproval, disputesSchema, disputesSetting, DISPUTE_REBATE_KIND, type DisputesPolicy } from "./dispute-policy";
+export { disputeClosed, disputeDecided, disputeOpened } from "./events";
 
 /** The settings and the daily job; called in `wiring.ts`. */
 export function registerKernel(kernel: KernelRegistrar) {
@@ -48,7 +55,13 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.consumer(applyWaiverDecision);
   // A write-off approved here serves as the approval a termination cites (C-11), while Collections is licensed.
   registerWriteOffAcceptor(acceptsAsTerminationWriteOff, { requires: ["collections"] });
+  kernel.setting(disputesSetting);
+  kernel.approval(disputeRebateApproval);
+  kernel.consumer(applyRebateOutcome);
+  kernel.consumer(recordInspectionFinding);
+  kernel.consumer(releaseCancelledInspection);
   registerServiceJobGuard(guard, { requires: ["collections"] });
+  registerOpenDisputeAccounts(openDisputesOf, { requires: ["collections"] });
   kernel.job(evaluateJob);
   for (const report of collectionsReports) kernel.report(report);
 }

@@ -16,6 +16,7 @@ import { disconnectionCsv, listRequests, raiseDisconnectionJobs, raiseReconnecti
 import { cancelCommitment, checkCommitments, commitmentCreateInput, commitmentFilter, createCommitment, getCommitment, listCommitments } from "./commitments";
 import { todayOf } from "./common";
 import { disconnectionList } from "./disconnection";
+import { cancelDispute, decideDispute, decideInput, disputeEvents, disputeFilter, findingInput, getDispute, inspectionPending, linkDispute, listDisputes, noteDispute, openDispute, openInput, presentDispute, presentDisputeEvent, recordFinding, requestInspection, retryRebate } from "./disputes";
 import { runEvaluation } from "./evaluate";
 import { exclusionsFor } from "./exclusions";
 import { collectionsProcedures as p } from "./procedures";
@@ -110,6 +111,37 @@ export const createCollectionsRouter = (work: WorkRegistry) => router({
     /** Raises a reconnection job once the arrears are paid or a commitment is in good standing. */
     raise: p.manage.input(z.object({ accountId: z.uuid(), note: text.optional(), assigneeId: z.uuid().nullable().optional() })).mutation(({ ctx, input }) => raiseReconnectionJob(procedureEnv(ctx), work, input)),
     recordManual: office.input(z.object({ accountId: z.uuid(), reason: text, id: z.uuid().optional() })).mutation(({ ctx, input }) => recordManualReconnection(procedureEnv(ctx), ctx.viewer, input)),
+  }),
+
+  disputes: router({
+    list: p.read.input(disputeFilter.default({ limit: 100, offset: 0 })).query(async ({ ctx, input }) => {
+      const rows = await listDisputes(ctx.tx, input);
+      const refs = await accountRefsById(ctx.tx, [...new Set(rows.map((r) => r.accountId))]);
+      return rows.map((r) => presentDispute(r, refs.get(r.accountId)));
+    }),
+    get: p.read.input(id).query(async ({ ctx, input }) => {
+      const row = await getDispute(ctx.tx, input.id);
+      const refs = await accountRefsById(ctx.tx, [row.accountId]);
+      const events = await disputeEvents(ctx.tx, row.id);
+      return { ...presentDispute(row, refs.get(row.accountId)), inspectionPending: inspectionPending(row, events), events: events.map(presentDisputeEvent) };
+    }),
+    open: p.manage.input(openInput).mutation(async ({ ctx, input }) => {
+      const { dispute, replayed } = await openDispute(procedureEnv(ctx), input);
+      return { ...presentDispute(dispute), replayed };
+    }),
+    link: p.manage.input(z.object({ id: z.uuid(), complaintId: z.uuid().optional(), disagreementId: z.uuid().optional(), ...step })).mutation(async ({ ctx, input }) => presentDispute((await linkDispute(procedureEnv(ctx), input.id, input)).dispute)),
+    note: p.manage.input(z.object({ id: z.uuid(), note: text, ...step })).mutation(async ({ ctx, input }) => presentDispute((await noteDispute(procedureEnv(ctx), input.id, input)).dispute)),
+    cancel: p.manage.input(z.object({ id: z.uuid(), note: text, ...step })).mutation(async ({ ctx, input }) => presentDispute((await cancelDispute(procedureEnv(ctx), input.id, input)).dispute)),
+    /** Raises a `dispute_inspection` job (photos, GPS, finding) through Work Orders; with Work Orders off, record the finding by hand. */
+    requestInspection: p.manage.input(z.object({ id: z.uuid(), assigneeId: z.uuid().nullable().optional(), dueAt: z.date().optional() })).mutation(({ ctx, input }) => requestInspection(procedureEnv(ctx), work, input.id, input)),
+    recordFinding: p.manage.input(findingInput.extend({ id: z.uuid() })).mutation(async ({ ctx, input }) => presentDispute((await recordFinding(procedureEnv(ctx), input.id, input)).dispute)),
+    /** Decides the outcome: a rejection closes the case; upheld or partly asks for the rebate's approval (K-05). */
+    decide: p.manage.input(decideInput.extend({ id: z.uuid() })).mutation(async ({ ctx, input }) => {
+      const result = await decideDispute(procedureEnv(ctx), input.id, input);
+      return { status: result.status, dispute: presentDispute(result.dispute), approvalId: "approvalId" in result ? result.approvalId : null, rebateAmount: "rebateAmount" in result ? result.rebateAmount : null };
+    }),
+    /** Posts an approved rebate again after DISPUTE_REBATE_FAILED. */
+    retryRebate: p.manage.input(id).mutation(({ ctx, input }) => retryRebate(procedureEnv(ctx), input.id)),
   }),
 
   requests: router({

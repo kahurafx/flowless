@@ -128,8 +128,8 @@ export interface ApprovedCreditInput {
   amount: bigint;
   /** The bill the credit corrects (checked: same account, an invoice or debit note, not voided, not credited below zero). */
   relatedDocumentId?: string | undefined;
-  /** The Tariffs invoice type the credit note is numbered under. */
-  invoiceTypeCode: string;
+  /** The Tariffs invoice type the credit note is numbered under; by default the related bill's. */
+  invoiceTypeCode?: string | undefined;
   description: string;
   note: string;
 }
@@ -158,8 +158,12 @@ export async function postApprovedCredit(env: ActionEnv, input: ApprovedCreditIn
   await assertRelated(tx, "credit_note", input, -input.amount);
   const status = await chargesApplyingTo(tx, input.accountId);
   if (!status) throw refuse("Account not found", "NOT_FOUND");
-  const invoiceTypeId = await invoiceTypeIdByCode(tx, env.organizationId, input.invoiceTypeCode);
-  if (!invoiceTypeId) throw refuse(`There is no invoice type ${input.invoiceTypeCode}`);
+  const invoiceTypeId = input.invoiceTypeCode
+    ? await invoiceTypeIdByCode(tx, env.organizationId, input.invoiceTypeCode)
+    : input.relatedDocumentId
+      ? (await documentById(tx, input.relatedDocumentId)).invoiceTypeId
+      : null;
+  if (!invoiceTypeId) throw refuse(input.invoiceTypeCode ? `There is no invoice type ${input.invoiceTypeCode}` : "Name an invoice type or the bill the credit corrects");
   const posted = await postDraft(env, {
     kind: "credit_note",
     entryType: "credit",

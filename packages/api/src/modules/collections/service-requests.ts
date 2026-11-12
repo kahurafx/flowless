@@ -37,7 +37,7 @@ import { getTask, isOpen, moveTask } from "./tasks";
  * disconnection instead of applying it, with an exception for the office when the crew has already cut the supply.
  */
 
-const derivedId = (seed: string) => {
+export const derivedId = (seed: string) => {
   const h = createHash("sha256").update(seed).digest("hex");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 };
