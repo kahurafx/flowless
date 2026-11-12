@@ -17,6 +17,8 @@ const frameOf = (session: Awaited<ReturnType<typeof requireMetering>>) => ({
   timeZone: session.organization.settings.timeZone,
   canResolve: session.access.permissions.some((p) => p === "readings:approve"),
   canPostCorrection: session.access.permissions.some((p) => p === "billing:run"),
+  // Phase 10: a dispute case can be opened from a disagreement (Collections licensed, `collections:manage`).
+  canOpenDispute: session.organization.entitlements.includes("collections") && session.access.permissions.some((p) => p === "collections:manage"),
 });
 
 /** M-03, M-11: the queue of customer readings that disagree with the meter reader's. Needs Metering and `readings:read`. */

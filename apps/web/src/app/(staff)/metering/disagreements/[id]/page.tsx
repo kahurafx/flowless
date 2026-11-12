@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, MapPinIcon } from "lucide-react";
+import { ArrowLeftIcon, GavelIcon, MapPinIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shell/page-header";
@@ -236,6 +236,16 @@ async function Case({ params }: { params: PageProps<"/metering/disagreements/[id
           </section>
         )}
         {open && !d.canResolve && <p className="text-sm text-muted-foreground">Deciding a case needs permission to approve readings.</p>}
+
+        {d.canOpenDispute && d.accountNumber && (
+          <section className="flex flex-wrap items-center gap-3" aria-label="Dispute">
+            <Button variant="outline" render={<Link href={`/collections/disputes/new?account=${encodeURIComponent(d.accountNumber)}&disagreement=${c.id}`} />}>
+              <GavelIcon />
+              Open a dispute
+            </Button>
+            <span className="text-sm text-muted-foreground">For a bill the customer disputes because of this reading. The case keeps the account off the disconnection list while it is open.</span>
+          </section>
+        )}
 
         <section className="grid gap-2">
           <h2 className="text-lg font-semibold">Steps</h2>

@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ImageIcon } from "lucide-react";
+import { ArrowLeftIcon, GavelIcon, ImageIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shell/page-header";
@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getComplaintPage } from "@/data/portal";
 import { formatWhen } from "@/lib/dates";
 import { COMPLAINT_EVENT_LABELS, COMPLAINT_MOVES, COMPLAINT_STATUS_LABELS, COMPLAINT_STATUS_TONES, OVERDUE_LABELS, hoursText } from "@/lib/portal-view";
-import { AssignDialog, MoveDialog, RespondDialog } from "../complaint-actions";
+import { AssignDialog, LinkDisputeDialog, MoveDialog, RespondDialog } from "../complaint-actions";
 
 export const metadata = { title: "Complaint" };
 
@@ -86,15 +86,39 @@ async function Complaint({ params }: { params: PageProps<"/complaints/[id]">["pa
           <div>
             <p className="label-caps text-muted-foreground">Linked cases</p>
             {c.links.length === 0 ? (
-              <p className="mt-1 text-sm text-muted-foreground">None. Another module links a case here when it takes the complaint on; staff cannot add a link from this page yet.</p>
+              <p className="mt-1 text-sm text-muted-foreground">None. A case in another module links here when it takes the complaint on.</p>
             ) : (
               <ul className="mt-1 text-sm">
                 {c.links.map((l) => (
                   <li key={`${l.kind}:${l.ref}`}>
-                    {l.kind}: <span className="font-mono text-xs">{l.ref}</span>
+                    {l.kind === "dispute" && d.collections.licensed ? (
+                      <>
+                        Dispute:{" "}
+                        <Link href={`/collections/disputes?q=${encodeURIComponent(l.ref)}`} className="font-mono text-xs text-primary underline">
+                          {l.ref}
+                        </Link>
+                      </>
+                    ) : (
+                      <>
+                        {l.kind}: <span className="font-mono text-xs">{l.ref}</span>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
+            )}
+            {d.collections.canOpen && !closed && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {d.accountNumber && (
+                  <Button variant="outline" render={<Link href={`/collections/disputes/new?account=${encodeURIComponent(d.accountNumber)}&complaint=${c.id}`} />}>
+                    <GavelIcon />
+                    Open a dispute from this complaint
+                  </Button>
+                )}
+                {d.collections.disputes.filter((x) => !c.links.some((l) => l.kind === "dispute" && l.ref === x.reference)).length > 0 && (
+                  <LinkDisputeDialog id={c.id} disputes={d.collections.disputes.filter((x) => !c.links.some((l) => l.kind === "dispute" && l.ref === x.reference))} />
+                )}
+              </div>
             )}
           </div>
         </section>
@@ -125,10 +149,24 @@ async function Complaint({ params }: { params: PageProps<"/complaints/[id]">["pa
                 {e.kind === "linked" && <p className="text-sm text-muted-foreground">{e.linkKind}: {e.linkRef}</p>}
                 {e.body && <p className="mt-1 whitespace-pre-wrap text-sm">{e.body}</p>}
                 {e.fileIds.length > 0 && (
-                  <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-                    <ImageIcon className="size-4" />
-                    {e.fileIds.length} photo{e.fileIds.length === 1 ? "" : "s"} attached (a download link for staff is not available yet)
-                  </p>
+                  <ul className="mt-1 grid gap-1 text-sm" aria-label="Photos attached">
+                    {e.fileIds.map((fileId, i) => {
+                      const photo = d.photos.find((p) => p.fileId === fileId);
+                      return (
+                        <li key={fileId} className="flex items-center gap-1">
+                          <ImageIcon className="size-4 text-muted-foreground" aria-hidden />
+                          {photo ? (
+                            <a href={photo.url} target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                              {photo.fileName || `Photo ${i + 1}`}
+                              <span className="sr-only"> (opens in a new tab; the link expires shortly)</span>
+                            </a>
+                          ) : (
+                            <span className="text-muted-foreground">Photo {i + 1} is not available to download</span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
               </li>
             ))}

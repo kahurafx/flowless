@@ -49,3 +49,9 @@ export async function moveComplaintAction(input: { id: string; status: string; b
   if (status === "resolved" && input.body.trim().length < 3) return { error: "Tell the customer what was done" } as const;
   return runAction((api) => api.portal.complaintDesk.setStatus({ id: input.id, status, body: input.body.trim() }).then(() => null));
 }
+
+/** Records that a dispute case carries this complaint on (Phase 10 D-04). The same link is added when a case is opened from the complaint. */
+export async function linkComplaintCaseAction(input: { complaintId: string; ref: string }) {
+  if (!input.ref.trim()) return { error: "Choose a dispute case" } as const;
+  return runAction((api) => api.portal.complaintDesk.linkCase({ complaintId: input.complaintId, kind: "dispute", ref: input.ref.trim() }).then((r) => ({ linked: r.linked })));
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageSquareIcon, UserRoundPlusIcon } from "lucide-react";
+import { LinkIcon, MessageSquareIcon, UserRoundPlusIcon } from "lucide-react";
 import { useState } from "react";
 import { ActionDialog } from "@/components/action-dialog";
 import { FieldSelect } from "@/components/field-select";
@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { ComplaintStatus } from "@flowless/shared-types";
 import { COMPLAINT_STATUS_LABELS, complaintMoveRules } from "@/lib/portal-view";
-import { assignComplaintAction, moveComplaintAction, respondComplaintAction } from "../portal-admin/actions";
+import { assignComplaintAction, linkComplaintCaseAction, moveComplaintAction, respondComplaintAction } from "../portal-admin/actions";
 
 export function AssignDialog({ id, current, people, myId }: { id: string; current: string | null; people: { id: string; name: string }[]; myId: string }) {
   const [userId, setUserId] = useState(current ?? "");
@@ -27,6 +27,29 @@ export function AssignDialog({ id, current, people, myId }: { id: string; curren
       <div className="grid gap-2">
         <Label htmlFor="assign-to">Assign to</Label>
         <FieldSelect id="assign-to" value={userId} onChange={setUserId} options={people.map((p) => ({ value: p.id, label: p.id === myId ? `${p.name} (me)` : p.name }))} placeholder="Team queue" none="Team queue" />
+      </div>
+    </ActionDialog>
+  );
+}
+
+/** Links an open dispute case of the complaint's account (`portal.complaintDesk.linkCase`, kind "dispute"). */
+export function LinkDisputeDialog({ id, disputes }: { id: string; disputes: { id: string; reference: string; billNumber: string | null; period: string | null }[] }) {
+  const [ref, setRef] = useState("");
+  return (
+    <ActionDialog
+      label="Link a dispute case"
+      icon={<LinkIcon />}
+      title="Link a dispute case"
+      description="Shows on the complaint which case carries it on. Only open cases of this account are offered."
+      submitLabel="Link"
+      success="Dispute case linked"
+      canSubmit={ref !== ""}
+      onOpen={() => setRef("")}
+      onSubmit={() => linkComplaintCaseAction({ complaintId: id, ref })}
+    >
+      <div className="grid gap-2">
+        <Label htmlFor="link-dispute">Dispute case</Label>
+        <FieldSelect id="link-dispute" value={ref} onChange={setRef} options={disputes.map((d) => ({ value: d.reference, label: `${d.reference} · ${d.billNumber ? `bill ${d.billNumber}` : d.period ? `period ${d.period}` : "the account"}` }))} placeholder="Choose a case" />
       </div>
     </ActionDialog>
   );

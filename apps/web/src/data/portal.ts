@@ -116,13 +116,24 @@ export async function getComplaintPage(id: string) {
   const { api } = await getApi();
   const complaint = await orNull(api.portal.complaintDesk.get({ id }));
   if (!complaint) notFound();
-  const [settings, people, labels] = await Promise.all([api.config.list(), listPeople(), accountLabels(complaint.accountId ? [complaint.accountId] : [])]);
+  // Phase 10: a complaint can carry on into a dispute case (Collections), and its photos have staff download links.
+  const holdsPermission = (p: string) => session.access.permissions.some((x) => x === p);
+  const collections = session.organization.entitlements.includes("collections") && holdsPermission("collections:read");
+  const [settings, people, labels, photos, disputes] = await Promise.all([
+    api.config.list(),
+    listPeople(),
+    accountLabels(complaint.accountId ? [complaint.accountId] : []),
+    api.portal.complaintDesk.photos({ id }).catch(() => []),
+    collections && complaint.accountId ? api.collections.disputes.list({ accountId: complaint.accountId, open: true, limit: 50 }).catch(() => []) : Promise.resolve([]),
+  ]);
   const categories = readCategories(settings.find((s) => s.key === "portal.complaints")?.value);
   return {
     complaint,
     categoryLabel: categories.find((c) => c.key === complaint.category)?.label ?? complaint.category,
     accountNumber: complaint.accountId ? (labels.get(complaint.accountId)?.number ?? null) : null,
     people,
+    photos,
+    collections: { licensed: collections, canOpen: collections && holdsPermission("collections:manage"), disputes: disputes.map((d) => ({ id: d.id, reference: d.reference, billNumber: d.billNumber, period: d.period })) },
     myId: session.user.id,
     ...frame(session),
   };

@@ -3,7 +3,7 @@
 import type { ExceptionType } from "@flowless/shared-types";
 import { ArrowUpRightIcon, RotateCwIcon } from "lucide-react";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { DataGrid, gridColumnHelper } from "@/components/data-grid";
 import { AgeBadge, exceptionTypeLabel } from "@/components/status-badges";
@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import type { ExceptionRow } from "@/data/exceptions";
-import { assignException, resolveException, retryException, startException } from "./actions";
+import { assignException, findDisagreementByReadingAction, resolveException, retryException, startException } from "./actions";
 
 const UNASSIGNED = "Unassigned";
 const col = gridColumnHelper<ExceptionRow>();
@@ -189,11 +189,19 @@ function ExceptionDetail({
           </Button>
         </div>
       )}
-      {/* The subject is the customer's reading, not the case, and nothing looks a case up by reading: open the queue. */}
-      {row.type === "READING_DISAGREEMENT" && (
+      {row.type === "READING_DISAGREEMENT" && <DisagreementLink readingId={row.subject.ref} />}
+      {row.subject.kind === "dispute" && (
         <div className="mt-auto p-4">
-          <Button className="w-full" render={<Link href="/metering/disagreements" />}>
-            Open reading disagreements
+          <Button className="w-full" render={<Link href={`/collections/disputes/${encodeURIComponent(row.subject.ref)}`} />}>
+            Open dispute
+            <ArrowUpRightIcon />
+          </Button>
+        </div>
+      )}
+      {row.type === "WRITE_OFF_NOT_POSTED" && (
+        <div className="mt-auto p-4">
+          <Button className="w-full" variant="outline" render={<Link href="/collections/write-offs" />}>
+            Open write-offs and waivers
             <ArrowUpRightIcon />
           </Button>
         </div>
@@ -207,6 +215,32 @@ function ExceptionDetail({
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * The exception's subject is the customer's reading, not the case, so the case is looked up by reading
+ * (`metering.disagreements.byReading`). While it loads, or when none is found or readable, the link goes to the queue.
+ */
+function DisagreementLink({ readingId }: { readingId: string }) {
+  const [found, setFound] = useState<{ readingId: string; id: string | null } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void findDisagreementByReadingAction(readingId).then((r) => {
+      if (live) setFound({ readingId, id: r.error === null && r.data ? r.data.id : null });
+    });
+    return () => {
+      live = false;
+    };
+  }, [readingId]);
+  const id = found?.readingId === readingId ? found.id : null;
+  return (
+    <div className="mt-auto p-4">
+      <Button className="w-full" render={<Link href={id ? `/metering/disagreements/${id}` : "/metering/disagreements"} />}>
+        {id ? "Open the reading disagreement" : "Open reading disagreements"}
+        <ArrowUpRightIcon />
+      </Button>
+    </div>
   );
 }
 
