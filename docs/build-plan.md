@@ -89,11 +89,11 @@ These rules turn the CLAUDE.md rules into code. Each one is enforced by a check,
 
 ## Status and how to resume
 
-**Last updated:** end of Phase 9 (written as done pending P6, the static landing page, which another agent builds in `apps/web`; the lead adjusts this block when P6 merges). Phases 0 to 9 are done and verified on the P7 branch: `pnpm lint`, `pnpm check-types` and `pnpm test` pass (about 2,460 tests plus 2 skipped benchmarks: api 1,533, web 298, shared-types 176, db 129, billing-engine 115, mobile 99, network 47, eslint-config 45, auth 21). Migrations run 0000 to 0081 (Phase 9 is 0076 to 0081: walking order, portal identity and access, the portal payment request, reading disagreements and complaints, and `kernel.is_member`). The next phase is **Phase 10: Collections and Inventory**; do not start it without the owner's go-ahead.
+**Last updated:** end of Phase 9 (P6, the static landing page, is merged). Phases 0 to 9 are done and verified on the P7 branch: `pnpm lint`, `pnpm check-types` and `pnpm test` pass (about 2,460 tests plus 2 skipped benchmarks: api 1,533, web 324, shared-types 176, db 129, billing-engine 115, mobile 99, network 47, eslint-config 45, auth 21). Migrations run 0000 to 0081 (Phase 9 is 0076 to 0081: walking order, portal identity and access, the portal payment request, reading disagreements and complaints, and `kernel.is_member`). The next phase is **Phase 10: Collections and Inventory**; do not start it without the owner's go-ahead.
 
 | Phase | State |
 | --- | --- |
-| 0 Foundations, 1 Kernel, 2 Work Orders core and GIS, 3 Foundation domain, 4 Billing engine and sub-ledger, 5 Metering, readings and billing runs, 6 Payments (and K-11), 7 Communications, 8 Import and migration, 9 Technician app and customer portal (pending P6, the landing page) | Done (acceptance notes are in their sections below) |
+| 0 Foundations, 1 Kernel, 2 Work Orders core and GIS, 3 Foundation domain, 4 Billing engine and sub-ledger, 5 Metering, readings and billing runs, 6 Payments (and K-11), 7 Communications, 8 Import and migration, 9 Technician app and customer portal | Done (acceptance notes are in their sections below) |
 | 10 Collections and Inventory, 11 NRW and Finance | Not started (Phase 10 next; do not start it without the owner's go-ahead) |
 
 **Start of a new session**
