@@ -137,7 +137,7 @@ export async function myMeters(ctx: CustomerCtx) {
   await need(ctx, "metering", "Readings");
   const scopes = await scopesOf(ctx);
   const meters = await customerMeters(ctx.tx, scopes.map(toScope));
-  return meters.map((m) => ({ accountNumber: scopes.find((s) => s.accountId === m.accountId)!.number, accountId: m.accountId, meterId: m.meterId, lastReading: m.lastReading }));
+  return meters.map((m) => ({ accountNumber: scopes.find((s) => s.accountId === m.accountId)!.number, accountId: m.accountId, meterId: m.meterId, dialDigits: m.dialDigits, lastReading: m.lastReading }));
 }
 
 /**

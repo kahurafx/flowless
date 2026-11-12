@@ -113,7 +113,7 @@ describe("sending a reading", () => {
   it("shows the meters held and the last reading that stands for billing, read-only", async () => {
     const h = await home("Meters Mary");
     const meters = await asCustomer(h.token).portal.readings.meters();
-    expect(meters).toMatchObject([{ accountNumber: h.number, meterId: h.meterId, lastReading: { value: 160, by: "utility", units: 30 } }]);
+    expect(meters).toMatchObject([{ accountNumber: h.number, meterId: h.meterId, dialDigits: expect.any(Number), lastReading: { value: 160, by: "utility", units: 30 } }]);
     // Another customer's account and meter are not found.
     const other = await home("Other Olive");
     expect(await code(asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: other.accountId, value: 170 }))).toBe("NOT_FOUND");
