@@ -27,7 +27,7 @@ import { categoriesFromForm, categoriesToForm, type CategoryRow } from "@/lib/po
 import { SettingShell, type SettingMeta } from "./accounts/setting-shell";
 import { useDraft, type FormFrame } from "./accounts/use-draft";
 
-function Field({ spec, value, onChange, currency }: { spec: FieldSpec; value: string; onChange: (v: string) => void; currency: string }) {
+function Field({ spec, value, onChange, currency, choices }: { spec: FieldSpec; value: string; onChange: (v: string) => void; currency: string; choices?: PolicyChoices | undefined }) {
   const id = `f-${spec.path.replace(/\./g, "-")}`;
   if (spec.kind === "bool") {
     return (
@@ -43,7 +43,9 @@ function Field({ spec, value, onChange, currency }: { spec: FieldSpec; value: st
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{spec.label}</Label>
-      {spec.kind === "select" ? (
+      {spec.kind === "uuid" ? (
+        <FieldSelect id={id} value={value} onChange={onChange} options={(spec.choices === "stores" ? choices?.stores : choices?.people) ?? []} placeholder="None" none="None" />
+      ) : spec.kind === "select" ? (
         <FieldSelect id={id} value={value} onChange={onChange} options={spec.options ?? []} placeholder="Choose" />
       ) : spec.kind === "textarea" ? (
         <Textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={3} maxLength={500} />
@@ -65,8 +67,14 @@ function Field({ spec, value, onChange, currency }: { spec: FieldSpec; value: st
   );
 }
 
+/** The lists a `uuid` field offers: members and active stores. */
+export interface PolicyChoices {
+  people: { value: string; label: string }[];
+  stores: { value: string; label: string }[];
+}
+
 /** A setting described by `POLICY_SPECS`: its fields, saved as a new version (K-10). */
-export function PolicySettingForm({ settingKey, meta, value, frame }: { settingKey: string; meta: SettingMeta; value: unknown; frame: FormFrame }) {
+export function PolicySettingForm({ settingKey, meta, value, frame, choices }: { settingKey: string; meta: SettingMeta; value: unknown; frame: FormFrame; choices?: PolicyChoices }) {
   const spec = POLICY_SPECS[settingKey]!;
   const draft = useDraft(valueToForm(spec, value, frame.currency));
   return (
@@ -82,7 +90,7 @@ export function PolicySettingForm({ settingKey, meta, value, frame }: { settingK
       <div className="grid gap-4 sm:grid-cols-2">
         {spec.fields.map((f) => (
           <div key={f.path} className={f.kind === "textarea" ? "sm:col-span-2" : undefined}>
-            <Field spec={f} value={draft.value[f.path] ?? ""} onChange={(v) => draft.set({ ...draft.value, [f.path]: v })} currency={frame.currency} />
+            <Field spec={f} value={draft.value[f.path] ?? ""} onChange={(v) => draft.set({ ...draft.value, [f.path]: v })} currency={frame.currency} choices={choices} />
           </div>
         ))}
       </div>

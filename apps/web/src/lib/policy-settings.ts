@@ -33,6 +33,9 @@ export const POLICY_KEYS = {
   portalComplaints: "portal.complaints",
   portalSecurity: "portal.security",
   paymentsPortalPay: "payments.portal_pay",
+  inventoryValuation: "inventory.valuation",
+  inventoryConsistency: "inventory.consistency",
+  inventoryMaterialCharging: "inventory.materialCharging",
 } as const;
 export const POLICY_KEY_LIST: readonly string[] = Object.values(POLICY_KEYS);
 export const BILLING_KEYS = [POLICY_KEYS.billingPolicy, POLICY_KEYS.billingCycle, POLICY_KEYS.billingReview, POLICY_KEYS.billingCorrections, POLICY_KEYS.revenueProtection] as const;
@@ -45,8 +48,11 @@ export const COMMUNICATIONS_KEYS = [POLICY_KEYS.communicationsDelivery, POLICY_K
 /** The Customer portal settings page (U-01, M-11, P-01). `payments.portal_pay` is offered only when Payments is licensed (the page skips a setting the API does not list). */
 export const PORTAL_KEYS = [POLICY_KEYS.portalReadingDispute, POLICY_KEYS.portalComplaints, POLICY_KEYS.paymentsPortalPay, POLICY_KEYS.portalSecurity] as const;
 
-/** `list` is a comma-separated list of short words (opt-out keywords). */
-type Kind = "int" | "number" | "text" | "textarea" | "select" | "bool" | "money" | "list";
+/** The Inventory settings page (I-01, I-03, I-05). */
+export const INVENTORY_KEYS = [POLICY_KEYS.inventoryValuation, POLICY_KEYS.inventoryConsistency, POLICY_KEYS.inventoryMaterialCharging] as const;
+
+/** `uuid` is a person or a store chosen from a list (`choices`); empty means none. `list` is a comma-separated list of short words (opt-out keywords). */
+type Kind = "int" | "number" | "text" | "textarea" | "select" | "bool" | "money" | "list" | "uuid";
 
 export interface FieldSpec {
   /** Dotted path into the stored value ("graceWindow.days"). */
@@ -61,6 +67,8 @@ export interface FieldSpec {
   /** Empty removes the field from the stored value (an optional field, not null); an object left empty goes too. */
   omitWhenEmpty?: boolean;
   options?: readonly { value: string; label: string }[];
+  /** For a `uuid` field: which list the form offers (members or active stores). */
+  choices?: "people" | "stores";
 }
 
 export interface PolicySpec {
@@ -316,6 +324,34 @@ export const POLICY_SPECS: Record<string, PolicySpec> = {
       { path: "perAccountPerHour", label: "Pushes one account may receive an hour", kind: "int", min: 1, max: 1000 },
     ],
   },
+  [POLICY_KEYS.inventoryValuation]: {
+    key: POLICY_KEYS.inventoryValuation,
+    title: "Stock valuation",
+    description: "How the cost of stock leaving a store or a holder is worked out (I-01). Weighted average is the only method built; FIFO needs cost layers and is not offered.",
+    fields: [{ path: "method", label: "Method", kind: "select", options: opts({ weighted_average: "Weighted average cost" }) }],
+  },
+  [POLICY_KEYS.inventoryConsistency]: {
+    key: POLICY_KEYS.inventoryConsistency,
+    title: "Meter consistency check",
+    description: "The nightly check that service status, the meter custody trail and the installed meter agree (I-03). Each disagreement becomes an exception for the owner.",
+    fields: [
+      { path: "enabled", label: "Run the nightly check", kind: "bool" },
+      { path: "disconnectionRemovesMeter", label: "Disconnecting a service removes its meter", kind: "bool", hint: "On: a disconnection by work order takes the meter off, and a disconnected service with a meter still installed is flagged." },
+      { path: "connectedWithoutMeter", label: "Flag a connected service without a meter", kind: "select", options: opts({ after_removal: "After a meter was removed from it", always: "Every connected service without one", off: "Never" }) },
+      { path: "ownerUserId", label: "Owner of the exceptions", kind: "uuid", choices: "people", nullable: true, hint: "Empty: they wait in the team queue." },
+      { path: "disconnectionStoreId", label: "Store for a meter taken off at disconnection", kind: "uuid", choices: "stores", nullable: true, hint: "Empty: it stays with the technician who did the job." },
+    ],
+  },
+  [POLICY_KEYS.inventoryMaterialCharging]: {
+    key: POLICY_KEYS.inventoryMaterialCharging,
+    title: "Charging customers for materials",
+    description: "When on, a billable item used on a job for a customer account is charged to that account through Billing (I-05). Off by default. An item is charged only if it is also marked billable.",
+    fields: [
+      { path: "enabled", label: "Charge customers for billable materials", kind: "bool" },
+      { path: "invoiceTypeCode", label: "Invoice type code", kind: "text", hint: "The Tariffs invoice type these charges are numbered under. The default is materials." },
+      { path: "ownerUserId", label: "Owner of failed charges", kind: "uuid", choices: "people", nullable: true, hint: "Empty: the item's owner, else whoever recorded the use." },
+    ],
+  },
   [POLICY_KEYS.portalSecurity]: {
     key: POLICY_KEYS.portalSecurity,
     title: "Portal sign-in limits",
@@ -423,6 +459,10 @@ export function valueFromForm(spec: PolicySpec, form: Record<string, string>, cu
         else setPath(out, f.path, words);
         break;
       }
+      case "uuid":
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)) problems.push(`${f.label}: choose from the list`);
+        else setPath(out, f.path, text);
+        break;
       case "select":
         if (!f.options?.some((o) => o.value === text)) problems.push(`${f.label}: choose one of the options`);
         else setPath(out, f.path, text);
@@ -505,7 +545,7 @@ export function summarizePolicy(key: string, value: unknown): string {
     .slice(0, 3)
     .map((f) => {
       const v = getPath(value, f.path);
-      const shown = v === null || v === undefined ? "none" : f.kind === "select" ? (f.options?.find((o) => o.value === v)?.label ?? String(v)) : String(v);
+      const shown = v === null || v === undefined ? "none" : f.kind === "select" ? (f.options?.find((o) => o.value === v)?.label ?? String(v)) : f.kind === "uuid" ? "chosen" : String(v);
       return `${f.label.toLowerCase()}: ${shown}`;
     });
   return parts.join("; ");
