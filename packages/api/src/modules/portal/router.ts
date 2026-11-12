@@ -7,6 +7,7 @@ import { portalAccounts, portalCustomers } from "../accounts";
 import { balances, claimInput, getBill, getPayment, listBills, listPayments, pageInput, payInput, paymentStatus, printBill, startPayment, statementInput, statementOf, submitClaim } from "./customer";
 import { CLAIM_REASONS, issueClaim, listClaims, revokeClaim } from "./claims";
 import { announceCustomerPhoto, confirmCustomerPhoto, customerAnnounceInput } from "../../kernel/customer-files";
+import { addCustomerNote, assignComplaint, assignInput, complaintCategories, createComplaint, createInput, getComplaint, getMyComplaint, listComplaints, listMyComplaints, moveComplaint, noteInput, respondInput, respondToComplaint, staffListInput, statusInput } from "./complaints";
 import { disputeBillReading, disputeInput, listMyReadings, myMeters, submitInput, submitReading } from "./readings";
 import { codeInput, normalizePhone, phoneInput, requestOtp, smsAvailable, startClaim, verifyOtp } from "./otp";
 import { portalProcedures as p } from "./procedures";
@@ -117,6 +118,22 @@ export const portalRouter = router({
   uploads: router({
     announce: p.customer.input(customerAnnounceInput).mutation(({ ctx, input }) => announceCustomerPhoto({ tx: ctx.tx, organizationId: ctx.organizationId, identityId: ctx.customer.identityId, storage: ctx.storage }, input)),
     confirm: p.customer.input(z.object({ id: z.uuid() })).mutation(({ ctx, input }) => confirmCustomerPhoto({ tx: ctx.tx, identityId: ctx.customer.identityId, storage: ctx.storage }, input.id)),
+  }),
+  /** The customer's complaints: send, follow up, read (their own only). */
+  complaints: router({
+    categories: p.customer.query(({ ctx }) => complaintCategories(ctx)),
+    create: p.customer.input(createInput).mutation(({ ctx, input }) => createComplaint(ctx, input)),
+    list: p.customer.input(z.object({ limit: z.number().int().min(1).max(100).default(25) }).prefault({})).query(({ ctx, input }) => listMyComplaints(ctx, input)),
+    get: p.customer.input(z.object({ id: z.uuid() })).query(({ ctx, input }) => getMyComplaint(ctx, input.id)),
+    addNote: p.customer.input(noteInput).mutation(({ ctx, input }) => addCustomerNote(ctx, input)),
+  }),
+  /** Staff handling of complaints (`portal:manage`, whole organization). */
+  complaintDesk: router({
+    list: p.staffManage.input(staffListInput.prefault({})).query(({ ctx, input }) => listComplaints(procedureEnv(ctx), input)),
+    get: p.staffManage.input(z.object({ id: z.uuid() })).query(({ ctx, input }) => getComplaint(procedureEnv(ctx), input.id)),
+    assign: p.staffManage.input(assignInput).mutation(({ ctx, input }) => assignComplaint(procedureEnv(ctx), input)),
+    respond: p.staffManage.input(respondInput).mutation(({ ctx, input }) => respondToComplaint(procedureEnv(ctx), input)),
+    setStatus: p.staffManage.input(statusInput).mutation(({ ctx, input }) => moveComplaint(procedureEnv(ctx), input)),
   }),
   /** "This transaction code was my payment" (P-07). Needs Payments. */
   claim: router({

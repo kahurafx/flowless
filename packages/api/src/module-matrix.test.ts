@@ -115,6 +115,8 @@ describe("module combination matrix", () => {
         ["portal.public.claimStart", { orgCode, code: "AAAAA-AAAAA", phone: "0700000123" }],
         ["portal.me", undefined],
         ["portal.signOut", undefined],
+        ["portal.complaints.categories", undefined],
+        ["portal.complaints.list", {}],
         ["portal.uploads.announce", { id: randomUUID(), fileName: "dial.jpg", mimeType: "image/jpeg", sizeBytes: 10 }],
       ];
       const portalBroken: string[] = [];

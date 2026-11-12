@@ -1109,6 +1109,16 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "portal.pay.initiate": (b) => [{ accountId: b.billing.account, amount: 10_000n, idempotencyKey: "canary-key-0001" }],
   "portal.pay.status": (b) => [{ requestId: b.payments.allocated }],
   "portal.bills.disputeReading": (b) => [{ id: randomUUID(), billId: b.billing.document, value: 1, photoFileId: randomUUID() }],
+  "portal.complaints.categories": () => [undefined],
+  "portal.complaints.create": (b) => [{ id: randomUUID(), category: "leak", accountId: b.billing.account, body: "A complains about B's account" }],
+  "portal.complaints.list": () => [undefined],
+  "portal.complaints.get": (b) => [{ id: b.portal.complaint }],
+  "portal.complaints.addNote": (b) => [{ id: b.portal.complaint, body: "A adds to B's complaint" }],
+  "portal.complaintDesk.list": () => [{}, { status: "open" }],
+  "portal.complaintDesk.get": (b) => [{ id: b.portal.complaint }],
+  "portal.complaintDesk.assign": (b) => [{ id: b.portal.complaint, userId: randomUUID() }],
+  "portal.complaintDesk.respond": (b) => [{ id: b.portal.complaint, body: "A answers B's complaint" }],
+  "portal.complaintDesk.setStatus": (b) => [{ id: b.portal.complaint, status: "resolved", body: "A resolves B's complaint" }],
   "portal.readings.meters": () => [undefined],
   "portal.readings.submit": (b) => [{ id: randomUUID(), accountId: b.billing.account, value: 5 }],
   "portal.readings.list": (b) => [{ accountId: b.billing.account }],
@@ -1357,11 +1367,14 @@ describe("isolation canary", () => {
       ["portal.readings.submit", { id: randomUUID(), accountId: b.billing.account, value: 5 }],
       ["portal.readings.list", { accountId: b.billing.account }],
       ["portal.uploads.confirm", { id: b.portal.file }],
+      ["portal.complaints.get", { id: b.portal.complaint }],
+      ["portal.complaints.addNote", { id: b.portal.complaint, body: "Not mine" }],
+      ["portal.complaints.create", { id: randomUUID(), category: "leak", accountId: b.billing.account, body: "Not my account" }],
     ];
     for (const [path, input] of aimed) {
       await expect(callPath(asCustomer, path, input), path).rejects.toMatchObject({ code: "NOT_FOUND" });
     }
-    for (const path of ["portal.bills.list", "portal.payments.list", "portal.accounts.balance", "portal.readings.list", "portal.readings.meters"]) {
+    for (const path of ["portal.bills.list", "portal.payments.list", "portal.accounts.balance", "portal.readings.list", "portal.readings.meters", "portal.complaints.list"]) {
       const out = await callPath(asCustomer, path, undefined);
       expect(JSON.stringify(superjson.serialize(out).json) ?? "[]", path).toBe("[]");
     }

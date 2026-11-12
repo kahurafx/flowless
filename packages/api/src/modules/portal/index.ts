@@ -9,6 +9,8 @@ import { complaintsSetting, readingDisputeSetting, securitySetting } from "./set
  * (Accounts' customer-scoped reads today, Billing, Payments and Metering in the next steps).
  */
 export { portalRouter } from "./router";
+// Phase 9 P4: complaints. A dispute (Phase 10, D-04) links to a complaint by id; other modules read only the summary.
+export { complaintSummary, linkComplaintCase, COMPLAINT_MOVES } from "./complaints";
 export { OTP_TEMPLATE } from "./otp";
 export { securitySetting, securitySettingSchema } from "./settings";
 export { portalResolver, type PortalCustomer } from "./session";

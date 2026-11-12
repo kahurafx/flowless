@@ -82,6 +82,15 @@ export async function resolveByDedupeKey(tx: Transaction, dedupeKey: string, not
     .where(and(eq(exception.dedupeKey, dedupeKey), ne(exception.status, "resolved")));
 }
 
+/** Gives the open exception with this dedupe key an owner (null: back to the team queue), when the owner is a member; otherwise leaves it. */
+export async function assignByDedupeKey(tx: Transaction, dedupeKey: string, ownerUserId: string | null): Promise<void> {
+  try {
+    await tx.transaction((sp) => sp.update(exception).set({ ownerUserId }).where(and(eq(exception.dedupeKey, dedupeKey), ne(exception.status, "resolved"))));
+  } catch (error) {
+    if (!isForeignKeyViolation(error)) throw error;
+  }
+}
+
 /**
  * The dedupe keys of open exceptions that start with `prefix`: lets a sweep raise only what is
  * not already in the queue (raising again would count another occurrence every pass) and
