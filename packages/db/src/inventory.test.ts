@@ -19,11 +19,11 @@ const asA = <T>(fn: (tx: Transaction) => Promise<T>) => withTenant(t.app, tenant
 const asB = <T>(fn: (tx: Transaction) => Promise<T>) => withTenant(t.app, tenants.b.id, fn);
 
 let n = 0;
-async function newItem(org = tenants.a.id, over: Partial<typeof item.$inferInsert> = {}) {
+async function newItem(org: string = tenants.a.id, over: Partial<typeof item.$inferInsert> = {}) {
   n += 1;
   return withTenant(t.app, org, async (tx) => (await tx.insert(item).values({ organizationId: org, code: `IT-${n}-${randomUUID().slice(0, 4)}`, name: "Pipe", kind: "fitting", unit: "each", ...over }).returning())[0]!);
 }
-async function newStore(org = tenants.a.id) {
+async function newStore(org: string = tenants.a.id) {
   n += 1;
   return withTenant(t.app, org, async (tx) => (await tx.insert(location).values({ organizationId: org, kind: "store", code: `ST-${n}-${randomUUID().slice(0, 4)}`, name: "Main store" }).returning())[0]!);
 }

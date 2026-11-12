@@ -62,6 +62,7 @@ export const permissionLabel: Record<Permission, string> = {
   "gis:configure": "Set up network tiers and rules",
   "inventory:read": "View stock",
   "inventory:manage": "Move and adjust stock",
+  "inventory:issue": "Issue, return and consume stock",
   "communications:read": "View messages",
   "communications:send": "Send messages and campaigns",
   "communications:configure": "Set up SMS providers",
