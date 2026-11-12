@@ -62,6 +62,9 @@ import {
   BoxesIcon,
   ArrowRightLeftIcon,
   GaugeCircleIcon,
+  ListChecksIcon,
+  HandshakeIcon,
+  PowerOffIcon,
   type LucideIcon,
 } from "lucide-react";
 
@@ -136,6 +139,11 @@ const NAV: readonly NavItem[] = [
   { href: "/migration/reconciliation", label: "Cutover reconciliation", icon: DatabaseBackupIcon, module: "migration", permission: "migration:read" },
   { href: "/migration/baseline", label: "No baseline", icon: RadarIcon, module: "migration", permission: "migration:read" },
   { href: "/migration/parallel-run", label: "Parallel run", icon: GitCompareIcon, module: "migration", permission: "migration:read" },
+  // The Collections group (Phase 10): tasks, commitments, the disconnection list and its requests.
+  { href: "/collections/tasks", label: "Collection tasks", icon: ListChecksIcon, module: "collections", permission: "collections:read" },
+  { href: "/collections/commitments", label: "Commitments", icon: HandshakeIcon, module: "collections", permission: "collections:read" },
+  { href: "/collections/disconnection", label: "Disconnection list", icon: PowerOffIcon, module: "collections", permission: "collections:read" },
+  { href: "/collections/requests", label: "Disconnection requests", icon: ArrowRightLeftIcon, module: "collections", permission: "collections:read" },
   // The Customer portal group (Phase 9): branding and claim codes, and the complaint desk.
   { href: "/portal-admin", label: "Customer portal", icon: GlobeIcon, module: "portal", permission: "portal:manage" },
   { href: "/complaints", label: "Complaints", icon: MessageCircleWarningIcon, module: "portal", permission: "portal:manage" },
@@ -164,6 +172,7 @@ const NAV: readonly NavItem[] = [
   { href: "/settings/communications", label: "Communications settings", icon: SlidersHorizontalIcon, module: "communications", permission: "settings:manage" },
   { href: "/settings/communications/providers", label: "SMS providers", icon: SmartphoneIcon, module: "communications", permission: "communications:configure" },
   { href: "/settings/inventory", label: "Inventory settings", icon: SlidersHorizontalIcon, module: "inventory", permission: "settings:manage" },
+  { href: "/settings/collections", label: "Collections settings", icon: SlidersHorizontalIcon, module: "collections", permission: "settings:manage" },
   { href: "/settings/portal", label: "Portal settings", icon: SlidersHorizontalIcon, module: "portal", permission: "settings:manage" },
   { href: "/settings/collections/disputes", label: "Dispute and write-off settings", icon: SlidersHorizontalIcon, module: "collections", permission: "settings:manage" },
   { href: "/settings/team", label: "Team and permissions", icon: ShieldCheckIcon, permission: "access:manage" },

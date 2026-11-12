@@ -53,7 +53,10 @@ async function Tasks({ searchParams }: { searchParams: PageProps<"/collections/t
       const v = one(params[key]);
       if (v) next.set(key, v);
     }
-    for (const [k, v] of Object.entries(extra)) v === undefined ? next.delete(k) : next.set(k, v);
+    for (const [k, v] of Object.entries(extra)) {
+      if (v === undefined) next.delete(k);
+      else next.set(k, v);
+    }
     const text = next.toString();
     return `/collections/tasks${text ? `?${text}` : ""}`;
   };
