@@ -1,7 +1,7 @@
 import type { Transaction } from "@flowless/db";
 import { account, customer, servicePoint } from "@flowless/db/schema/accounts";
 import type { CommercialStatus, ServiceState } from "@flowless/shared-types";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, ne } from "drizzle-orm";
 import type { ActionEnv } from "../../kernel/action-env";
 import { readSetting } from "../../kernel/config-store";
 import { accountVisible, servicePointInScope, type Viewer } from "./access";
@@ -174,4 +174,29 @@ export function recordApplicationInvoiced(env: ActionEnv, req: { applicationId: 
 }
 export function recordApplicationPaid(env: ActionEnv, req: { applicationId: string; paymentRef: string; id?: string | undefined; reason?: string }) {
   return advanceApplication(env, null, { id: req.id, applicationId: req.applicationId, action: "markPaid", reason: req.reason ?? "New-connection invoice paid", paymentRef: req.paymentRef });
+}
+
+/** A service point with the state of its account, for Inventory's nightly consistency check (I-03). */
+export interface ServiceStateFact {
+  servicePointId: string;
+  accountId: string;
+  accountNumber: string;
+  commercialStatus: CommercialStatus;
+  /** The account's service axis: what a disconnection command changes. */
+  serviceStatus: ServiceState;
+  connectionStatus: string;
+  areaId: string | null;
+  routeId: string | null;
+}
+
+/** Service points in use (connected or disconnected) in id order after `afterId`, with their account's two statuses. */
+export async function serviceStateFacts(tx: Transaction, afterId: string | null, limit: number): Promise<ServiceStateFact[]> {
+  const rows = await tx
+    .select({ id: servicePoint.id, accountId: account.id, number: account.number, commercial: account.commercialStatus, service: account.serviceStatus, status: servicePoint.connectionStatus, dma: servicePoint.dmaId, zone: servicePoint.zoneId, scheme: servicePoint.schemeId, routeId: servicePoint.routeId })
+    .from(servicePoint)
+    .innerJoin(account, and(eq(account.organizationId, servicePoint.organizationId), eq(account.id, servicePoint.accountId)))
+    .where(and(inArray(servicePoint.connectionStatus, ["CONNECTED", "DISCONNECTED"]), afterId ? gt(servicePoint.id, afterId) : undefined))
+    .orderBy(asc(servicePoint.id))
+    .limit(limit);
+  return rows.map((r) => ({ servicePointId: r.id, accountId: r.accountId, accountNumber: r.number, commercialStatus: r.commercial, serviceStatus: r.service, connectionStatus: r.status, areaId: r.dma ?? r.zone ?? r.scheme ?? null, routeId: r.routeId }));
 }

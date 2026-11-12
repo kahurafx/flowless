@@ -38,6 +38,9 @@ export const EXCEPTION_TYPES = [
   "COMPLAINT_OPEN",
   // I-01 Inventory: an item at or below its reorder level.
   "LOW_STOCK",
+  // I-02, I-03: a meter job whose result could not be applied, and the nightly consistency check.
+  "METER_JOB_NOT_APPLIED",
+  "METER_CONSISTENCY",
 ] as const;
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number];
 

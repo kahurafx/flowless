@@ -9,7 +9,7 @@ describe("Work Orders kinds", () => {
   it("register cleanly, and are offered only with the Work Orders module (level full)", () => {
     const registry = new WorkRegistry();
     register(registry);
-    expect(registry.availableKinds(["work-orders"], "full").map((k) => k.key).sort()).toEqual(["inspection_general", "repair", "survey"]);
+    expect(registry.availableKinds(["work-orders"], "full").map((k) => k.key).sort()).toEqual(["inspection_general", "meter_change", "meter_installation", "repair", "survey"]);
     expect(registry.availableKinds(["gis"], "basic")).toEqual([]);
     expect(registry.availableKinds([], "none")).toEqual([]);
   });

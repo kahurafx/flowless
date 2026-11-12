@@ -5,6 +5,7 @@ import { meteringImportLoaders } from "./import";
 import { attemptFileSubject, readingFileSubject } from "./files";
 import { meteringBulkSetting, meteringMissesSetting, meteringOutcomesSetting, meteringZeroSetting } from "./policy-settings";
 import { closeAndOpenOnRelocation, registerPorts } from "./ports";
+import { changeFromJob, installFromJob } from "./work-jobs";
 import { meteringValidationSetting } from "./settings";
 
 /*
@@ -46,6 +47,8 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.fileSubject(attemptFileSubject);
   for (const report of meteringReports) kernel.report(report);
   kernel.consumer(closeAndOpenOnRelocation);
+  kernel.consumer(installFromJob);
+  kernel.consumer(changeFromJob);
   for (const loader of meteringImportLoaders) kernel.importLoader(loader);
   registerPorts();
 }
@@ -55,6 +58,10 @@ export { metersWithoutBaseline, type MeterWithoutBaseline } from "./import";
 
 // X-01: the registered reports, for tests.
 export { meteringReports } from "./reports";
+
+// Phase 10 N2 (I-02, I-03): the installed meters by serial, for Inventory's gate and nightly check; the job consumers.
+export { installedMeters, meterBySerial, type InstalledMeter } from "./installed";
+export { changeFromJob, installFromJob } from "./work-jobs";
 
 // Phase 9 P4: customer readings and disagreements (U-01, M-03, M-11, D-02).
 export { accountsWithOpenDisagreement, disagreementOfAnyReading, customerOutcomes, type CustomerReadingOutcome } from "./disagreement";

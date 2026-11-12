@@ -589,6 +589,13 @@
       "when": 1794461218110,
       "tag": "0083_inventory_access",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1794465235343,
+      "tag": "0084_inventory_work",
+      "breakpoints": true
     }
   ]
 }

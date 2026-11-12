@@ -1,4 +1,4 @@
-import { application, relocation } from "@flowless/db/schema/accounts";
+import { application, relocation, servicePoint } from "@flowless/db/schema/accounts";
 import { SURVEY_FEASIBILITIES } from "@flowless/shared-types";
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -70,10 +70,23 @@ export const accountsAssetResolver: AssetResolver = {
   module: "accounts",
   async resolve(tx, ids) {
     const found = new Map<string, AssetRef>();
-    const [applications, relocations] = await Promise.all([
+    const [applications, relocations, points] = await Promise.all([
       tx.select().from(application).where(inArray(application.id, [...ids])),
       tx.select().from(relocation).where(inArray(relocation.id, [...ids])),
+      tx.select().from(servicePoint).where(inArray(servicePoint.id, [...ids])),
     ]);
+    // A service point is what a meter installation or change job is about (W-01).
+    for (const p of points) {
+      found.set(p.id, {
+        id: p.id,
+        module: "accounts",
+        type: "service_point",
+        name: `Service point: ${p.address}`,
+        location: p.location ? { latitude: p.location.lat, longitude: p.location.lng } : null,
+        state: "registered",
+        possibleDuplicateOf: null,
+      });
+    }
     for (const a of applications) {
       found.set(a.id, {
         id: a.id,

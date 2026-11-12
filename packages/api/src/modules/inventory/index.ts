@@ -1,4 +1,7 @@
 import type { KernelRegistrar } from "../../kernel/registrar";
+import { consistencySetting } from "./consistency-settings";
+import { registerPorts } from "./ports";
+import { custodyOnChange, custodyOnInstallation } from "./work-jobs";
 import { valuationSetting } from "./settings";
 
 /*
@@ -14,8 +17,17 @@ export { moveSerial, registerSerials, getSerial, currentOf } from "./serials";
 export { listPositions, bookOf, findHolder, holderLocation, type Holder, type Place } from "./store";
 export { valuationReport } from "./valuation";
 export { valuationSetting } from "./settings";
+export { consistencySetting, consistencySettingSchema, type ConsistencySetting } from "./consistency-settings";
+export { checkMeterConsistency, consistencyKey, findings as consistencyFindings, sweepMeterConsistency } from "./consistency";
+export { everInstalledAt, installedAtServicePoints, statusOfSerials } from "./installed";
+export { custodyOnChange, custodyOnInstallation } from "./work-jobs";
+export { meterInstalledSource } from "./ports";
 
-/** The valuation setting; called in `wiring.ts`. */
+/** The valuation and consistency settings, the meter job consumers and the `meter_installed` gate; called in `wiring.ts`. */
 export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(valuationSetting);
+  kernel.setting(consistencySetting);
+  kernel.consumer(custodyOnInstallation);
+  kernel.consumer(custodyOnChange);
+  registerPorts();
 }

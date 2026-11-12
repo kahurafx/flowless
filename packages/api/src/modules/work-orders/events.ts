@@ -65,3 +65,8 @@ export const workOrderCompletedSchema = z.object({
 });
 export type WorkOrderCompleted = z.infer<typeof workOrderCompletedSchema>;
 export const workOrderCompleted = defineEvent("work_order.completed", workOrderCompletedSchema);
+
+/** A meter installation job finished (W-01, W-03): Metering installs the meter, Inventory records custody, Accounts rechecks activation. */
+export const meterInstallationCompleted = defineEvent("work_order.meter_installation_completed", workOrderCompletedSchema);
+/** A meter change job finished: the old meter comes off and the new one goes on at the same service point. */
+export const meterChangeCompleted = defineEvent("work_order.meter_change_completed", workOrderCompletedSchema);

@@ -3,7 +3,7 @@
 // job works inside its organization (RLS). Failures end up in the exception queue, and so
 // do approvals past their SLA (K-05), work orders past their due time (W-02) and accounts stuck in NEW or PENDING_PAYMENT (C-06), checked
 // once a minute; signed webhooks (K-11) are delivered, with retries, on every pass; data-quality findings the organization chose to raise (C-12) are swept hourly; yesterday's payment reconciliation is queued (once per organization and day) hourly.
-import { consumers, deliverDueWebhooks, dispatchOutbox, escalateApprovals, jobs, runJobs, scheduleReconciliation, sweepDataQuality, sweepMessageDelivery, sweepOverdueWorkOrders, sweepProviderPolling, sweepLowStock, sweepStaleAccounts } from "@flowless/api";
+import { consumers, deliverDueWebhooks, dispatchOutbox, escalateApprovals, jobs, runJobs, scheduleReconciliation, sweepDataQuality, sweepMessageDelivery, sweepOverdueWorkOrders, sweepProviderPolling, sweepLowStock, sweepMeterConsistency, sweepStaleAccounts } from "@flowless/api";
 import { createDatabase } from "@flowless/db";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -18,9 +18,11 @@ const IDLE_MS = Number(process.env.WORKER_IDLE_MS ?? 1000);
 const ESCALATE_EVERY_MS = 60_000;
 const DATA_QUALITY_EVERY_MS = Number(process.env.WORKER_DATA_QUALITY_EVERY_MS ?? 3_600_000);
 const RECONCILE_EVERY_MS = Number(process.env.WORKER_RECONCILE_EVERY_MS ?? 3_600_000);
+const CONSISTENCY_EVERY_MS = Number(process.env.WORKER_CONSISTENCY_EVERY_MS ?? 86_400_000);
 let lastEscalation = 0;
 let lastReconcile = 0;
 let lastDataQuality = 0;
+let lastConsistency = 0;
 
 const { db, close } = createDatabase(url, { max: Math.max(4, JOB_CONCURRENCY + 2) });
 const stop = new AbortController();
@@ -56,6 +58,11 @@ while (!stop.signal.aborted) {
       lastDataQuality = Date.now();
       const quality = await sweepDataQuality(db);
       if (quality) log({ msg: "data-quality exceptions raised", quality });
+    }
+    if (Date.now() - lastConsistency >= CONSISTENCY_EVERY_MS) {
+      lastConsistency = Date.now();
+      const mismatches = await sweepMeterConsistency(db);
+      if (mismatches) log({ msg: "meter consistency exceptions raised", mismatches });
     }
     if (Date.now() - lastReconcile >= RECONCILE_EVERY_MS) {
       lastReconcile = Date.now();

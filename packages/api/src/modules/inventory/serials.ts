@@ -15,8 +15,7 @@ import { getItem, getStore, holderLocation, notFound, type Place } from "./store
 
 /*
  * Serial-tracked units (I-01), meters first. A unit is registered once (a unique serial per organization)
- * and then only has events: transfer, issue, return, retire here; install and remove arrive with I-02
- * against service points. The current status is the newest event, read with `currentOf`, never stored.
+ * and then only has events: transfer, issue, return, retire here; install and remove (I-02) are against service points, the opaque `reference`. The current status is the newest event, read with `currentOf`, never stored.
  * Inventory's register is custody only: Metering owns the meter that is installed and read, and the two are
  * joined by serial number in Phase 10 N2 without either reading the other's tables.
  */
@@ -129,16 +128,18 @@ export interface SerialMoveRequest {
   id: string;
   /** The unit's serial number (any case). */
   serial: string;
-  kind: Extract<SerialEventKind, "transfer" | "issue" | "return" | "retire">;
+  kind: Extract<SerialEventKind, "transfer" | "issue" | "return" | "retire" | "install" | "remove">;
   to?: Place | null;
   reason?: string | null;
+  /** Install and remove: the service point (an opaque Accounts id) the unit goes onto or comes off. */
+  reference?: string | null;
 }
 
 /** One move of a unit along `SERIAL_MOVES`. */
 export async function moveSerial(env: ActionEnv, req: SerialMoveRequest) {
   const { tx } = env;
   const serial = normalizeSerial(req.serial);
-  const print = fingerprint([req.kind, serial, req.to ? ("storeId" in req.to ? `store:${req.to.storeId}` : `holder:${req.to.holder.kind}:${req.to.holder.id}`) : null, req.reason?.trim() ?? null]);
+  const print = fingerprint([req.kind, serial, req.to ? ("storeId" in req.to ? `store:${req.to.storeId}` : `holder:${req.to.holder.kind}:${req.to.holder.id}`) : null, req.reason?.trim() ?? null, req.reference ?? null]);
   const again = await earlier(tx, req.id, print, env.actor.userId);
   if (again) return { ...presentEvent(again), serial, replayed: true };
 
@@ -151,7 +152,7 @@ export async function moveSerial(env: ActionEnv, req: SerialMoveRequest) {
   const last = await currentOf(tx, found.id);
   const status = (last?.toStatus ?? null) as SerialStatus | null;
   const toStatus = nextSerialStatus(status, req.kind);
-  if (!toStatus) throw refuse(`Serial ${serial} is ${status ?? "not registered"}: it cannot be ${req.kind === "retire" ? "retired" : `${req.kind}ed`} from there`, "PRECONDITION_FAILED");
+  if (!toStatus) throw refuse(`Serial ${serial} is ${status ?? "not registered"}: it cannot be ${{ retire: "retired", install: "installed", remove: "removed", transfer: "transferred", issue: "issued", return: "returned" }[req.kind]} from there`, "PRECONDITION_FAILED");
 
   let toLocation: { id: string } | null = null;
   let holder: { kind: "crew" | "user"; id: string } | null = null;
@@ -165,6 +166,19 @@ export async function moveSerial(env: ActionEnv, req: SerialMoveRequest) {
     if (!store.active) throw refuse(`Store ${store.code} is not active: it takes no stock in`);
     if (req.kind === "transfer" && last?.toLocationId === store.id) throw refuse("The unit is in that store already");
     toLocation = store;
+  } else if (req.kind === "install") {
+    if (!req.reference) throw refuse("An installation names the service point");
+    if (req.to) throw refuse("An installed unit is at the service point, not in a store");
+  } else if (req.kind === "remove") {
+    if (!req.to) throw refuse("A removed meter goes to a store or to the person who took it off");
+    if ("holder" in req.to) {
+      toLocation = await holderLocation(env, req.to.holder);
+      holder = req.to.holder;
+    } else {
+      const store = await getStore(tx, req.to.storeId);
+      if (!store.active) throw refuse(`Store ${store.code} is not active: it takes no stock in`);
+      toLocation = store;
+    }
   } else {
     if (req.to) throw refuse("A retired unit goes nowhere");
     if (!req.reason?.trim()) throw refuse("Retiring a unit needs a reason");
@@ -173,7 +187,7 @@ export async function moveSerial(env: ActionEnv, req: SerialMoveRequest) {
   let event: EventRow;
   try {
     [event] = (await tx.transaction((sp) =>
-      sp.insert(serialEvent).values({ id: req.id, organizationId: env.organizationId, serialUnitId: found.id, kind: req.kind, fromStatus: status, toStatus, toLocationId: toLocation?.id ?? null, reason: req.reason?.trim() || null, actorUserId: env.actor.userId, source: env.source, fingerprint: print }).returning(),
+      sp.insert(serialEvent).values({ id: req.id, organizationId: env.organizationId, serialUnitId: found.id, kind: req.kind, fromStatus: status, toStatus, toLocationId: toLocation?.id ?? null, reason: req.reason?.trim() || null, reference: req.reference ?? null, actorUserId: env.actor.userId, source: env.source, fingerprint: print }).returning(),
     )) as [EventRow];
   } catch (error) {
     if (isUniqueViolation(error)) throw refuse("That event id is already in use", "CONFLICT");

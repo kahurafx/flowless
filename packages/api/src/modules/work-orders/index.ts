@@ -25,9 +25,9 @@ export { createWorkOrdersRouter } from "./router";
 export { workOrderFileSubject } from "./files";
 export { kindPolicySetting } from "./policy";
 export { sweepOverdueWorkOrders } from "./sla";
-export { WORK_ORDER_KINDS } from "./kinds";
+export { WORK_ORDER_KINDS, meterChangeCapture, meterInstallationCapture } from "./kinds";
 export { WORK_ORDER_BRANCH_PREFIX } from "./link/branch-guard";
-export { workOrderAssigned, workOrderCompleted, workOrderCreated, workOrderStatusChanged, type WorkOrderCompleted } from "./events";
+export { meterChangeCompleted, meterInstallationCompleted, workOrderAssigned, workOrderCompleted, workOrderCreated, workOrderStatusChanged, type WorkOrderCompleted } from "./events";
 
 /** Adds Work Orders' setting and file subject to the kernel's registries; called in `wiring.ts`. */
 export function registerKernel(kernel: KernelRegistrar) {
