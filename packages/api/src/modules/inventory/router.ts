@@ -1,6 +1,7 @@
 import { stockMovement } from "@flowless/db/schema/inventory";
 import { MOVEMENT_KINDS } from "@flowless/shared-types";
 import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { procedureEnv } from "../../kernel/action-env";
 import { router } from "../../trpc";
@@ -11,6 +12,17 @@ import { inventoryProcedures as p } from "./procedures";
 import { getSerial, listSerials, moveSerial, registerSerials, serialFilter, serialInput, unitInput } from "./serials";
 import { findHolder, holderInput, listPositions, notFound } from "./store";
 import { valuationInput, valuationReport } from "./valuation";
+
+/**
+ * Self-service (I-02): a technician holds `inventory:read` only, and may consume or return stock from their OWN
+ * custody (the holder is the person, not a crew). Anything else, another person, a crew or a store, needs
+ * `inventory:issue`. Issuing from a store into custody stays with `inventory:issue`.
+ */
+function selfOnly<T>(ctx: { permissions: ReadonlySet<string>; session: { user: { id: string } } }, holder: { kind: string; id: string } | null, request: T): T {
+  if (ctx.permissions.has("inventory:issue")) return request;
+  if (holder && holder.kind === "user" && holder.id === ctx.session.user.id) return request;
+  throw new TRPCError({ code: "FORBIDDEN", message: "You can act only on stock in your own custody" });
+}
 
 const id = z.object({ id: z.uuid() });
 const store = z.object({ storeId: z.uuid() });
@@ -74,13 +86,13 @@ export const inventoryRouter = router({
       .input(z.object({ ...line, storeId: z.uuid(), holder: holderInput, workOrderId }))
       .mutation(({ ctx, input }) => recordMovement(procedureEnv(ctx), { id: input.id, kind: "issue", itemId: input.itemId, quantity: input.quantity, from: { storeId: input.storeId }, to: { holder: input.holder }, workOrderId: input.workOrderId ?? null, note: input.note ?? null })),
     /** Unused stock back from a holder to a store. */
-    returnFromHolder: p.issue
+    returnFromHolder: p.read
       .input(z.object({ ...line, holder: holderInput, storeId: z.uuid(), workOrderId }))
-      .mutation(({ ctx, input }) => recordMovement(procedureEnv(ctx), { id: input.id, kind: "return", itemId: input.itemId, quantity: input.quantity, from: { holder: input.holder }, to: { storeId: input.storeId }, workOrderId: input.workOrderId ?? null, note: input.note ?? null })),
+      .mutation(({ ctx, input }) => recordMovement(procedureEnv(ctx), selfOnly(ctx, input.holder, { id: input.id, kind: "return", itemId: input.itemId, quantity: input.quantity, from: { holder: input.holder }, to: { storeId: input.storeId }, workOrderId: input.workOrderId ?? null, note: input.note ?? null }))),
     /** Used up, from a holder's custody (or a store): optionally against a job (an opaque id). */
-    consume: p.issue
+    consume: p.read
       .input(z.object({ ...line, from: z.union([store, holderPlace]), workOrderId }))
-      .mutation(({ ctx, input }) => recordMovement(procedureEnv(ctx), { id: input.id, kind: "consumption", itemId: input.itemId, quantity: input.quantity, from: input.from, workOrderId: input.workOrderId ?? null, note: input.note ?? null })),
+      .mutation(({ ctx, input }) => recordMovement(procedureEnv(ctx), selfOnly(ctx, "holder" in input.from ? input.from.holder : null, { id: input.id, kind: "consumption", itemId: input.itemId, quantity: input.quantity, from: input.from, workOrderId: input.workOrderId ?? null, note: input.note ?? null }))),
 
     /** What stores hold, per item and store (computed). */
     onHand: p.read
@@ -153,6 +165,14 @@ export const inventoryRouter = router({
     issue: p.issue
       .input(z.object({ id: z.uuid(), serial: serialInput, holder: holderInput }))
       .mutation(({ ctx, input }) => moveSerial(procedureEnv(ctx), { id: input.id, serial: input.serial, kind: "issue", to: { holder: input.holder } })),
+    /** Custody only: puts the meter on a service point (an opaque Accounts id). Metering's own install is separate; the nightly check compares them. */
+    install: p.issue
+      .input(z.object({ id: z.uuid(), serial: serialInput, servicePointId: z.uuid() }))
+      .mutation(({ ctx, input }) => moveSerial(procedureEnv(ctx), { id: input.id, serial: input.serial, kind: "install", reference: input.servicePointId })),
+    /** Custody only: the meter comes off the service point into a store or a person's hands (retire it afterwards with `retire` when faulty). */
+    remove: p.issue
+      .input(z.object({ id: z.uuid(), serial: serialInput, to: z.union([store, holderPlace]), servicePointId: z.uuid() }))
+      .mutation(({ ctx, input }) => moveSerial(procedureEnv(ctx), { id: input.id, serial: input.serial, kind: "remove", reference: input.servicePointId, to: input.to })),
     returnToStore: p.issue
       .input(z.object({ id: z.uuid(), serial: serialInput, storeId: z.uuid() }))
       .mutation(({ ctx, input }) => moveSerial(procedureEnv(ctx), { id: input.id, serial: input.serial, kind: "return", to: { storeId: input.storeId } })),

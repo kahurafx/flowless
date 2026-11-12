@@ -154,6 +154,8 @@ export async function moveSerial(env: ActionEnv, req: SerialMoveRequest) {
   const toStatus = nextSerialStatus(status, req.kind);
   if (!toStatus) throw refuse(`Serial ${serial} is ${status ?? "not registered"}: it cannot be ${{ retire: "retired", install: "installed", remove: "removed", transfer: "transferred", issue: "issued", return: "returned" }[req.kind]} from there`, "PRECONDITION_FAILED");
 
+  if (req.kind === "remove" && last?.reference !== req.reference) throw refuse(`Serial ${serial} is not installed at that service point`, "PRECONDITION_FAILED");
+
   let toLocation: { id: string } | null = null;
   let holder: { kind: "crew" | "user"; id: string } | null = null;
   if (req.kind === "issue") {
