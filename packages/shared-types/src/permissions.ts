@@ -65,7 +65,6 @@ export const DEFAULT_ROLES = {
     "payments:allocate",
     "payments:reverse",
     "collections:read",
-    "collections:approve_rebate",
     "communications:read",
     "exceptions:read",
     "exceptions:resolve",

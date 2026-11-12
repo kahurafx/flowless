@@ -15,6 +15,7 @@ import { consumers } from "./wiring";
 
 let env: CollectionsEnv;
 let accountant: Awaited<ReturnType<typeof addMember>>;
+let accountant2: Awaited<ReturnType<typeof addMember>>;
 let manager: Awaited<ReturnType<typeof addMember>>;
 let tech: Awaited<ReturnType<typeof addMember>>;
 let supervisor: Awaited<ReturnType<typeof addMember>>;
@@ -26,6 +27,7 @@ const rows = <T = Record<string, any>>(q: ReturnType<typeof sql>) => env.rows<T>
 beforeAll(async () => {
   env = await setupCollectionsEnv();
   accountant = await addMember(env.t, env.orgA, "accountant");
+  accountant2 = await addMember(env.t, env.orgA, "accountant");
   manager = await addMember(env.t, env.orgA, "manager");
   tech = await addMember(env.t, env.orgA, "technician");
   supervisor = await addMember(env.t, env.orgA, "supervisor");
@@ -52,7 +54,7 @@ async function newCase(over: Record<string, unknown> = {}) {
   const d = await col().disputes.open({ id: randomUUID(), accountId: a.id, billDocumentId: doc.id, summary: "The bill is far too high", ...over });
   return { a, doc, d };
 }
-/** Level 1 (accountant, billing:approve) then level 2 (manager, collections:approve_rebate). */
+/** Level 1 (accountant, billing:approve) then level 2 (manager, collections:approve_rebate, which the accountant role does not hold). */
 async function approveBoth(approvalId: string) {
   await env.as(accountant).approvals.approve({ id: approvalId });
   await env.as(manager).approvals.approve({ id: approvalId });
@@ -139,6 +141,19 @@ describe("finding, rebate and approval (D-04, K-05)", () => {
     expect(await failures(d.id)).toEqual([]);
     expect(await kinds(d.id)).toHaveLength(5);
     await expectCode(col().disputes.retryRebate({ id: d.id }), "PRECONDITION_FAILED");
+  });
+
+  it("needs a manager for the second level: two accountants cannot satisfy both", async () => {
+    const { d } = await newCase();
+    await col().disputes.recordFinding({ id: d.id, finding: "Meter reads fast", meterCondition: "faulty", meterReading: "00123", evidence: "Photo book page 14" });
+    const decided = await col().disputes.decide(proposal(d.id));
+    await env.as(accountant).approvals.approve({ id: decided.approvalId! });
+    await expect(env.as(accountant2).approvals.approve({ id: decided.approvalId! })).rejects.toThrow();
+    await drain();
+    expect((await col().disputes.get({ id: d.id })).status).toBe("pending_approval");
+    await env.as(manager).approvals.approve({ id: decided.approvalId! });
+    await drain();
+    expect((await col().disputes.get({ id: d.id })).status).toBe("closed");
   });
 
   it("closes a rejected dispute with no money and no approval", async () => {

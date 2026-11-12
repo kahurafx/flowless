@@ -38,8 +38,8 @@ export const DISPUTE_REBATE_KIND = "collections.dispute_rebate";
 /**
  * Approving a dispute rebate (D-04, K-05). Default: two levels, the accountant (`billing:approve`) and then the manager
  * (`collections:approve_rebate`); a person decides one level only and never their own request. The organization edits
- * levels, thresholds and SLA in `approvals.collections.dispute_rebate`. Note: the default accountant role also holds
- * `collections:approve_rebate`, so two different accountants satisfy both levels until the organization narrows it.
+ * levels, thresholds and SLA in `approvals.collections.dispute_rebate`. The default accountant role does NOT hold
+ * `collections:approve_rebate` (manager, owner and admin do), so two accountants cannot satisfy both levels.
  */
 export const disputeRebateApproval = defineApproval({
   key: DISPUTE_REBATE_KIND,
