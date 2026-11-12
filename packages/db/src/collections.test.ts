@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Transaction } from "./client";
-import { collectionTask, collectionTaskEvent, commitment, commitmentEvent, commitmentInstallment, serviceRequest, writeOffEvent, writeOffRequest } from "./schema";
+import { collectionTask, collectionTaskEvent, commitment, commitmentEvent, commitmentInstallment, disputeCase, disputeEvent, serviceRequest, writeOffEvent, writeOffRequest } from "./schema";
 import { withTenant } from "./tenant";
 import { startTestDatabase, tenants, type TestDatabase } from "./testing";
 
@@ -201,5 +201,50 @@ describe("write-off requests (D-05)", () => {
     await asA((tx) => tx.insert(writeOffRequest).values(first));
     await expect(asA((tx) => tx.insert(writeOffRequest).values(ask({ approvalId: first.approvalId })))).rejects.toMatchObject(pgError(/approval_once|duplicate key/));
     await expect(asB((tx) => tx.insert(writeOffEvent).values({ organizationId: tenants.b.id, requestId: first.id, kind: "requested" }))).rejects.toMatchObject(pgError(/foreign key|request_fk/));
+  });
+});
+
+describe("dispute cases (D-04)", () => {
+  const base = (over: Partial<typeof disputeCase.$inferInsert> = {}) => ({ organizationId: tenants.a.id, reference: `DP-${randomUUID().slice(0, 6)}`, accountId: randomUUID(), subjectKey: "account", summary: "Disputed", origin: "staff" as const, openedByUserId: randomUUID(), ...over });
+  const log = (disputeId: string, over: Partial<typeof disputeEvent.$inferInsert>) => ({ organizationId: tenants.a.id, disputeId, kind: "noted" as const, fromStatus: "open" as const, toStatus: "open" as const, note: "n", source: "api", ...over });
+
+  it("allows one open case per account and subject, derives the subject key and frees it when closed", async () => {
+    const accountId = randomUUID();
+    const billId = randomUUID();
+    const [first] = await asA((tx) => tx.insert(disputeCase).values(base({ accountId, subjectKey: `bill:${billId}`, billDocumentId: billId })).returning());
+    await expect(asA((tx) => tx.insert(disputeCase).values(base({ accountId, subjectKey: `bill:${billId}`, billDocumentId: billId })))).rejects.toMatchObject(pgError(/dispute_case_one_open|duplicate key/));
+    await expect(asA((tx) => tx.insert(disputeCase).values(base({ accountId, subjectKey: "account", billDocumentId: randomUUID() })))).rejects.toMatchObject(pgError(/dispute_case_subject/));
+    await asA((tx) => tx.insert(disputeCase).values(base({ accountId, period: "2025-02", subjectKey: "period:2025-02" })));
+    await asA((tx) => tx.insert(disputeEvent).values(log(first!.id, { kind: "cancelled", toStatus: "cancelled", note: "Withdrawn" })));
+    await asA((tx) => tx.update(disputeCase).set({ status: "cancelled", closedAt: new Date() }).where(sql`id = ${first!.id}`));
+    await asA((tx) => tx.insert(disputeCase).values(base({ accountId, subjectKey: `bill:${billId}`, billDocumentId: billId })));
+  });
+
+  it("changes status only as the newest logged event describes, and a closed case is final", async () => {
+    const [row] = await asA((tx) => tx.insert(disputeCase).values(base()).returning());
+    await expect(asA((tx) => tx.update(disputeCase).set({ status: "approved" }).where(sql`id = ${row!.id}`))).rejects.toMatchObject(pgError(/newest logged event|dispute_case_closed/));
+    await asA((tx) => tx.insert(disputeEvent).values(log(row!.id, { kind: "rebate_proposed", toStatus: "pending_approval" })));
+    await expect(asA((tx) => tx.update(disputeCase).set({ status: "approved" }).where(sql`id = ${row!.id}`))).rejects.toMatchObject(pgError(/newest logged event/));
+    await asA((tx) => tx.update(disputeCase).set({ status: "pending_approval", rebateAmount: 500n }).where(sql`id = ${row!.id}`));
+    await asA((tx) => tx.insert(disputeEvent).values(log(row!.id, { kind: "rebate_approved", fromStatus: "pending_approval", toStatus: "approved" })));
+    await asA((tx) => tx.update(disputeCase).set({ status: "approved" }).where(sql`id = ${row!.id}`));
+    await asA((tx) => tx.insert(disputeEvent).values(log(row!.id, { kind: "rebate_posted", fromStatus: "approved", toStatus: "closed", note: null })));
+    await expect(asA((tx) => tx.update(disputeCase).set({ status: "closed", closedAt: new Date() }).where(sql`id = ${row!.id}`))).rejects.toMatchObject(pgError(/dispute_case_outcome_on_close/));
+    await asA((tx) => tx.update(disputeCase).set({ status: "closed", outcome: "partly", closedAt: new Date() }).where(sql`id = ${row!.id}`));
+    await asA((tx) => tx.insert(disputeEvent).values(log(row!.id, { kind: "rebate_rejected", fromStatus: "pending_approval", toStatus: "open", note: null })));
+    await expect(asA((tx) => tx.update(disputeCase).set({ status: "open", closedAt: null, outcome: null }).where(sql`id = ${row!.id}`))).rejects.toMatchObject(pgError(/closed dispute case/));
+  });
+
+  it("keeps the log insert-only, checks each event's shape, never deletes a case and isolates tenants", async () => {
+    const [row] = await asA((tx) => tx.insert(disputeCase).values(base()).returning());
+    const [ev] = await asA((tx) => tx.insert(disputeEvent).values(log(row!.id, {})).returning());
+    await expect(asA((tx) => tx.execute(sql`update collections.dispute_event set note = 'x' where id = ${ev!.id}`))).rejects.toMatchObject(pgError(/permission denied/));
+    await expect(asA((tx) => tx.execute(sql`delete from collections.dispute_event where id = ${ev!.id}`))).rejects.toMatchObject(pgError(/permission denied/));
+    await expect(asA((tx) => tx.execute(sql`delete from collections.dispute_case where id = ${row!.id}`))).rejects.toMatchObject(pgError(/permission denied/));
+    await expect(asA((tx) => tx.execute(sql`update collections.dispute_case set summary = 'x' where id = ${row!.id}`))).rejects.toMatchObject(pgError(/permission denied/));
+    await expect(asA((tx) => tx.insert(disputeEvent).values(log(row!.id, { kind: "rebate_posted", toStatus: "closed" })))).rejects.toMatchObject(pgError(/dispute_event_shape/));
+    await expect(asA((tx) => tx.insert(disputeEvent).values(log(row!.id, { kind: "noted", note: null })))).rejects.toMatchObject(pgError(/dispute_event_shape/));
+    expect(await asB((tx) => tx.select().from(disputeCase).where(sql`id = ${row!.id}`))).toEqual([]);
+    expect(await asB((tx) => tx.select().from(disputeEvent).where(sql`id = ${ev!.id}`))).toEqual([]);
   });
 });
