@@ -47,6 +47,8 @@ interface Canary {
   migration: { batch: string };
   /** Tenant B's portal identity, link, one-time code, claim code, session and branding (Phase 9 P2). */
   portal: { identity: string; claim: string; challenge: string; session: string; claimCode: string; token: string; file: string; complaint: string };
+  /** Tenant B's item, store, holder custody, movements, serial unit and its events (Phase 10 N1). */
+  inventory: { item: string; store: string; holder: string; movement: string; unit: string; serial: string; serialItem: string; crew: string };
   /** Tenant B's meters, installation and readings, through the Metering API (Phase 5 P5-1a). */
   metering: { meter: string; spare: string; servicePoint: string; installation: string; reading: string; flagged: string; attempt: string; snapshot: string; route: string; handover: string; disagreement: string };
 }
@@ -118,7 +120,7 @@ let bIdentifiers: Set<string>;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 /** Schemas holding tenant tables: the kernel and every module schema. */
-const TENANT_SCHEMAS = ["kernel", "gis", "work_orders", "accounts", "tariffs", "billing", "metering", "payments", "communications", "migration", "portal"];
+const TENANT_SCHEMAS = ["kernel", "gis", "work_orders", "accounts", "tariffs", "billing", "metering", "payments", "communications", "migration", "portal", "inventory"];
 
 async function tenantTables(): Promise<{ schema: string; table: string }[]> {
   const rows = await t.admin.execute<{ table_schema: string; table_name: string }>(sql`
@@ -221,6 +223,7 @@ async function seedB(): Promise<Canary> {
   const communications = await seedCommunications();
   const migration = await seedMigration();
   const portal = await seedPortal(accounts.customer, billing.account, payments.allocated);
+  const inventory = await seedInventory();
   const [notification] = await asB.notifications.list();
   return {
     scheme: scheme.id,
@@ -240,9 +243,26 @@ async function seedB(): Promise<Canary> {
     communications,
     migration,
     portal,
+    inventory,
     integrations,
     ...seeded,
   };
+}
+
+/** Tenant B's inventory rows: one of every table (Phase 10 N1), with stock in a store and in a crew's custody and a serial unit with a trail. */
+async function seedInventory(): Promise<Canary["inventory"]> {
+  const org = tenants.b.id;
+  const [item, serialItem, store, holder, movement, unit, crew] = Array.from({ length: 7 }, () => randomUUID());
+  const serialNo = `${MARK}-SN-1`;
+  await t.admin.execute(sql`insert into inventory.item (id, organization_id, code, name, kind, unit, reorder_level) values (${item}, ${org}, 'CNB-ITEM', ${`${MARK} item`}, 'consumable', 'drum', 1)`);
+  await t.admin.execute(sql`insert into inventory.item (id, organization_id, code, name, kind, tracking, meter_model, unit) values (${serialItem}, ${org}, 'CNB-METER', ${`${MARK} meter`}, 'fitting', 'serial', true, 'each')`);
+  await t.admin.execute(sql`insert into inventory.location (id, organization_id, kind, code, name) values (${store}, ${org}, 'store', 'CNB-ST', ${`${MARK} store`})`);
+  await t.admin.execute(sql`insert into inventory.location (id, organization_id, kind, holder_kind, holder_id) values (${holder}, ${org}, 'holder', 'crew', ${crew})`);
+  await t.admin.execute(sql`insert into inventory.stock_movement (id, organization_id, kind, item_id, quantity, unit_cost, line_value, to_location_id, source, fingerprint) values (${movement}, ${org}, 'receipt', ${item}, 5, 1000, 5000, ${store}, 'api', 'f')`);
+  await t.admin.execute(sql`insert into inventory.stock_movement (organization_id, kind, item_id, quantity, line_value, from_location_id, to_location_id, work_order_id, source, fingerprint) values (${org}, 'issue', ${item}, 2, 2000, ${store}, ${holder}, ${randomUUID()}, 'api', 'g')`);
+  await t.admin.execute(sql`insert into inventory.serial_unit (id, organization_id, item_id, serial, unit_cost) values (${unit}, ${org}, ${serialItem}, ${serialNo}, 4500)`);
+  await t.admin.execute(sql`insert into inventory.serial_event (organization_id, serial_unit_id, kind, to_status, to_location_id, source, fingerprint) values (${org}, ${unit}, 'register', 'in_store', ${store}, 'api', 'f')`);
+  return { item: item!, serialItem: serialItem!, store: store!, holder: holder!, movement: movement!, unit: unit!, serial: serialNo, crew: crew! };
 }
 
 /** Tenant B's key, endpoint, a test delivery and one logged attempt (K-11), through the integrations API. */
@@ -1089,6 +1109,35 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "communications.providers.rotateCallbackSecret": () => [{ provider: "fake", reason: "A tries" }],
   "communications.fallback.list": () => [undefined, { limit: 5 }, { route: "print", state: "all" }, { route: "portal", state: "resolved" }],
   // Phase 9 P2. Staff procedures aimed at B's ids; the customer-side ones are called here with a staff session (they must refuse it) and, as a customer, in the customer-scope canary below.
+  "inventory.items.list": () => [undefined, { search: "CNB", belowReorder: true, kind: "consumable", active: true, limit: 5 }],
+  "inventory.items.get": (b) => [{ id: b.inventory.item }, { id: b.inventory.serialItem }],
+  "inventory.items.create": (b) => [{ code: "CNB-ITEM", name: "A takes B's code", kind: "fitting", unit: "each", ownerUserId: b.member }],
+  "inventory.items.update": (b) => [{ id: b.inventory.item, name: "A renames B's item", reorderLevel: "9", active: false }],
+  "inventory.stores.list": () => [undefined],
+  "inventory.stores.create": () => [{ code: "CNB-ST", name: "A takes B's store code" }],
+  "inventory.stores.update": (b) => [{ id: b.inventory.store, name: "A renames B's store", active: false }],
+  "inventory.stock.receive": (b) => [{ id: b.inventory.movement, itemId: b.inventory.item, storeId: b.inventory.store, quantity: "1", unitCost: 1n }],
+  "inventory.stock.adjust": (b) => [{ id: randomUUID(), itemId: b.inventory.item, storeId: b.inventory.store, direction: "remove", quantity: "1", reason: "A adjusts B's stock" }],
+  "inventory.stock.transfer": (b) => [{ id: randomUUID(), itemId: b.inventory.item, fromStoreId: b.inventory.store, toStoreId: b.inventory.store, quantity: "1" }],
+  "inventory.stock.writeOff": (b) => [{ id: randomUUID(), itemId: b.inventory.item, from: { storeId: b.inventory.store }, quantity: "1", reason: "A writes off B's stock" }, { id: randomUUID(), itemId: b.inventory.item, from: { holder: { kind: "crew", id: b.inventory.crew } }, quantity: "1", reason: "A writes off B's custody" }],
+  "inventory.stock.reverse": (b) => [{ id: randomUUID(), movementId: b.inventory.movement, reason: "A reverses B's receipt" }],
+  "inventory.stock.issue": (b) => [{ id: randomUUID(), itemId: b.inventory.item, storeId: b.inventory.store, holder: { kind: "crew", id: b.inventory.crew }, quantity: "1" }],
+  "inventory.stock.returnFromHolder": (b) => [{ id: randomUUID(), itemId: b.inventory.item, holder: { kind: "crew", id: b.inventory.crew }, storeId: b.inventory.store, quantity: "1" }],
+  "inventory.stock.consume": (b) => [{ id: randomUUID(), itemId: b.inventory.item, from: { holder: { kind: "crew", id: b.inventory.crew } }, quantity: "1" }, { id: randomUUID(), itemId: b.inventory.item, from: { storeId: b.inventory.store }, quantity: "1" }],
+  "inventory.stock.onHand": (b) => [undefined, { itemId: b.inventory.item }, { storeId: b.inventory.store }],
+  "inventory.stock.custody": (b) => [undefined, { itemId: b.inventory.item }, { holder: { kind: "crew", id: b.inventory.crew } }],
+  "inventory.stock.holder": (b) => [{ holder: { kind: "crew", id: b.inventory.crew } }],
+  "inventory.stock.movements": (b) => [undefined, { itemId: b.inventory.item }, { locationId: b.inventory.store, kinds: ["receipt"] }],
+  "inventory.stock.movement": (b) => [{ id: b.inventory.movement }],
+  "inventory.valuation.report": (b) => [undefined, { itemId: b.inventory.item, locations: true }, { itemId: b.inventory.serialItem }],
+  "inventory.serials.list": (b) => [undefined, { itemId: b.inventory.serialItem }, { search: "CANARY" }, { storeId: b.inventory.store, status: "in_store" }],
+  "inventory.serials.get": (b) => [{ serial: b.inventory.serial }],
+  "inventory.serials.register": (b) => [{ itemId: b.inventory.serialItem, storeId: b.inventory.store, units: [{ id: randomUUID(), serial: b.inventory.serial, unitCost: null }] }],
+  "inventory.serials.transfer": (b) => [{ id: randomUUID(), serial: b.inventory.serial, storeId: b.inventory.store }],
+  "inventory.serials.retire": (b) => [{ id: randomUUID(), serial: b.inventory.serial, reason: "A retires B's meter" }],
+  "inventory.serials.issue": (b) => [{ id: randomUUID(), serial: b.inventory.serial, holder: { kind: "crew", id: b.inventory.crew } }],
+  "inventory.serials.returnToStore": (b) => [{ id: randomUUID(), serial: b.inventory.serial, storeId: b.inventory.store }],
+  "inventory.lowStock.check": () => [undefined],
   "portal.branding.get": () => [undefined],
   "portal.branding.set": () => [{ displayName: "Canary Water A", logoUrl: null, primaryColor: "#112233", accentColor: null, supportPhone: null, supportEmail: null, termsText: null }],
   "portal.claims.issue": (b) => [{ customerId: b.accounts.customer, reason: "no_phone" }],
@@ -1264,7 +1313,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering, payments communications and migration table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(118);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(123);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {

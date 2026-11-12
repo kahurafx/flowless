@@ -95,6 +95,10 @@ describe("wiring", () => {
     expect(settings.map((s) => s.key)).toEqual(expect.arrayContaining(["communications.wallet", "communications.reminderFee"]));
   });
 
+  it("registers Inventory's valuation setting", () => {
+    expect(settings.map((s) => s.key)).toContain("inventory.valuation");
+  });
+
   it("registers Migration's pipeline: the three jobs and the batch upload subject, and a loader registry that refuses doubles", () => {
     expect(jobs.map((j) => j.type)).toEqual(expect.arrayContaining(["migration.stage", "migration.validate", "migration.commit"]));
     expect(fileSubjects.map((f) => f.kind)).toContain("import_batch");

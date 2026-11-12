@@ -563,6 +563,8 @@ Not proven in this repository: the offline path on a real phone (GPS, camera, ba
 - The nightly check across status, connection and meter location raises exceptions.
 - Accounts with commitments in good standing never appear in disconnection lists.
 
+**Progress (Phase 10 is not done):** N1, the Inventory core (I-01), is built on its branch: migrations `0082_inventory.sql` and `0083_inventory_access.sql`, `modules/inventory` (items, stores, append-only stock movements with per-holder custody and decimal quantities, weighted-average valuation, serial-tracked meters with a custody trail, `LOW_STOCK` exceptions and a worker sweep, permission `inventory:issue`). Not built: N2 (I-02, I-03: materials and meters against work orders, install and removal, the nightly check), N3 (I-05: the customer charge), I-04 procurement, Collections, web screens and seed data. Details, plug-in points and gaps: `packages/api/src/modules/inventory/CLAUDE.md`.
+
 ### Phase 11: NRW, then Finance and GL
 
 **Scope:** R-01, R-02 (using GIS DMA inlet meters and Metering), then the GL module from requirements §5.

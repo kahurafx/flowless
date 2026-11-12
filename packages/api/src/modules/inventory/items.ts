@@ -86,8 +86,7 @@ export async function createItem(env: ActionEnv, input: z.infer<typeof itemCreat
 
 export async function updateItem(env: ActionEnv, input: z.infer<typeof itemUpdateInput>) {
   const row = await getItem(env.tx, input.id, true);
-  const { id: _id, ...patch } = input;
-  const changes = Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== undefined && (row as Record<string, unknown>)[k] !== v));
+  const changes = Object.fromEntries(Object.entries(input).filter(([k, v]) => k !== "id" && v !== undefined && (row as Record<string, unknown>)[k] !== v));
   if (Object.keys(changes).length === 0) return presentItem(row);
   if ("meterModel" in changes && changes.meterModel && row.tracking !== "serial") throw bad("A meter model is tracked by serial number");
   if ("ownerUserId" in changes) await requireMember(env, changes.ownerUserId as string | null);

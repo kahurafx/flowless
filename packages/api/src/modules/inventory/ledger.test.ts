@@ -33,7 +33,8 @@ describe("stock ledger", () => {
   const receive = (b: Book, qty: string, cost: bigint, to = S) => post(b, { kind: "receipt", quantity: parseQuantity(qty), unitCost: cost, to });
 
   it("values a receipt, a partial issue and the whole at the weighted average", () => {
-    let { book, lineValue } = receive(new Map(), "10", 1_000n);
+    let { book } = receive(new Map(), "10", 1_000n);
+    const lineValue = book.get(S)!.value;
     expect(lineValue).toBe(10_000n);
     ({ book } = receive(book, "10", 2_000n)); // 20 units, 30,000: average 1,500
     const issued = post(book, { kind: "issue", quantity: parseQuantity("5"), from: S, to: H1 });
@@ -118,19 +119,28 @@ describe("stock ledger properties", () => {
         };
         if (roll < 0.25) {
           const v = attempt({ kind: "receipt", quantity, unitCost: BigInt(1 + Math.floor(next() * 5_000)), to: pick(["store-2", S]) });
-          if (v !== null) (inQty += quantity), (inValue += v);
+          if (v !== null) {
+            inQty += quantity;
+            inValue += v;
+          }
         } else if (roll < 0.45) {
           attempt({ kind: "issue", quantity, from: pick([S, "store-2"]), to: pick([H1, H2, "holder-3"]) });
         } else if (roll < 0.6) {
           const v = attempt({ kind: "consumption", quantity, from: pick([H1, H2, "holder-3"]) });
-          if (v !== null) (outQty += quantity), (outValue += v);
+          if (v !== null) {
+            outQty += quantity;
+            outValue += v;
+          }
         } else if (roll < 0.7) {
           attempt({ kind: "return", quantity, from: pick([H1, H2, "holder-3"]), to: pick([S, "store-2"]) });
         } else if (roll < 0.8) {
           attempt({ kind: "transfer", quantity, from: S, to: "store-2" });
         } else if (roll < 0.9) {
           const v = attempt({ kind: "write_off", quantity, from: pick(LOCS) });
-          if (v !== null) (outQty += quantity), (outValue += v);
+          if (v !== null) {
+            outQty += quantity;
+            outValue += v;
+          }
         } else {
           // Reverse an earlier line that has not been reversed.
           const open = log.filter((l) => !l.reversed && l.kind !== "reversal");
@@ -139,8 +149,13 @@ describe("stock ledger properties", () => {
             const v = attempt({ kind: "reversal", quantity: orig.quantity, ...(orig.to ? { from: orig.to } : {}), ...(orig.from ? { to: orig.from } : {}), undoes: { lineValue: orig.lineValue } });
             if (v !== null) {
               orig.reversed = true;
-              if (!orig.from) (inQty -= orig.quantity), (inValue -= v); // reversed a receipt: stock left to outside
-              else if (!orig.to) (outQty -= orig.quantity), (outValue -= v); // reversed a consumption: stock came back
+              if (!orig.from) {
+                inQty -= orig.quantity; // reversed a receipt: stock left to outside
+                inValue -= v;
+              } else if (!orig.to) {
+                outQty -= orig.quantity; // reversed a consumption: stock came back
+                outValue -= v;
+              }
             }
           }
         }
