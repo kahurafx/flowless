@@ -8,6 +8,8 @@ import { createDatabase } from "@flowless/db";
 import { ORGANIZATION_CODE_HEADER, qualifiedUsername, type AreaLevel, type ModuleKey } from "@flowless/shared-types";
 import { seedAccountsData } from "./seed-accounts";
 import { seedCommunicationsData } from "./seed-communications";
+import { seedCollectionsData } from "./seed-collections";
+import { seedInventoryData } from "./seed-inventory";
 import { seedPortalData } from "./seed-portal";
 import { seedMigrationData } from "./seed-migration";
 import { seedPaymentsData } from "./seed-payments";
@@ -44,7 +46,7 @@ const KERNEL: Record<
   }
 > = {
   majisafi: {
-    modules: ["accounts", "tariffs", "metering", "billing", "payments", "communications", "collections", "work-orders", "gis", "reporting", "migration", "portal"],
+    modules: ["accounts", "tariffs", "metering", "billing", "payments", "communications", "collections", "work-orders", "gis", "reporting", "migration", "portal", "inventory"],
     areas: [
       { level: "scheme", code: "RUI", name: "Ruiru scheme" },
       { level: "zone", code: "KW", name: "Kahawa West", parent: "RUI" },
@@ -213,6 +215,18 @@ try {
       const outcome = await seedMigrationData({ api, session: caller, organizationId, db: database.db, drain: () => drainOutbox(database.db, consumers) });
       if (outcome.skipped) console.log("Migration seed: skipped (%s)", outcome.skipped);
       else console.log("Migration seed: %d batches, %d imported accounts (%d variance accepted, %d left open)", outcome.batches, outcome.accounts, outcome.varianceAccepted, outcome.varianceOpen);
+    }
+    // Inventory and Collections (Phase 10), last: after Payments (the pending claim), Portal (the open reading disagreement) and Migration (its
+    // history starts before the billing period the overdue bills close, so they must come after it).
+    // Each is skipped with a log line when a module it needs is not licensed.
+    if (org.code === "majisafi") {
+      const technicianId = members.find((m) => m.user.email.startsWith("juma@"))?.userId ?? null;
+      const stock = await seedInventoryData({ api, drain: () => drainOutbox(database.db, consumers), technicianId });
+      if (stock.skipped) console.log("Inventory seed: skipped (%s)", stock.skipped);
+      else console.log("Inventory seed: %d items created, %d serialized meters, %d material charge(s) posted", stock.items, stock.serials, stock.charged);
+      const collections = await seedCollectionsData({ api, drain: () => drainOutbox(database.db, consumers), technicianId, admin: admin?.db ?? null });
+      if (collections.skipped) console.log("Collections seed: skipped (%s)", collections.skipped);
+      else console.log("Collections seed: %d overdue bills issued, %d tasks, %d commitments, %d dispute(s)", collections.bills, collections.tasks, collections.commitments, collections.disputes);
     }
     // Let whatever the seed published (approvals, status changes) settle, as the worker would.
     await drainOutbox(database.db, consumers);

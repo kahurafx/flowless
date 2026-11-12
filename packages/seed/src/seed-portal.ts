@@ -31,7 +31,9 @@ export interface PortalSeedOutcome {
 }
 
 const ID = (n: number) => `5eed0900-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const METERS = ["5eed0c00-0000-4000-8000-000000000001", "5eed0c00-0000-4000-8000-000000000002"] as const;
+// The second demonstration meter first: its account is a plain domestic one that Collections (Phase 10) can bill, and the first
+// customer's reading disagreement stays OPEN, so Collections keeps that account off the disconnection list for that reason.
+const METERS = ["5eed0c00-0000-4000-8000-000000000002", "5eed0c00-0000-4000-8000-000000000001"] as const;
 const READINGS = [
   { staff: ID(1), customer: ID(2), staffValue: 36, customerValue: 95 }, // far above what the days between explain: stays open
   { staff: ID(3), customer: ID(4), staffValue: 38, customerValue: 30 }, // below the reader's: resolved
@@ -100,7 +102,10 @@ export async function seedPortalData(cx: PortalSeedContext): Promise<PortalSeedO
       if (!(await api.accounts.servicePoints.list({ accountId: a.id })).some((sp) => sp.id === inst.servicePointId)) continue;
       const detail = await api.accounts.customers.get({ id: a.customerId });
       const phone = detail.contacts.find((x) => x.channel === "phone" && !x.isPlaceholder && x.normalized)?.normalized;
-      if (phone) homes.push({ accountId: a.id, meterId, phone, customerName: detail.name });
+      // The two demo customers must sign in with DIFFERENT phones (a shared number would make the sign-in ambiguous), and one
+      // customer can hold both accounts: take the first account on this meter whose phone no earlier demo customer uses.
+      if (!phone || homes.some((h) => h.phone === phone || h.accountId === a.id)) continue;
+      homes.push({ accountId: a.id, meterId, phone, customerName: detail.name });
       break;
     }
   }
