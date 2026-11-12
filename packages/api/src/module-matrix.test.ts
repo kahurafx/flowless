@@ -47,7 +47,7 @@ const modulesOf = (path: string): readonly ModuleKey[] | undefined => {
 };
 
 /** The portal's customer-side procedures: they take a customer token or an organization code, never a staff session. */
-const CUSTOMER_SIDE = (path: string) => path === "portal.me" || path === "portal.signOut" || path.startsWith("portal.public.") || /^portal\.(bills|accounts|payments|pay|claim)\./.test(path);
+const CUSTOMER_SIDE = (path: string) => path === "portal.me" || path === "portal.signOut" || path.startsWith("portal.public.") || /^portal\.(bills|accounts|payments|pay|claim|readings|uploads|complaints)\./.test(path);
 
 let t: TestDatabase;
 let owner: Member;
@@ -115,6 +115,7 @@ describe("module combination matrix", () => {
         ["portal.public.claimStart", { orgCode, code: "AAAAA-AAAAA", phone: "0700000123" }],
         ["portal.me", undefined],
         ["portal.signOut", undefined],
+        ["portal.uploads.announce", { id: randomUUID(), fileName: "dial.jpg", mimeType: "image/jpeg", sizeBytes: 10 }],
       ];
       const portalBroken: string[] = [];
       for (const [path, input] of customerCalls) {
@@ -145,6 +146,9 @@ describe("module combination matrix", () => {
         ["portal.pay.initiate", { accountId: missing, amount: 10_000n, idempotencyKey: "matrix-key-0001" }, "payments"],
         ["portal.pay.status", { requestId: missing }, "payments"],
         ["portal.claim.submit", { transactionCode: "MATRIX123", accountNumber: "NOPE" }, "payments"],
+        ["portal.readings.meters", undefined, "metering"],
+        ["portal.readings.list", {}, "metering"],
+        ["portal.readings.submit", { id: randomUUID(), accountId: missing, value: 5 }, "metering"],
       ];
       const dependent: string[] = [];
       for (const [path, input, module] of needs) {
@@ -159,6 +163,9 @@ describe("module combination matrix", () => {
         if (portalOn && !combo.modules.includes(module) && !unavailable) dependent.push(`${path}: ${code} ${message}, expected "not available" while ${module} is unlicensed`);
         if (portalOn && combo.modules.includes(module) && (code === "INTERNAL_SERVER_ERROR" || code === "NOT_A_TRPC_ERROR" || unavailable)) dependent.push(`${path}: ${code} ${message} while ${module} is licensed`);
       }
+      // A bill dispute needs both Billing and Metering: with either missing it is a plain "not available".
+      const dispute = await callPath(secondCaller, "portal.bills.disputeReading", { id: randomUUID(), billId: missing, value: 5 }).then(() => null, (e: unknown) => e);
+      if (portalOn && !(combo.modules.includes("billing") && combo.modules.includes("metering"))) expect((dispute as Error).message).toContain("not available here");
       expect(dependent).toEqual([]);
 
       await expect(dispatchOutbox(t.app, consumers)).resolves.toBeTruthy();

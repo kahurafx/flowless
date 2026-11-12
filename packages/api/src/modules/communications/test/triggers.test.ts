@@ -99,8 +99,16 @@ describe("template management (N-07)", () => {
       "metering.reading_reminder:sw",
       "payments.receipt:en",
       "payments.receipt:sw",
+      "portal.complaint_update:en",
+      "portal.complaint_update:sw",
       "portal.otp:en",
       "portal.otp:sw",
+      "portal.reading_confirmed:en",
+      "portal.reading_confirmed:sw",
+      "portal.reading_corrected:en",
+      "portal.reading_corrected:sw",
+      "portal.reading_received:en",
+      "portal.reading_received:sw",
     ]);
     expect(await caller.communications.templates.seedDefaults()).toEqual({ created: 0 });
 

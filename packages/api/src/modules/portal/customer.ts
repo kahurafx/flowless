@@ -33,6 +33,8 @@ export interface CustomerCtx {
   clientIp: string | null;
   audit(note: AuditNote): Promise<void>;
   publish: ActionEnv["publish"];
+  notify(input: import("../../kernel/notification-store").Notify): Promise<unknown>;
+  storage?: import("../../kernel/storage").Storage | undefined;
   config<T>(def: SettingDef<T>, at?: Date): Promise<T>;
 }
 
@@ -64,9 +66,9 @@ export async function scopesOf(ctx: CustomerCtx): Promise<AccountScope[]> {
   return [...by.values()];
 }
 
-const notFound = (what: string) => new TRPCError({ code: "NOT_FOUND", message: `${what} was not found` });
+export const notFound = (what: string) => new TRPCError({ code: "NOT_FOUND", message: `${what} was not found` });
 
-function inScope(scopes: readonly AccountScope[], accountId: string): AccountScope {
+export function inScope(scopes: readonly AccountScope[], accountId: string): AccountScope {
   const scope = scopes.find((s) => s.accountId === accountId);
   if (!scope) throw notFound("That account");
   return scope;
@@ -155,7 +157,7 @@ export const payInput = z.object({
 });
 
 const HOUR = 60 * 60 * 1000;
-const customerEnv = (ctx: CustomerCtx): ActionEnv => ({ tx: ctx.tx, organizationId: ctx.organizationId, actor: { userId: null }, source: "api", audit: (note) => ctx.audit(note), publish: (event, payload) => ctx.publish(event, payload) });
+export const customerEnv = (ctx: CustomerCtx): ActionEnv => ({ tx: ctx.tx, organizationId: ctx.organizationId, actor: { userId: null }, source: "api", audit: (note) => ctx.audit(note), publish: (event, payload) => ctx.publish(event, payload) });
 
 export interface PayStarted {
   requestId: string;

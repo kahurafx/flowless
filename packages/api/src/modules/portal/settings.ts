@@ -47,3 +47,56 @@ export const securitySetting = defineSetting<SecuritySetting>({
   schema: securitySettingSchema,
   default: securitySettingSchema.parse({}),
 });
+
+/**
+ * Phase 9 P4 (M-03, M-11): customer readings and the bill-level "my reading is different". `windowDays` after the bill's issue
+ * date; inside it, with a dial photo, a dispute is handled first (priority high). `photoRequired` refuses a dispute without a photo.
+ * Outside the window the reading is still stored and compared, at normal priority. The tolerances for "do the readings agree"
+ * are Metering's (`metering.disagreement`).
+ */
+export const readingDisputeSchema = z.object({
+  windowDays: z.number().int().min(0).max(365).default(14),
+  photoRequired: z.boolean().default(true),
+  /** Readings one portal identity may send in 24 hours (replays do not count). */
+  perDayLimit: z.number().int().min(1).max(100).default(10),
+});
+export type ReadingDispute = z.infer<typeof readingDisputeSchema>;
+
+export const readingDisputeSetting = defineSetting<ReadingDispute>({
+  key: "portal.readingDispute",
+  module: "portal",
+  label: "Customer readings and bill disputes",
+  description: "How long after a bill a customer may dispute its reading with priority, whether a dial photo is required, and how many readings one customer may send a day.",
+  schema: readingDisputeSchema,
+  default: readingDisputeSchema.parse({}),
+});
+
+/** Phase 9 P4 (complaints): the categories the customer picks from and when an unattended complaint becomes overdue. */
+export const complaintsSchema = z.object({
+  categories: z
+    .array(z.object({ key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40), label: z.string().trim().min(1).max(80) }))
+    .min(1)
+    .max(30)
+    .default([
+      { key: "billing", label: "Billing" },
+      { key: "meter_reading", label: "Meter reading" },
+      { key: "water_supply", label: "Water supply" },
+      { key: "leak", label: "Leak" },
+      { key: "service", label: "Service" },
+      { key: "other", label: "Other" },
+    ]),
+  /** A complaint nobody has taken after this many hours, or still unresolved after `resolveWithinDays` days, is flagged overdue. */
+  assignWithinHours: z.number().int().min(1).max(24 * 30).default(24),
+  resolveWithinDays: z.number().int().min(1).max(365).default(7),
+  perDayLimit: z.number().int().min(1).max(100).default(10),
+});
+export type ComplaintsSetting = z.infer<typeof complaintsSchema>;
+
+export const complaintsSetting = defineSetting<ComplaintsSetting>({
+  key: "portal.complaints",
+  module: "portal",
+  label: "Customer complaints",
+  description: "The complaint categories customers choose from and the times after which an unassigned or unresolved complaint is overdue.",
+  schema: complaintsSchema,
+  default: complaintsSchema.parse({}),
+});

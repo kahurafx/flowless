@@ -45,6 +45,46 @@ export const CATALOG: readonly CatalogEntry[] = [
     },
   },
   {
+    key: "portal.reading_received",
+    label: "Portal: reading received",
+    purpose: "alert",
+    placeholders: { reference: "RD-7K2M9P", accountNumber: "MJ-00123", value: "1043" },
+    defaults: {
+      en: "We received your meter reading {{value}} for account {{accountNumber}}. Reference {{reference}}. We will message you the result.",
+      sw: "Tumepokea usomaji wako wa mita {{value}} wa akaunti {{accountNumber}}. Kumbukumbu {{reference}}. Tutakutumia matokeo.",
+    },
+  },
+  {
+    key: "portal.reading_confirmed",
+    label: "Portal: reading checked, meter reader's kept",
+    purpose: "alert",
+    placeholders: { reference: "RD-7K2M9P", reason: "The meter was read with a photo on the day" },
+    defaults: {
+      en: "Reading {{reference}}: we checked and kept the meter reader's reading. {{reason}}",
+      sw: "Usomaji {{reference}}: tumekagua na kuendelea na usomaji wa msomaji wa mita. {{reason}}",
+    },
+  },
+  {
+    key: "portal.reading_corrected",
+    label: "Portal: reading checked, customer's used",
+    purpose: "alert",
+    placeholders: { reference: "RD-7K2M9P", value: "1043", reason: "Your photo shows the dial clearly" },
+    defaults: {
+      en: "Reading {{reference}}: we checked and used your reading {{value}}. If your bill was affected it will be corrected. {{reason}}",
+      sw: "Usomaji {{reference}}: tumekagua na kutumia usomaji wako {{value}}. Ikiwa bili yako iliathirika itarekebishwa. {{reason}}",
+    },
+  },
+  {
+    key: "portal.complaint_update",
+    label: "Portal: complaint update",
+    purpose: "alert",
+    placeholders: { reference: "CP-7K2M9P", status: "resolved", message: "We repaired the leak." },
+    defaults: {
+      en: "Complaint {{reference}} is now {{status}}. {{message}}",
+      sw: "Malalamiko {{reference}} sasa yako {{status}}. {{message}}",
+    },
+  },
+  {
     key: BILL_TEMPLATE,
     label: "Bill ready",
     purpose: "invoice",

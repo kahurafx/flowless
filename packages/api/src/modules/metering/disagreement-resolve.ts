@@ -65,7 +65,7 @@ export async function acceptCustomerReading(env: UserActionEnv, input: z.infer<t
     id: derivedId(`disagreement:${c.id}:accepted`),
     readingId: staff.id,
     value: customer.value,
-    source: "customer",
+    source: "office",
     quality: "good",
     note: `Customer's reading accepted (${c.reference}): dial read ${customer.readAt.toISOString().slice(0, 10)}`,
     ...(customer.photoFileId ? { photoFileId: customer.photoFileId } : {}),

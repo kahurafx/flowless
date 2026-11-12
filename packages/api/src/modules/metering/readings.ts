@@ -227,13 +227,15 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
             if (options.dispute?.origin === "bill_dispute") pendingCase = { staff, comparison, closeAtOnce: true };
           } else {
             flags = [...new Set([...flags, "CYCLE_CONFLICT" as const])].sort() as ReadingFlag[];
-            pendingCase = { staff, comparison, closeAtOnce: false };
+            if (!comparison.agree || options.dispute) pendingCase = { staff, comparison, closeAtOnce: false };
           }
         } else flags = [...new Set([...flags, "CYCLE_CONFLICT" as const])].sort() as ReadingFlag[];
       }
     }
   }
-  const cleared = legacy ? !legacy.voided : !confirming && !agrees && !blocks(flags);
+  // M-11: a customer's late reading inside a closed period waits for review; it must not become a baseline behind billed periods.
+  const lateCustomer = options.source === "customer" && closed && !legacy;
+  const cleared = legacy ? !legacy.voided : !confirming && !agrees && !lateCustomer && !blocks(flags);
 
   let row: typeof reading.$inferSelect;
   try {
@@ -273,7 +275,7 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
   }
 
   if (!cleared && !legacy && !confirming && !agrees && !pendingCase) {
-    const why = flags.filter((f) => READING_FLAGS[f].blocking).map((f) => READING_FLAGS[f].label);
+    const why = flags.filter((f) => READING_FLAGS[f].blocking || (lateCustomer && f === "CLOSED_PERIOD")).map((f) => READING_FLAGS[f].label);
     await raiseException(env.tx, env.organizationId, {
       type: "READING_EXCEPTION",
       source: "metering",

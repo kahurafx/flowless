@@ -6,6 +6,8 @@ import { router } from "../../trpc";
 import { portalAccounts, portalCustomers } from "../accounts";
 import { balances, claimInput, getBill, getPayment, listBills, listPayments, pageInput, payInput, paymentStatus, printBill, startPayment, statementInput, statementOf, submitClaim } from "./customer";
 import { CLAIM_REASONS, issueClaim, listClaims, revokeClaim } from "./claims";
+import { announceCustomerPhoto, confirmCustomerPhoto, customerAnnounceInput } from "../../kernel/customer-files";
+import { disputeBillReading, disputeInput, listMyReadings, myMeters, submitInput, submitReading } from "./readings";
 import { codeInput, normalizePhone, phoneInput, requestOtp, smsAvailable, startClaim, verifyOtp } from "./otp";
 import { portalProcedures as p } from "./procedures";
 import { revokeSessions } from "./session";
@@ -86,6 +88,8 @@ export const portalRouter = router({
     /** The bill as printable data (sender, billed-to, lines); a PDF is rendered from it. */
     print: p.customer.input(z.object({ id: z.uuid() })).query(({ ctx, input }) => printBill(ctx, input.id)),
     statement: p.customer.input(statementInput).query(({ ctx, input }) => statementOf(ctx, input)),
+    /** "My reading is different": the value on the dial, with a photo, against an issued bill. Needs Billing and Metering. */
+    disputeReading: p.customer.input(disputeInput).mutation(({ ctx, input }) => disputeBillReading(ctx, input)),
   }),
   accounts: router({
     /** Balance, due now and ageing per account. Needs Billing. */
@@ -100,6 +104,19 @@ export const portalRouter = router({
   pay: router({
     initiate: p.customer.input(payInput).mutation(({ ctx, input }) => startPayment(ctx, input)),
     status: p.customer.input(z.object({ requestId: z.uuid() })).query(({ ctx, input }) => paymentStatus(ctx, input.requestId)),
+  }),
+  /** The customer's own meter readings (M-03, M-11). Needs Metering. */
+  readings: router({
+    /** The meters they hold now, each with the last reading that stands for billing (read-only). */
+    meters: p.customer.query(({ ctx }) => myMeters(ctx)),
+    submit: p.customer.input(submitInput).mutation(({ ctx, input }) => submitReading(ctx, input)),
+    /** What they sent, in plain words: received, under review or the outcome. */
+    list: p.customer.input(z.object({ accountId: z.uuid().optional(), limit: z.number().int().min(1).max(100).default(25) }).prefault({})).query(({ ctx, input }) => listMyReadings(ctx, input)),
+  }),
+  /** Photos from the customer's phone, through the file service (dial photos, complaint photos). */
+  uploads: router({
+    announce: p.customer.input(customerAnnounceInput).mutation(({ ctx, input }) => announceCustomerPhoto({ tx: ctx.tx, organizationId: ctx.organizationId, identityId: ctx.customer.identityId, storage: ctx.storage }, input)),
+    confirm: p.customer.input(z.object({ id: z.uuid() })).mutation(({ ctx, input }) => confirmCustomerPhoto({ tx: ctx.tx, identityId: ctx.customer.identityId, storage: ctx.storage }, input.id)),
   }),
   /** "This transaction code was my payment" (P-07). Needs Payments. */
   claim: router({

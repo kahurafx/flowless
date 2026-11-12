@@ -1,5 +1,7 @@
 import type { KernelRegistrar } from "../../kernel/registrar";
-import { securitySetting } from "./settings";
+import { portalUploadSubject } from "./files";
+import { notifyReadingOutcome } from "./readings";
+import { complaintsSetting, readingDisputeSetting, securitySetting } from "./settings";
 
 /*
  * The Portal module's published interface (NF-30): what `root.ts`, the kernel registries and the web app
@@ -15,4 +17,8 @@ export { newSessionToken, parseSessionToken } from "./secrets";
 /** The portal's sign-in setting; called in `wiring.ts`. */
 export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(securitySetting);
+  kernel.setting(readingDisputeSetting);
+  kernel.setting(complaintsSetting);
+  kernel.fileSubject(portalUploadSubject);
+  kernel.consumer(notifyReadingOutcome);
 }

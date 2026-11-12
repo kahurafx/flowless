@@ -25,6 +25,7 @@ describe("wiring", () => {
       "communications.bill_ready",
       "communications.self_read_reminder",
       "migration.release_no_baseline",
+      "portal.notify_reading_outcome",
       "kernel.webhooks.fan_out:payments.payment_recorded",
       "kernel.webhooks.fan_out:payments.payment_state_changed",
     ]);
@@ -48,7 +49,8 @@ describe("wiring", () => {
   });
 
   it("registers file subjects, reports and approval kinds", () => {
-    expect(fileSubjects.map((s) => s.kind)).toHaveLength(6);
+    expect(fileSubjects.map((s) => s.kind)).toHaveLength(7);
+    expect(fileSubjects.map((s) => s.kind)).toContain("portal_upload");
     expect(fileSubjects.map((s) => s.kind)).toContain("reading");
     expect(fileSubjects.map((s) => s.kind)).toContain("reading_attempt");
     expect(fileSubjects.map((s) => s.kind)).toContain("work_order");

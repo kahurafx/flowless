@@ -46,9 +46,9 @@ interface Canary {
   /** Tenant B's committed import batch with its file, a staged row, an error and a legacy map entry (Phase 8 M1). */
   migration: { batch: string };
   /** Tenant B's portal identity, link, one-time code, claim code, session and branding (Phase 9 P2). */
-  portal: { identity: string; claim: string; challenge: string; session: string; claimCode: string; token: string };
+  portal: { identity: string; claim: string; challenge: string; session: string; claimCode: string; token: string; file: string; complaint: string };
   /** Tenant B's meters, installation and readings, through the Metering API (Phase 5 P5-1a). */
-  metering: { meter: string; spare: string; servicePoint: string; installation: string; reading: string; flagged: string; attempt: string; snapshot: string; route: string; handover: string };
+  metering: { meter: string; spare: string; servicePoint: string; installation: string; reading: string; flagged: string; attempt: string; snapshot: string; route: string; handover: string; disagreement: string };
 }
 
 interface TariffsCanary {
@@ -332,7 +332,7 @@ async function seedCommunications(): Promise<{ message: string; campaign: string
 const B_CLAIM_CODE = "BBBBB-BBBBB";
 
 /** Tenant B's portal rows: one of every table (Phase 9 P2), including a live session whose token the customer canary replays. */
-async function seedPortal(customer: string, account: string, paymentEvent: string): Promise<{ identity: string; claim: string; challenge: string; session: string; claimCode: string; token: string }> {
+async function seedPortal(customer: string, account: string, paymentEvent: string): Promise<{ identity: string; claim: string; challenge: string; session: string; claimCode: string; token: string; file: string; complaint: string }> {
   const org = tenants.b.id;
   const identity = randomUUID();
   const claim = randomUUID();
@@ -347,7 +347,14 @@ async function seedPortal(customer: string, account: string, paymentEvent: strin
   await t.admin.execute(sql`insert into portal.branding (organization_id, display_name) values (${org}, ${`${MARK} branding`})`);
   await t.admin.execute(sql`insert into portal.rate_event (organization_id, kind, key_hash) values (${org}, 'otp_request', ${"cd".repeat(32)})`);
   await t.admin.execute(sql`insert into portal.payment_request (organization_id, identity_id, account_id, idempotency_key, amount, currency, payment_event_id) values (${org}, ${identity}, ${account}, ${`${MARK}-key`}, 1000, 'KES', ${paymentEvent})`);
-  return { identity, claim, challenge, session, claimCode: B_CLAIM_CODE, token };
+  // Phase 9 P4: a reading the identity sent, a complaint with its timeline, and a photo.
+  const file = randomUUID();
+  const complaint = randomUUID();
+  await t.admin.execute(sql`insert into portal.reading_submission (organization_id, reading_id, identity_id, account_id) values (${org}, ${randomUUID()}, ${identity}, ${account})`);
+  await t.admin.execute(sql`insert into portal.complaint (id, organization_id, reference, identity_id, customer_id, account_id, category, body, fingerprint) values (${complaint}, ${org}, 'CP-BBBBBB', ${identity}, ${customer}, ${account}, 'leak', ${`${MARK} complaint`}, 'f')`);
+  await t.admin.execute(sql`insert into portal.complaint_event (organization_id, complaint_id, kind, actor_kind, actor_ref, body) values (${org}, ${complaint}, 'created', 'customer', ${identity}, ${`${MARK} complaint`})`);
+  await t.admin.execute(sql`insert into kernel.file (id, organization_id, subject_kind, subject_id, file_name, storage_key, mime_type, size_bytes, status, uploaded_by_user_id) values (${file}, ${org}, 'portal_upload', ${identity}, 'dial.jpg', ${`${org}/portal_upload/${identity}/${file}/dial.jpg`}, 'image/jpeg', 100, 'uploaded', ${identity})`);
+  return { identity, claim, challenge, session, claimCode: B_CLAIM_CODE, token, file, complaint };
 }
 
 /** Tenant B's Migration rows: one of every table (Phase 8 M1). */
@@ -380,7 +387,11 @@ async function seedMetering(asB: ReturnType<typeof callerFor>, servicePointId: s
   await t.admin.execute(sql`insert into metering.reading_handover (id, organization_id, command_id, reason, from_account_id, to_account_id, service_point_id, meter_id, effective_date)
     values (${handover}, ${tenants.b.id}, ${randomUUID()}, 'change_name', ${accountId}, ${accountId}, ${servicePointId}, ${meter.id}, '2026-04-02')`);
   await t.admin.execute(sql`insert into metering.handover_closing (handover_id, organization_id, reading_id) values (${handover}, ${tenants.b.id}, ${reading.id})`);
-  return { meter: meter.id, spare: spare.id, servicePoint: servicePointId, installation: installed.installationId, reading: reading.id, flagged: flagged.id, attempt: attempt.id, snapshot: snapshot.id, route: routeId, handover };
+  // Phase 9 P4: a customer's reading lower than the technician's the same month opens a disagreement; one step is recorded on it.
+  const { reading: customerReading } = await asB.metering.readings.record({ meterId: meter.id, value: 12, readAt: new Date("2026-02-02T08:00:00Z"), source: "customer" });
+  const [opened] = await t.admin.execute<{ id: string }>(sql`select id from metering.reading_disagreement where customer_reading_id = ${customerReading.id}`);
+  await asB.metering.disagreements.requestReread({ id: opened!.id, reason: `${MARK} please read again` });
+  return { meter: meter.id, spare: spare.id, servicePoint: servicePointId, installation: installed.installationId, reading: reading.id, flagged: flagged.id, attempt: attempt.id, snapshot: snapshot.id, route: routeId, handover, disagreement: opened!.id };
 }
 
 /**
@@ -1052,6 +1063,11 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "metering.snapshots.list": (b) => [{}, { routeId: b.metering.route }],
   "metering.snapshots.get": (b) => [{ snapshotId: b.metering.snapshot }, { routeId: b.metering.route, cycleDate: "2026-04-30" }],
   "metering.snapshots.tasks": (b) => [{ snapshotId: b.metering.snapshot }],
+  "metering.disagreements.list": () => [{ state: "all" }, { state: "open" }],
+  "metering.disagreements.get": (b) => [{ id: b.metering.disagreement }],
+  "metering.disagreements.confirmStaff": (b) => [{ id: b.metering.disagreement, reason: "A confirms B's case" }],
+  "metering.disagreements.acceptCustomer": (b) => [{ id: b.metering.disagreement, reason: "A accepts B's case" }],
+  "metering.disagreements.requestReread": (b) => [{ id: b.metering.disagreement, reason: "A asks again" }],
   "metering.handovers.list": () => [{}, { pending: true }],
   "metering.handovers.linkClosing": (b) => [{ handoverId: b.metering.handover, readingId: b.metering.reading }],
   "metering.bulk.schedule": () => [{}],
@@ -1092,6 +1108,12 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "portal.payments.get": (b) => [{ id: b.payments.allocated }],
   "portal.pay.initiate": (b) => [{ accountId: b.billing.account, amount: 10_000n, idempotencyKey: "canary-key-0001" }],
   "portal.pay.status": (b) => [{ requestId: b.payments.allocated }],
+  "portal.bills.disputeReading": (b) => [{ id: randomUUID(), billId: b.billing.document, value: 1, photoFileId: randomUUID() }],
+  "portal.readings.meters": () => [undefined],
+  "portal.readings.submit": (b) => [{ id: randomUUID(), accountId: b.billing.account, value: 5 }],
+  "portal.readings.list": (b) => [{ accountId: b.billing.account }],
+  "portal.uploads.announce": (b) => [{ id: b.portal.file, fileName: "x.jpg", mimeType: "image/jpeg", sizeBytes: 10 }],
+  "portal.uploads.confirm": (b) => [{ id: b.portal.file }],
   "portal.claim.submit": (b) => [{ transactionCode: "CANARYCODE1", accountNumber: b.accounts.accountNumber }],
   "portal.public.branding": () => [{ orgCode: tenants.a.slug }],
   "portal.public.otpRequest": () => [{ orgCode: tenants.a.slug, phone: "0700000777" }],
@@ -1216,7 +1238,7 @@ function leaks(text: string, input: unknown): string[] {
 }
 
 /** The portal's customer-side procedures: a customer token (or an organization code), never a staff session. */
-const customerSide = (path: string) => path.startsWith("portal.public.") || ["portal.me", "portal.signOut"].includes(path) || /^portal\.(bills|accounts|payments|pay|claim)\./.test(path);
+const customerSide = (path: string) => path.startsWith("portal.public.") || ["portal.me", "portal.signOut"].includes(path) || /^portal\.(bills|accounts|payments|pay|claim|readings|uploads|complaints)\./.test(path);
 
 // NF-02: with two tenants seeded, every endpoint run as tenant A returns zero tenant B identifiers.
 describe("isolation canary", () => {
@@ -1229,7 +1251,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering, payments communications and migration table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(113);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(118);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {
@@ -1331,14 +1353,20 @@ describe("isolation canary", () => {
       ["portal.payments.get", { id: b.payments.allocated }],
       ["portal.pay.initiate", { accountId: b.billing.account, amount: 10_000n, idempotencyKey: "canary-key-0002" }],
       ["portal.pay.status", { requestId: b.payments.allocated }],
+      ["portal.bills.disputeReading", { id: randomUUID(), billId: b.billing.document, value: 1, photoFileId: randomUUID() }],
+      ["portal.readings.submit", { id: randomUUID(), accountId: b.billing.account, value: 5 }],
+      ["portal.readings.list", { accountId: b.billing.account }],
+      ["portal.uploads.confirm", { id: b.portal.file }],
     ];
     for (const [path, input] of aimed) {
       await expect(callPath(asCustomer, path, input), path).rejects.toMatchObject({ code: "NOT_FOUND" });
     }
-    for (const path of ["portal.bills.list", "portal.payments.list", "portal.accounts.balance"]) {
+    for (const path of ["portal.bills.list", "portal.payments.list", "portal.accounts.balance", "portal.readings.list", "portal.readings.meters"]) {
       const out = await callPath(asCustomer, path, undefined);
       expect(JSON.stringify(superjson.serialize(out).json) ?? "[]", path).toBe("[]");
     }
+    // B's photo id is not announceable by A's customer, and A's customer cannot attach it to a reading.
+    await expect(callPath(asCustomer, "portal.uploads.announce", { id: b.portal.file, fileName: "x.jpg", mimeType: "image/jpeg", sizeBytes: 10 })).rejects.toMatchObject({ code: "CONFLICT" });
     const claimed = await callPath(asCustomer, "portal.claim.submit", { transactionCode: "CANARYCODE1", accountNumber: b.accounts.accountNumber });
     expect(claimed).toMatchObject({ outcome: "not_found" });
 

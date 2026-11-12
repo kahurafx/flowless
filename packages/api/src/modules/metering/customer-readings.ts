@@ -86,6 +86,8 @@ export interface SubmitInput {
   readAt: Date;
   photoFileId?: string | undefined;
   note?: string;
+  /** The cycle the reading belongs to when it is not the month it was read in: a bill dispute names the disputed bill's service period start. */
+  cycleDate?: string;
   dispute?: { priority: "high" | "normal"; billId: string };
 }
 
@@ -101,7 +103,7 @@ export async function submitCustomerReading(env: ActionEnv, scopes: readonly Cus
   const { reading, replayed } = await recordReading(
     env,
     { id: input.id, meterId: input.meterId, value: input.value, readAt: input.readAt, quality: "good", note: input.note ?? "", rolloverConfirmed: false, ...(input.photoFileId ? { photoFileId: input.photoFileId } : {}) },
-    { source: "customer", ...(input.dispute ? { dispute: { origin: "bill_dispute" as const, priority: input.dispute.priority, billId: input.dispute.billId } } : {}) },
+    { source: "customer", ...(input.cycleDate ? { cycleDate: input.cycleDate } : {}), ...(input.dispute ? { dispute: { origin: "bill_dispute" as const, priority: input.dispute.priority, billId: input.dispute.billId } } : {}) },
   );
   const outcome = (await customerOutcomes(env.tx, [reading])).get(reading.id)!;
   const c = await disagreementOfReading(env.tx, reading.id);

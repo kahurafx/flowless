@@ -189,15 +189,23 @@ describe("a re-read by the same reader, or a customer's own reading, after a val
 
   it("sends a customer's own second reading, far above the days between, the same way", async () => {
     const a = await env.installedMeter(100);
-    await env.technician().metering.attempts.record({ id: randomUUID(), servicePointId: a.servicePointId, outcome: "read_ok", attemptedAt: ago(3), cycleDate: cycle, reading: { value: 150, readAt: ago(3) } });
+    // Two earlier intervals at about a unit a day, so the comparison itself has history to judge by.
+    for (const [d, v] of [[60, 130], [30, 160]] as const) await env.admin.metering.readings.record({ id: randomUUID(), meterId: a.meter.id, value: v, readAt: ago(d), source: "office" });
+    const thisCycle = ago(5).toISOString().slice(0, 10);
+    await env.technician().metering.attempts.record({ id: randomUUID(), servicePointId: a.servicePointId, outcome: "read_ok", attemptedAt: ago(3), cycleDate: thisCycle, reading: { value: 190, readAt: ago(3) } });
     const id = randomUUID();
     const { withTenant } = await import("@flowless/db");
     const { systemEnv } = await import("../../../kernel/action-env");
     const { recordReading } = await import("../readings");
-    const res = await withTenant(env.t.app, env.orgA, (tx) => recordReading(systemEnv(tx, env.orgA) as never, { id, meterId: a.meter.id, value: 175, readAt: ago(1), quality: "good", note: "", rolloverConfirmed: false }, { source: "customer", cycleDate: cycle }));
-    expect(res.reading).toMatchObject({ value: 175, status: "valid", cleared: false });
+    const res = await withTenant(env.t.app, env.orgA, (tx) => recordReading(systemEnv(tx, env.orgA) as never, { id, meterId: a.meter.id, value: 230, readAt: ago(1), quality: "good", note: "", rolloverConfirmed: false }, { source: "customer", cycleDate: thisCycle }));
+    expect(res.reading).toMatchObject({ value: 230, status: "valid", cleared: false });
     expect(res.reading.flags).toContain("CYCLE_CONFLICT");
     expect(await openExceptions(id)).toBe(1);
+    // The comparison itself (not a validation flag) says why: 40 units in two days against about a unit a day.
+    const [c] = await env.t.admin.execute<{ reason: string; origin: string }>(sql`select reason, origin from metering.reading_disagreement where customer_reading_id = ${id}`);
+    expect(c).toMatchObject({ reason: "excess", origin: "detected" });
+    const [ex] = await env.t.admin.execute<{ type: string }>(sql`select type from kernel.exception where dedupe_key = ${`reading:${id}`}`);
+    expect(ex?.type).toBe("READING_DISAGREEMENT");
   });
 });
 
