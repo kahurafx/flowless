@@ -1,11 +1,17 @@
 import { collectionRun } from "@flowless/db/schema/collections";
-import { SERVICE_REQUEST_KINDS } from "@flowless/shared-types";
+import { SERVICE_REQUEST_KINDS, WRITE_OFF_KINDS } from "@flowless/shared-types";
 import { desc } from "drizzle-orm";
 import { z } from "zod";
 import { procedureEnv } from "../../kernel/action-env";
 import type { WorkRegistry } from "../../kernel/work";
 import { moduleProcedure, router } from "../../trpc";
-import { accountRefsById } from "../accounts";
+import { TRPCError } from "@trpc/server";
+import { readSetting } from "../../kernel/config-store";
+import { accountRefsById, accountVisibleTo, visibleAccountIds } from "../accounts";
+import { writeOffPosition } from "../billing";
+import { ageingCsv, ageingInput, debtorAgeing } from "./ageing-report";
+import { writeOffSetting } from "./write-off-config";
+import { attemptPost, eventsOfRequest, getRequest, listWriteOffs, presentRequests, requestInput, requestWriteOff } from "./write-offs";
 import { disconnectionCsv, listRequests, raiseDisconnectionJobs, raiseReconnectionJob, recordManualDisconnection, recordManualReconnection } from "./service-requests";
 import { cancelCommitment, checkCommitments, commitmentCreateInput, commitmentFilter, createCommitment, getCommitment, listCommitments } from "./commitments";
 import { todayOf } from "./common";
@@ -32,6 +38,10 @@ const text = z.string().trim().min(1).max(500);
 const office = moduleProcedure("collections", "collections:read", "collections:manage", "accounts:change_status").use(async ({ ctx, next }) =>
   next({ ctx: { viewer: { userId: ctx.session.user.id, scope: await ctx.scope() } } }),
 );
+
+/** Reads and changes that must honour the member's account scope (K-03) carry the viewer. */
+const readScoped = p.read.use(async ({ ctx, next }) => next({ ctx: { viewer: { userId: ctx.session.user.id, scope: await ctx.scope() } } }));
+const manageScoped = p.manage.use(async ({ ctx, next }) => next({ ctx: { viewer: { userId: ctx.session.user.id, scope: await ctx.scope() } } }));
 
 export const createCollectionsRouter = (work: WorkRegistry) => router({
   tasks: router({
@@ -106,6 +116,45 @@ export const createCollectionsRouter = (work: WorkRegistry) => router({
     list: p.read
       .input(z.object({ open: z.boolean().optional(), kind: z.enum(SERVICE_REQUEST_KINDS).optional(), accountId: z.uuid().optional(), limit: z.number().int().min(1).max(500).default(100) }).default({ limit: 100 }))
       .query(({ ctx, input }) => listRequests(ctx.tx, input)),
+  }),
+
+  /** D-05: write-off and penalty waiver by reason code and approval; the credit is posted through Billing when the approval lands. */
+  writeOffs: router({
+    /** The reasons that can be used, per kind (from the setting), for the request form. */
+    reasons: readScoped.input(z.object({ kind: z.enum(WRITE_OFF_KINDS).optional() }).default({})).query(async ({ ctx, input }) =>
+      (await readSetting(ctx.tx, writeOffSetting)).value.reasons.filter((r) => r.active && (!input.kind || r.kinds.includes(input.kind))),
+    ),
+    /** What a write-off or a waiver can reach on the account now. */
+    position: readScoped.input(z.object({ accountId: z.uuid() })).query(async ({ ctx, input }) => {
+      if (!(await accountVisibleTo(ctx.tx, ctx.viewer, input.accountId))) throw new TRPCError({ code: "NOT_FOUND", message: "Account not found" });
+      return writeOffPosition(ctx.tx, input.accountId);
+    }),
+    list: readScoped
+      .input(z.object({ accountId: z.uuid().optional(), kind: z.enum(WRITE_OFF_KINDS).optional(), limit: z.number().int().min(1).max(200).default(50), offset: z.number().int().min(0).default(0) }).default({ limit: 50, offset: 0 }))
+      .query(async ({ ctx, input }) => listWriteOffs(ctx.tx, input, ctx.viewer.scope.kind === "all" ? undefined : await visibleAccountIds(ctx.tx, ctx.viewer))),
+    get: readScoped.input(id).query(async ({ ctx, input }) => {
+      const row = await getRequest(ctx.tx, input.id);
+      if (!(await accountVisibleTo(ctx.tx, ctx.viewer, row.accountId))) throw new TRPCError({ code: "NOT_FOUND", message: "Request not found" });
+      return (await presentRequests(ctx.tx, [row]))[0]!;
+    }),
+    /** Asks for approval (K-05: the request kind's levels and amount thresholds). Client-minted id: a repeat is a replay. */
+    request: manageScoped.input(requestInput).mutation(async ({ ctx, input }) => {
+      const result = await requestWriteOff({ env: procedureEnv(ctx), viewer: ctx.viewer, askApproval: (def, req) => ctx.requestApproval(def, req) }, input);
+      return { replayed: result.replayed, ...(await presentRequests(ctx.tx, [result.request]))[0]! };
+    }),
+    /** Tries the posting again for an approved request that is not posted (after the cause shown in the exception is fixed). */
+    retryPost: manageScoped.input(id).mutation(async ({ ctx, input }) => {
+      const row = await getRequest(ctx.tx, input.id);
+      if (!(await accountVisibleTo(ctx.tx, ctx.viewer, row.accountId))) throw new TRPCError({ code: "NOT_FOUND", message: "Request not found" });
+      const result = await attemptPost(procedureEnv(ctx), row);
+      return { ...result, events: (await eventsOfRequest(ctx.tx, row.id)).length };
+    }),
+  }),
+
+  /** D-06: debtor ageing by zone, category and collector, derived from Billing's open items; CSV for export. */
+  ageing: router({
+    report: readScoped.input(ageingInput.default({ groupBy: ["zone"], limit: 200, offset: 0 })).query(({ ctx, input }) => debtorAgeing(ctx.tx, ctx.organizationId, ctx.viewer, input)),
+    export: readScoped.input(ageingInput.pick({ asOf: true, groupBy: true }).default({ groupBy: ["zone"] })).query(({ ctx, input }) => ageingCsv(ctx.tx, ctx.organizationId, ctx.viewer, input)),
   }),
 
   exclusions: router({

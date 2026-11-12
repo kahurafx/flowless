@@ -3,6 +3,9 @@ import { registerServiceJobGuard } from "../accounts";
 import { evaluateJob } from "./jobs";
 import { closeRequestOnCancel, reconnectionSetting as reconnection, serviceJobGuard as guard } from "./service-requests";
 import { collectionsReports } from "./reports";
+import { registerWriteOffAcceptor } from "../accounts";
+import { acceptsAsTerminationWriteOff, applyWaiverDecision, applyWriteOffDecision } from "./write-offs";
+import { ageingSetting, penaltyWaiverApproval, writeOffApproval, writeOffSetting } from "./write-off-config";
 import { commitmentsSetting, includeImportedSetting, rulesSetting } from "./settings";
 
 /*
@@ -19,6 +22,10 @@ export { evaluateJob, scheduleCollections } from "./jobs";
 export { runEvaluation, gatherFacts, type EvaluationResult } from "./evaluate";
 export { checkCommitments, goodStandingByAccount } from "./commitments";
 export { disconnectionList, DISCONNECTION_PAGE, type DisconnectionList, type DisconnectionEntry } from "./disconnection";
+export { ageAccount, bucketsFor, capToBalance, bucketIndex, daysPastDue, ageingSchema, type AgeItem, type AgedFigures, type Bucket } from "./ageing";
+export { debtorAgeing, ageingCsv, type AgeingReport, type AgeingRow } from "./ageing-report";
+export { attemptPost, requestWriteOff, statusOf as writeOffStatusOf, writeOffRequested, writeOffPosted, writeOffFailed } from "./write-offs";
+export { ageingSetting, penaltyWaiverApproval, PENALTY_WAIVER_KIND, writeOffApproval, WRITE_OFF_KIND, writeOffSetting } from "./write-off-config";
 export { exclusionsFor, type Exclusion } from "./exclusions";
 export { openDisputeAccounts, registerOpenDisputeAccounts, type OpenDispute, type OpenDisputeAccounts } from "./ports";
 export { evaluateAccount, evaluateAll, rulesSchema, stagesFor, type ArrearsFact, type CollectionRules, type Stage } from "./rules";
@@ -32,6 +39,15 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(includeImportedSetting);
   kernel.setting(reconnection);
   kernel.consumer(closeRequestOnCancel);
+  // D-05, D-06: write-off and waiver reasons, ageing buckets, the two approval kinds and their outcome consumers.
+  kernel.setting(writeOffSetting);
+  kernel.setting(ageingSetting);
+  kernel.approval(writeOffApproval);
+  kernel.approval(penaltyWaiverApproval);
+  kernel.consumer(applyWriteOffDecision);
+  kernel.consumer(applyWaiverDecision);
+  // A write-off approved here serves as the approval a termination cites (C-11), while Collections is licensed.
+  registerWriteOffAcceptor(acceptsAsTerminationWriteOff, { requires: ["collections"] });
   registerServiceJobGuard(guard, { requires: ["collections"] });
   kernel.job(evaluateJob);
   for (const report of collectionsReports) kernel.report(report);

@@ -55,11 +55,9 @@ export type WriteOffEventKind = (typeof WRITE_OFF_EVENT_KINDS)[number];
 export const WRITE_OFF_STATUSES = ["pending", "approved", "rejected", "cancelled", "posted"] as const;
 export type WriteOffStatus = (typeof WRITE_OFF_STATUSES)[number];
 
-/** D-06: default ageing buckets (days past due); the organization changes them in `collections.ageing`. */
-export const DEFAULT_AGEING_BUCKETS = [
-  { key: "current", label: "Current", fromDays: null, toDays: 0 },
-  { key: "d1_30", label: "1-30", fromDays: 1, toDays: 30 },
-  { key: "d31_60", label: "31-60", fromDays: 31, toDays: 60 },
-  { key: "d61_90", label: "61-90", fromDays: 61, toDays: 90 },
-  { key: "d90_plus", label: "90+", fromDays: 91, toDays: null },
-] as const;
+/** D-06: default ageing bucket limits in days past due: current (not past due), 1-30, 31-60, 61-90, then 90+. The organization changes them in `collections.ageing`. */
+export const DEFAULT_AGEING_UPPER_DAYS = [0, 30, 60, 90] as const;
+
+/** D-06: what ageing is grouped by. */
+export const AGEING_DIMENSIONS = ["zone", "category", "collector"] as const;
+export type AgeingDimension = (typeof AGEING_DIMENSIONS)[number];
