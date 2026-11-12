@@ -1,5 +1,6 @@
 import { PORTAL_COOKIE, clientErrorMessage, clientIpOf, createCaller } from "@flowless/api";
 import { cookies, headers } from "next/headers";
+import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { getDb } from "@/server/db";
@@ -28,6 +29,8 @@ export const getLang = cache(async (): Promise<Lang> => {
 
 /** An in-process caller acting as the signed-in customer (or as nobody, for the sign-in calls). */
 export const portalApi = cache(async () => {
+  // The API reads the clock (rate limits, expiry): this is request-time work, never part of a prerender.
+  await connection();
   const [jar, requestHeaders] = await Promise.all([cookies(), headers()]);
   return createCaller({
     db: getDb(),
