@@ -11,6 +11,7 @@ import { accountRefsById, accountVisibleTo, visibleAccountIds } from "../account
 import { writeOffPosition } from "../billing";
 import { ageingCsv, ageingInput, debtorAgeing } from "./ageing-report";
 import { writeOffSetting } from "./write-off-config";
+import { commitmentsSetting } from "./settings";
 import { attemptPost, eventsOfRequest, getRequest, listWriteOffs, presentRequests, requestInput, requestWriteOff } from "./write-offs";
 import { disconnectionCsv, listRequests, raiseDisconnectionJobs, raiseReconnectionJob, recordManualDisconnection, recordManualReconnection } from "./service-requests";
 import { cancelCommitment, checkCommitments, commitmentCreateInput, commitmentFilter, createCommitment, getCommitment, listCommitments } from "./commitments";
@@ -76,6 +77,11 @@ export const createCollectionsRouter = (work: WorkRegistry) => router({
   commitments: router({
     list: p.read.input(commitmentFilter.default({ limit: 100, offset: 0 })).query(({ ctx, input }) => listCommitments(ctx.tx, input)),
     get: p.read.input(id).query(({ ctx, input }) => getCommitment(ctx.tx, input.id)),
+    /** The kinds offered and the grace days, for the "new commitment" form (the setting itself needs `settings:manage`). */
+    kinds: p.read.query(async ({ ctx }) => {
+      const { graceDays, kinds } = (await readSetting(ctx.tx, commitmentsSetting)).value;
+      return { graceDays, kinds: kinds.filter((k) => k.active) };
+    }),
     create: p.manage.input(commitmentCreateInput).mutation(({ ctx, input }) => createCommitment(procedureEnv(ctx), input)),
     cancel: p.manage.input(z.object({ id: z.uuid(), note: text })).mutation(({ ctx, input }) => cancelCommitment(procedureEnv(ctx), input)),
     /** Runs the daily default check now. */

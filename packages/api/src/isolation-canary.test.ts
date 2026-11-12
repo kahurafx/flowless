@@ -1147,6 +1147,7 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "collections.runs.preview": () => [undefined, { asOf: "2030-01-01" }],
   "collections.runs.evaluate": () => [undefined, { asOf: "2030-01-01" }],
   "collections.commitments.list": (b) => [undefined, { accountId: b.collections.account }, { status: "active", inGoodStanding: true }],
+  "collections.commitments.kinds": () => [undefined],
   "collections.commitments.get": (b) => [{ id: b.collections.commitment }],
   "collections.commitments.create": (b) => [{ id: b.collections.commitment, accountId: b.collections.account, kind: "single_promise", total: 5000n, installments: [{ dueOn: "2030-02-01", amount: 5000n }] }, { id: randomUUID(), accountId: b.collections.account, kind: "single_promise", total: 100n, installments: [{ dueOn: "2030-02-01", amount: 100n }] }],
   "collections.commitments.cancel": (b) => [{ id: b.collections.commitment, note: "A cancels B's promise" }],

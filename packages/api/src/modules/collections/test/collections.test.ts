@@ -214,6 +214,7 @@ describe("the disconnection list and its exclusions (D-02)", () => {
     const total = 5_000n;
     const created = await col().commitments.create({ id: commitmentId, accountId: a.id, kind: "single_promise", total, installments: [{ dueOn: addDays(today, 20), amount: total }] });
     expect(created).toMatchObject({ status: "active", goodStanding: true });
+    expect(await col().commitments.kinds()).toMatchObject({ graceDays: 2, kinds: expect.arrayContaining([expect.objectContaining({ key: "single_promise" })]) });
     const found = await entry(a.id);
     expect(found.eligible).toBeUndefined();
     expect(found.excluded?.reasons).toMatchObject([{ reason: "commitment_in_good_standing", ref: commitmentId }]);
