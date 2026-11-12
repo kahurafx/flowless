@@ -596,6 +596,20 @@
       "when": 1794465235343,
       "tag": "0084_inventory_work",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1794469878664,
+      "tag": "0085_collections",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1794469887053,
+      "tag": "0086_collections_access",
+      "breakpoints": true
     }
   ]
 }
