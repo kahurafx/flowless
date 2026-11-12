@@ -82,13 +82,15 @@ export async function postOneOffCharge(env: ActionEnv, input: OneOffChargeInput)
     currency: await organizationCurrency(tx),
     lines: [
       {
-        lineType: "charge",
+        // The database requires a "charge" line to cite a catalog amount (T-04). A price the caller set (a sale price, cost plus)
+        // on an item whose charge item has no amount in force is an "adjustment" line that still cites the charge item.
+        lineType: found.amount ? "charge" : "adjustment",
         description: input.description,
         quantity: input.quantity,
         unitRate: input.pricing.kind === "total" ? null : input.pricing.kind === "unit_price" ? input.pricing.unitPrice : (found.amount?.amount ?? null),
         amount,
         chargeItemId: item.id,
-        chargeItemAmountId: input.pricing.kind === "charge_item_price" ? (found.amount?.id ?? null) : null,
+        chargeItemAmountId: found.amount?.id ?? null,
         chargeType: item.type,
         calculation: { oneOff: true, pricing: input.pricing.kind, ...input.source },
       },
