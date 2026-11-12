@@ -250,7 +250,9 @@ describe("the public API (K-11)", () => {
 
   it("limits each key per minute with 429 and Retry-After, and fails closed when the limiter is down", async () => {
     const { token } = await as(owner).integrations.apiKeys.create({ name: "slow", permissions: ["accounts:read"], rateLimitPerMinute: 3 });
-    const own = memoryRateLimiter();
+    // A fixed instant: the limiter counts per wall-clock minute, so five calls straddling a minute boundary (a slow machine) once got a fresh window and failed intermittently.
+    const memory = memoryRateLimiter();
+    const own: RateLimiter = { hit: (key, limit) => memory.hit(key, limit, 1_700_000_010_000) };
     const statuses: number[] = [];
     for (let i = 0; i < 5; i++) statuses.push((await get(token, ["accounts"], "", own)).status);
     expect(statuses).toEqual([200, 200, 200, 429, 429]);
