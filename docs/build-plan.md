@@ -632,3 +632,5 @@ The staff web UI is built ahead of the backend so it can be used for testing. It
 ## Unassigned
 
 NF-05, NF-06, NF-10, NF-21, NF-33 (formatting started in the UI track), NF-50 to NF-53 and NF-62 are cross-cutting. Each is picked up by the first phase that needs it; for example, NF-05 lands with `packages/auth` in Phase 1. Record the owning phase here when a phase claims one.
+
+**B-12 field flow (step 2 of 3, done):** the field and office disconnection and reconnection flows go through Billing's final-bill interface (`recordFieldDisconnection` / `recordFieldReconnection`) from Accounts' service-job consumers (Accounts port `registerServiceJobApplier`, Billing registers it) and from Collections' `recordManual` procedures; the Collections guard still runs first. The work-order captures carry `finalReading` and `dialFound` and the mobile finish screen collects them; `billing.finalBill` gained `turnOffFeeChargeItemCode`. Tests: `packages/api/src/field-final-bill.test.ts`, `disconnection-flow.test.ts`, `apps/mobile/src/lib/work-orders.test.ts`. The month-open review (step 3) is separate.

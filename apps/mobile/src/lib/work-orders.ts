@@ -1,5 +1,6 @@
-import type { WorkOrderOutcome, WorkOrderStatus } from "@flowless/shared-types";
+import { parseDialValue, splitFlags, validateReadingEntry, type WorkOrderOutcome, type WorkOrderStatus } from "@flowless/shared-types";
 import { approxMetres, sortKey, titleCase } from "./format";
+import type { RoundTask } from "./readings";
 import type { AppNode, JobAsset, LatLng, WorkKind, WorkOrder } from "./types";
 
 /* ---------- labels ---------- */
@@ -84,7 +85,22 @@ export type { JobAsset };
 
 /* ---------- completion data (W-03) ---------- */
 
-export type CaptureField = { key: string; label: string; required: boolean; multiline?: boolean; placeholder?: string };
+export type CaptureField = {
+  key: string;
+  label: string;
+  required: boolean;
+  multiline?: boolean;
+  placeholder?: string;
+  /** `text` (default), `select` (one of `options`) or `dial` (a meter dial reading, sent as `{ dial, rollover? }`). */
+  type?: "text" | "select" | "dial";
+  options?: { value: string; label: string }[];
+  hint?: string;
+};
+
+/** The meter dial width assumed when the phone does not know the meter (the round is not cached). */
+const DEFAULT_DIAL_DIGITS = 12;
+/** The "dial went round" answer for a dial field is kept next to it in the same map. */
+export const rolloverKey = (fieldKey: string) => `${fieldKey}.rollover`;
 
 /**
  * The completion data a kind collects. The API lists only that a kind has a capture (`hasCapture`),
@@ -97,19 +113,100 @@ export const CAPTURE_FIELDS: Record<string, CaptureField[]> = {
     { key: "materials", label: "Materials used", required: false, multiline: true, placeholder: "Fittings, lengths of pipe…" },
   ],
   survey: [{ key: "summary", label: "What the survey found", required: true, multiline: true }],
+  // B-12: the final dial is billed with the disconnection; the dial found at reconnection is compared with it.
+  disconnection: [
+    {
+      key: "method",
+      label: "How the supply was cut",
+      required: true,
+      type: "select",
+      options: [
+        { value: "valve_closed", label: "Valve closed" },
+        { value: "line_plugged", label: "Line plugged" },
+        { value: "meter_removed", label: "Meter removed" },
+        { value: "other", label: "Other" },
+      ],
+    },
+    { key: "finalReading", label: "Final dial reading", required: true, type: "dial", hint: "Read the meter before you leave. It is billed with the disconnection." },
+    { key: "notes", label: "Notes", required: false, multiline: true },
+  ],
+  reconnection: [
+    { key: "dialFound", label: "Dial found", required: false, type: "dial", hint: "Read the meter as you found it. A dial that moved since the disconnection is checked by the office." },
+    { key: "notes", label: "Notes", required: false, multiline: true },
+  ],
 };
 
-export function captureProblem(kind: Pick<WorkKind, "key" | "hasCapture"> | undefined, values: Record<string, string>): string | null {
+/** What the phone knows of the meter at the job's service point (the cached reading round), if anything. */
+export type DialContext = Pick<RoundTask, "meter" | "previous" | "history"> | null | undefined;
+
+export type DialCheck =
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      value: number;
+      /** A drop that could be the dial going round: the technician is asked (M-07). */
+      needsRollover: boolean;
+      blocking: string[];
+    };
+
+/**
+ * The same entry checks as a meter reading visit, for a dial captured on a job (a final or found dial). Nothing is refused
+ * beyond what cannot be a number: a doubtful dial is sent and the office reviews it (B-12); "did the dial go round" is the
+ * only question asked.
+ */
+export function checkDial(task: DialContext, text: string, rolloverConfirmed: boolean, now: Date = new Date()): DialCheck {
+  const digits = task?.meter?.dialDigits ?? DEFAULT_DIAL_DIGITS;
+  const parsed = parseDialValue(text, digits);
+  if (!parsed.ok) return parsed;
+  if (!task?.meter) return { ok: true, value: parsed.value, needsRollover: false, blocking: [] };
+  const result = validateReadingEntry({
+    value: parsed.value,
+    readAt: now,
+    dialDigits: digits,
+    purpose: "final",
+    rolloverConfirmed,
+    previous: task.previous,
+    next: null,
+    history: task.history,
+    sameDayDuplicate: false,
+    inClosedPeriod: false,
+  });
+  return { ok: true, value: parsed.value, needsRollover: result.flags.includes("ROLLOVER_CANDIDATE") && !rolloverConfirmed, blocking: splitFlags(result.flags).blocking };
+}
+
+const hasText = (v: string | undefined) => !!v && v.trim() !== "";
+
+export function captureProblem(kind: Pick<WorkKind, "key" | "hasCapture"> | undefined, values: Record<string, string>, dialTask?: DialContext): string | null {
   if (!kind?.hasCapture) return null;
   const fields = CAPTURE_FIELDS[kind.key];
   if (!fields) return "This kind of job collects details the app can't take yet. Finish it on the web.";
   const missing = fields.find((f) => f.required && !values[f.key]?.trim());
-  return missing ? `Fill in: ${missing.label.toLowerCase()}` : null;
+  if (missing) return `Fill in: ${missing.label.toLowerCase()}`;
+  for (const f of fields) {
+    if (f.type === "select" && hasText(values[f.key]) && !f.options?.some((o) => o.value === values[f.key])) return `Choose: ${f.label.toLowerCase()}`;
+    if (f.type === "dial" && hasText(values[f.key])) {
+      const checked = checkDial(dialTask, values[f.key]!, values[rolloverKey(f.key)] === "1");
+      if (!checked.ok) return `${f.label}: ${checked.error}`;
+    }
+  }
+  return null;
 }
 
-export function captureValue(kind: Pick<WorkKind, "key" | "hasCapture"> | undefined, values: Record<string, string>): Record<string, string> | undefined {
+/** The capture as the server's schema takes it: text as trimmed strings, a dial as `{ dial, rollover? }` (left out when empty). */
+export function captureValue(kind: Pick<WorkKind, "key" | "hasCapture"> | undefined, values: Record<string, string>, dialTask?: DialContext): Record<string, unknown> | undefined {
   const fields = kind?.hasCapture ? CAPTURE_FIELDS[kind.key] : undefined;
-  return fields ? Object.fromEntries(fields.map((f) => [f.key, (values[f.key] ?? "").trim()])) : undefined;
+  if (!fields) return undefined;
+  const out: Record<string, unknown> = {};
+  for (const f of fields) {
+    if (f.type === "dial") {
+      if (!hasText(values[f.key])) continue;
+      const checked = checkDial(dialTask, values[f.key]!, values[rolloverKey(f.key)] === "1");
+      if (checked.ok) out[f.key] = { dial: checked.value, ...(values[rolloverKey(f.key)] === "1" ? { rollover: true } : {}) };
+      continue;
+    }
+    out[f.key] = (values[f.key] ?? "").trim();
+  }
+  return out;
 }
 
 /* ---------- ranking ---------- */

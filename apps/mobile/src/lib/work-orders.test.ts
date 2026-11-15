@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { captureProblem, captureValue, dueLabel, finishOutcomes, rankOrders, usesJobBranch } from "./work-orders";
+import { captureProblem, captureValue, checkDial, dueLabel, finishOutcomes, rankOrders, usesJobBranch } from "./work-orders";
 import type { WorkKind, WorkOrder } from "./types";
 
 const order = (over: Partial<WorkOrder>): WorkOrder =>
@@ -47,6 +47,39 @@ describe("finishing", () => {
     expect(captureProblem({ key: "inspection", hasCapture: false }, {})).toBeNull();
     expect(captureValue({ key: "inspection", hasCapture: false }, {})).toBeUndefined();
     expect(captureProblem({ key: "something_new", hasCapture: true }, {})).toMatch(/Finish it on the web/);
+  });
+
+  it("the disconnection form needs the method and the final dial, and sends the dial as an object (B-12)", () => {
+    const kind = { key: "disconnection", hasCapture: true };
+    expect(captureProblem(kind, {})).toBe("Fill in: how the supply was cut");
+    expect(captureProblem(kind, { method: "valve_closed" })).toBe("Fill in: final dial reading");
+    expect(captureProblem(kind, { method: "tap", finalReading: "120" })).toBe("Choose: how the supply was cut");
+    expect(captureProblem(kind, { method: "valve_closed", finalReading: "12.5" })).toMatch(/^Final dial reading: Digits only/);
+    expect(captureProblem(kind, { method: "valve_closed", finalReading: "0120" })).toBeNull();
+    expect(captureValue(kind, { method: "valve_closed", finalReading: " 0120 " })).toEqual({ method: "valve_closed", finalReading: { dial: 120 }, notes: "" });
+    expect(captureValue(kind, { method: "valve_closed", finalReading: "120", "finalReading.rollover": "1", notes: " cut at the valve " })).toEqual({
+      method: "valve_closed",
+      finalReading: { dial: 120, rollover: true },
+      notes: "cut at the valve",
+    });
+  });
+
+  it("the reconnection dial found is optional and left out when empty", () => {
+    const kind = { key: "reconnection", hasCapture: true };
+    expect(captureProblem(kind, {})).toBeNull();
+    expect(captureValue(kind, {})).toEqual({ notes: "" });
+    expect(captureValue(kind, { dialFound: "130" })).toEqual({ dialFound: { dial: 130 }, notes: "" });
+  });
+
+  it("asks whether the dial went round when a final dial drops below the last reading, like reading entry", () => {
+    const task = { meter: { serial: "M1", dialDigits: 5 }, previous: { value: 99_950, readAt: new Date("2026-10-01T08:00:00Z") }, history: [] };
+    const drop = checkDial(task, "20", false, new Date("2026-11-10T08:00:00Z"));
+    expect(drop).toMatchObject({ ok: true, value: 20, needsRollover: true });
+    expect(checkDial(task, "20", true, new Date("2026-11-10T08:00:00Z"))).toMatchObject({ ok: true, needsRollover: false });
+    expect(checkDial(task, "100000", false)).toMatchObject({ ok: false });
+    // Without a cached meter the dial is only checked to be a number.
+    expect(checkDial(null, "20", false)).toMatchObject({ ok: true, value: 20, needsRollover: false });
+    expect(captureValue({ key: "disconnection", hasCapture: true }, { method: "other", finalReading: "20", "finalReading.rollover": "1" }, task)).toMatchObject({ finalReading: { dial: 20, rollover: true } });
   });
 
   it("only GIS kinds work on the job's branch", () => {

@@ -8,8 +8,8 @@ import { useLocation } from "../../../../lib/location";
 import { photosStillNeeded } from "../../../../lib/sync/build";
 import { radius, useTheme } from "../../../../lib/theme";
 import type { LocalFile, WorkOrderOutcome } from "../../../../lib/types";
-import { CAPTURE_FIELDS, captureProblem, finishOutcomes, HOLD_REASONS, kindInfo, OUTCOME_LABEL } from "../../../../lib/work-orders";
-import { useJobs } from "../../../../state/app";
+import { CAPTURE_FIELDS, captureProblem, checkDial, finishOutcomes, HOLD_REASONS, kindInfo, OUTCOME_LABEL, rolloverKey } from "../../../../lib/work-orders";
+import { useJobs, useReadings } from "../../../../state/app";
 
 type Mode = "complete" | "incomplete" | "finalize";
 
@@ -24,6 +24,7 @@ export default function FinishWorkOrder() {
   const router = useRouter();
   const { c } = useTheme();
   const { workOrders, kinds, finishOrder, holdOrder, finalizeOrder } = useJobs();
+  const { tasks: readingTasks } = useReadings();
   const { point, accuracyM, refresh } = useLocation();
   const order = workOrders.find((o) => o.id === id);
 
@@ -56,13 +57,15 @@ export default function FinishWorkOrder() {
   const missingPhotos = mode === "complete" ? photosStillNeeded(info?.evidence, order.photoCount, photoCount) : 0;
   const needsGps = mode === "complete" && !!info?.evidence.gps;
   const fields = info?.hasCapture ? (CAPTURE_FIELDS[info.key] ?? []) : [];
+  // The reading round's task at this service point (when cached) tells the dial width and the last reading (B-12).
+  const dialTask = order.assetId ? readingTasks.find((t) => t.servicePointId === order.assetId) : undefined;
   const noteNeeded = mode === "complete" ? chosen !== "done" : mode === "incomplete" ? reason === "Other" : false;
 
   const issue =
     mode === "complete"
       ? missingPhotos > 0
         ? `Add ${missingPhotos} more photo${missingPhotos === 1 ? "" : "s"} of the work`
-        : captureProblem(info, capture) ?? (noteNeeded && !note.trim() ? "Say what you did or found" : null)
+        : captureProblem(info, capture, dialTask) ?? (noteNeeded && !note.trim() ? "Say what you did or found" : null)
       : mode === "incomplete"
         ? !reason
           ? "Choose a reason"
@@ -82,7 +85,7 @@ export default function FinishWorkOrder() {
     const position = fix?.point ?? point;
     const res =
       mode === "complete"
-        ? finishOrder(order.id, { outcome: chosen, note: note.trim(), files, submit, capture, position })
+        ? finishOrder(order.id, { outcome: chosen, note: note.trim(), files, submit, capture, dialTask, position })
         : mode === "incomplete"
           ? holdOrder(order.id, { reason: reason!, note: note.trim(), files })
           : finalizeOrder(order.id, { outcome: chosen, note: note.trim() });
@@ -153,17 +156,56 @@ export default function FinishWorkOrder() {
           )}
 
           {mode === "complete" &&
-            fields.map((f) => (
-              <Field
-                key={f.key}
-                label={f.required ? f.label : `${f.label} (optional)`}
-                value={capture[f.key] ?? ""}
-                onChangeText={(t) => setCapture((prev) => ({ ...prev, [f.key]: t }))}
-                multiline={f.multiline}
-                placeholder={f.placeholder}
-                maxLength={2000}
-              />
-            ))}
+            fields.map((f) => {
+              const label = f.required ? f.label : `${f.label} (optional)`;
+              if (f.type === "select") {
+                return (
+                  <View key={f.key} style={{ gap: 8 }}>
+                    <Text v="small" bold>
+                      {label}
+                    </Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                      {f.options?.map((o) => (
+                        <Chip key={o.value} label={o.label} active={capture[f.key] === o.value} onPress={() => setCapture((prev) => ({ ...prev, [f.key]: o.value }))} />
+                      ))}
+                    </View>
+                  </View>
+                );
+              }
+              if (f.type === "dial") {
+                const text = capture[f.key] ?? "";
+                const rolled = capture[rolloverKey(f.key)] === "1";
+                const checked = text.trim() === "" ? null : checkDial(dialTask, text, rolled);
+                return (
+                  <View key={f.key} style={{ gap: 10 }}>
+                    <Field
+                      label={label}
+                      value={text}
+                      onChangeText={(t) => setCapture((prev) => ({ ...prev, [f.key]: t }))}
+                      keyboardType="number-pad"
+                      placeholder={dialTask?.meter ? `${dialTask.meter.dialDigits}-digit dial` : "The number on the dial"}
+                      maxLength={15}
+                      hint={f.hint}
+                      error={checked && !checked.ok ? checked.error : undefined}
+                    />
+                    {checked?.ok && (checked.needsRollover || rolled) && (
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radius["2xl"], borderWidth: 1, borderColor: c.border, backgroundColor: c.card, paddingHorizontal: 16, minHeight: 64 }}>
+                        <View style={{ flex: 1 }}>
+                          <Text>Did the dial go round past zero?</Text>
+                          <Text v="small" tone="muted">
+                            This is lower than the last reading.
+                          </Text>
+                        </View>
+                        <Switch value={rolled} onValueChange={(v) => setCapture((prev) => ({ ...prev, [rolloverKey(f.key)]: v ? "1" : "" }))} accessibilityLabel="The dial went round past zero" />
+                      </View>
+                    )}
+                  </View>
+                );
+              }
+              return (
+                <Field key={f.key} label={label} value={capture[f.key] ?? ""} onChangeText={(t) => setCapture((prev) => ({ ...prev, [f.key]: t }))} multiline={f.multiline} placeholder={f.placeholder} maxLength={2000} />
+              );
+            })}
 
           {mode !== "finalize" && (
             <AttachmentPicker

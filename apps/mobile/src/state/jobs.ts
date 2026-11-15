@@ -5,7 +5,7 @@ import type { Abilities } from "../lib/permissions";
 import { finishOps, photosStillNeeded, uploadOps } from "../lib/sync/build";
 import type { Op } from "../lib/sync/ops";
 import type { AppNode, JobAsset, LatLng, LocalFile, WorkKind, WorkOrder, WorkOrderOutcome } from "../lib/types";
-import { captureProblem, captureValue, jobProgress, kindInfo, toGeoPoint } from "../lib/work-orders";
+import { captureProblem, captureValue, type DialContext, jobProgress, kindInfo, toGeoPoint } from "../lib/work-orders";
 import type { Enqueue } from "./sync";
 import { useActions } from "./use-actions";
 
@@ -28,6 +28,8 @@ export type FinishInput = {
   submit: boolean;
   /** The kind's completion data (W-03). */
   capture?: Record<string, string>;
+  /** The reading round's task at the job's service point, when the phone has it: a captured dial is checked against its meter. */
+  dialTask?: DialContext;
   /** Where the work was done, required by kinds with GPS evidence (W-02). */
   position?: LatLng | null;
 };
@@ -136,7 +138,7 @@ export function useJobsState(deps: { userId: string; abilities: Abilities; nodes
     const missing = photosStillNeeded(kind?.evidence, o.photoCount, photos);
     if (missing > 0) return fail(`Add ${missing} more photo${missing === 1 ? "" : "s"} of the work`);
     if (kind?.evidence.gps && !c.position) return fail("This kind of job needs your GPS position. Turn on location and try again.");
-    const problem = captureProblem(kind, c.capture ?? {});
+    const problem = captureProblem(kind, c.capture ?? {}, c.dialTask);
     if (problem) return fail(problem);
 
     const at = now();
@@ -153,7 +155,7 @@ export function useJobsState(deps: { userId: string; abilities: Abilities; nodes
         workOrderId: id,
         occurredAt: at,
         ...(c.position ? { position: toGeoPoint(c.position) } : {}),
-        action: { type: c.submit ? "submit" : "complete", outcome: c.outcome, note: c.note, ...(captureValue(kind, c.capture ?? {}) ? { capture: captureValue(kind, c.capture ?? {}) } : {}) },
+        action: { type: c.submit ? "submit" : "complete", outcome: c.outcome, note: c.note, ...(captureValue(kind, c.capture ?? {}, c.dialTask) ? { capture: captureValue(kind, c.capture ?? {}, c.dialTask) } : {}) },
       },
     };
     enqueue({ kind: "workorder", assetId: null, workOrderId: id, title: c.submit ? "Sent for approval" : "Job completed", assetName: o.title, detail: o.code }, finishOps(transition, c.files.map(toUploadSpec)), undefined, "success");
