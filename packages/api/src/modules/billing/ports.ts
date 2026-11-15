@@ -6,6 +6,7 @@ import {
   activationSetting,
   registerBalanceTransfer,
   registerGateSource,
+  registerServiceJobApplier,
   registerTerminationCheck,
   type BalanceTransfer,
   type GateSource,
@@ -14,6 +15,7 @@ import {
 import { registerReadingBillingFacts } from "../metering";
 import { registerClosedPeriodSource, type ClosedPeriodSource } from "../tariffs";
 import { readingBillingFacts } from "./correction-needed";
+import { applyFieldJob } from "./final-field";
 import { lockAccount, transactionKeyed } from "./post";
 import { accountBalance } from "./reads";
 import { organizationCurrency, todayOf } from "./usage";
@@ -135,6 +137,8 @@ export function registerPorts(): void {
   registerGateSource("payment_threshold", paymentThresholdSource, { requires: ["billing"] });
   registerBalanceTransfer(balanceTransfer, { requires: ["billing"] });
   registerClosedPeriodSource(closedPeriodSource);
+  // B-12: a completed field disconnection or reconnection is applied by Billing (final dial, final bill, status) instead of Accounts alone.
+  registerServiceJobApplier(applyFieldJob, { requires: ["billing"] });
   // Phase 9 P4: Metering asks whether a reading's period was billed (for the disagreement case and its outcome).
   registerReadingBillingFacts(readingBillingFacts, { requires: ["billing", "metering"] });
 }

@@ -14,8 +14,8 @@ import { notify } from "../../kernel/notification-store";
 import { isUniqueViolation } from "../../kernel/pg-errors";
 import { organizationCurrencyOf } from "../../kernel/report-run";
 import type { WorkRegistry } from "../../kernel/work";
-import { accountContacts, runStatusCommand, servicePointsOf, type ServiceJobCompletion, type ServiceJobDecision, type Viewer } from "../accounts";
-import { overdueArrears, postOneOffCharge } from "../billing";
+import { accountContacts, servicePointsOf, type ServiceJobCompletion, type ServiceJobDecision, type Viewer } from "../accounts";
+import { overdueArrears, postOneOffCharge, recordFieldDisconnection, recordFieldReconnection } from "../billing";
 import { raiseWorkOrder, workOrderStatusChanged } from "../work-orders";
 import { todayOf } from "./common";
 import type { DisconnectionEntry } from "./disconnection";
@@ -184,7 +184,7 @@ export async function raiseDisconnectionJobs(env: UserActionEnv, work: WorkRegis
 }
 
 /** The office confirms a disconnection itself (Work Orders off, or the crew is not needed): Accounts' command runs now. */
-export async function recordManualDisconnection(env: UserActionEnv, viewer: Viewer, input: { taskId: string; reason: string; id?: string | undefined }) {
+export async function recordManualDisconnection(env: UserActionEnv, viewer: Viewer, input: { taskId: string; reason: string; id?: string | undefined; dial?: number | undefined; rollover?: boolean | undefined }) {
   const task = await getTask(env.tx, input.taskId, true);
   if (task.action !== "disconnection_list" || !isOpen(task.status)) throw refuse("That task is not an open entry on the disconnection list");
   const open = await findOpen(env.tx, task.accountId, "disconnection");
@@ -193,12 +193,21 @@ export async function recordManualDisconnection(env: UserActionEnv, viewer: View
   if (hold.exclusions.length || !hold.owing) throw refuse(`This account may not be disconnected: ${holdMessage(hold)}`);
   const commandId = input.id ?? derivedId(`office-disconnection:${task.id}`);
   const request = await insertRequest(env, { kind: "disconnection", mode: "office", accountId: task.accountId, taskId: task.id, reason: input.reason });
-  const result = await runStatusCommand(env, viewer, { id: commandId, accountId: task.accountId, kind: "disconnect_service", reason: input.reason, reasonCode: "office_disconnection" });
+  // Billing is always licensed with Collections: the final dial, the final bill (or the pending item) and the status are one step (B-12).
+  const result = await recordFieldDisconnection(env, viewer, {
+    id: commandId,
+    accountId: task.accountId,
+    ...(input.dial !== undefined ? { dial: input.dial } : {}),
+    ...(input.rollover !== undefined ? { rollover: input.rollover } : {}),
+    occurredAt: new Date(),
+    reason: input.reason,
+    reasonCode: "office_disconnection",
+  });
   await closeRequest(env.tx, request.id, "executed", null);
   await closeTask(env, task.id, "completed", "disconnected", `Disconnected by the office: ${input.reason}`);
   await env.audit({ action: "collections.disconnection_record", subjectType: "collections_task", subjectId: task.id, after: { accountId: task.accountId, reason: input.reason } });
   await sendNotice(env.tx, env.organizationId, task.accountId, "collections.disconnection_executed", `collections:disconnected:${request.id}`);
-  return { requestId: request.id, account: result.account };
+  return { requestId: request.id, finalBill: result.outcome, pendingFinalBillId: result.pending?.id ?? null, finalBillDocumentId: result.finalBillDocumentId };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -236,17 +245,17 @@ export async function raiseReconnectionJob(env: UserActionEnv, work: WorkRegistr
   return { requestId: request.id, workOrderId: job.id, workOrderCode: job.code, replayed: false };
 }
 
-export async function recordManualReconnection(env: UserActionEnv, viewer: Viewer, input: { accountId: string; reason: string; id?: string | undefined }) {
+export async function recordManualReconnection(env: UserActionEnv, viewer: Viewer, input: { accountId: string; reason: string; id?: string | undefined; dial?: number | undefined }) {
   const problem = await reconnectionProblem(env.tx, input.accountId);
   if (problem) throw refuse(problem);
   const open = await findOpen(env.tx, input.accountId, "reconnection");
   if (open) throw refuse(`A reconnection job (${open.workOrderCode ?? "office"}) is already open for this account`, "CONFLICT");
   const request = await insertRequest(env, { kind: "reconnection", mode: "office", accountId: input.accountId, reason: input.reason });
-  const result = await runStatusCommand(env, viewer, { id: input.id ?? derivedId(`office-reconnection:${request.id}`), accountId: input.accountId, kind: "reconnect_service", reason: input.reason, reasonCode: "office_reconnection" });
+  const result = await recordFieldReconnection(env, viewer, { id: input.id ?? derivedId(`office-reconnection:${request.id}`), accountId: input.accountId, ...(input.dial !== undefined ? { dial: input.dial } : {}), reason: input.reason, reasonCode: "office_reconnection" });
   await closeRequest(env.tx, request.id, "executed", null);
   await afterReconnection(env.tx, env.organizationId, input.accountId, request.id, env.actor.userId);
   await env.audit({ action: "collections.reconnection_record", subjectType: "account", subjectId: input.accountId, after: { reason: input.reason } });
-  return { requestId: request.id, account: result.account };
+  return { requestId: request.id, account: result.account, movedBy: result.movedBy, supersededFinalBill: result.supersededFinalBill };
 }
 
 async function afterReconnection(tx: Transaction, organizationId: string, accountId: string, requestId: string, ownerUserId: string | null) {

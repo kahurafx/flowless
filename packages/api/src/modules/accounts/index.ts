@@ -121,4 +121,4 @@ export function registerKernel(kernel: KernelRegistrar) {
 }
 
 // Disconnection and reconnection jobs (D-03): Collections registers the guard that decides whether a finished job still applies.
-export { registerServiceJobGuard, WORK_ORDER_DISCONNECTION, WORK_ORDER_RECONNECTION, type ServiceJobCompletion, type ServiceJobDecision, type ServiceJobGuard } from "./service-jobs";
+export { registerServiceJobGuard, registerServiceJobApplier, type ServiceJobApplication, type ServiceJobApplier, WORK_ORDER_DISCONNECTION, WORK_ORDER_RECONNECTION, type ServiceJobCompletion, type ServiceJobDecision, type ServiceJobGuard } from "./service-jobs";

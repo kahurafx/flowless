@@ -154,7 +154,7 @@ export async function billFinal(env: UserActionEnv, input: FinalCore) {
   return { bill, finalReadingId, period };
 }
 
-export async function disconnect(env: UserActionEnv, viewer: Viewer, input: z.infer<typeof disconnectInput>) {
+export async function disconnect(env: UserActionEnv, viewer: Viewer | null, input: z.infer<typeof disconnectInput>) {
   const done = await billFinal(env, input);
   const { bill, finalReadingId } = done;
   const result = await runStatusCommand(env, viewer, {
@@ -229,7 +229,10 @@ async function postSupersededFee(env: UserActionEnv, item: PendingView): Promise
   }
 }
 
-export async function reconnect(env: UserActionEnv, viewer: Viewer, input: z.infer<typeof reconnectInput>, options: ReconnectOptions = {}) {
+/** The field flow may have no dial found; the office command always has one. */
+export type ReconnectCommand = Omit<z.infer<typeof reconnectInput>, "dial"> & { dial?: number | undefined };
+
+export async function reconnect(env: UserActionEnv, viewer: Viewer | null, input: ReconnectCommand, options: ReconnectOptions = {}) {
   const { tx } = env;
   await lockAccount(tx, input.accountId);
   const facts = await chargesApplyingTo(tx, input.accountId);
@@ -278,7 +281,7 @@ export async function reconnect(env: UserActionEnv, viewer: Viewer, input: z.inf
   let outcomeKind: "reconnected" | "suspected_illegal_consumption" = "reconnected";
   let movedBy = 0;
   let revenueCase: CaseView | null = null;
-  if (finalDial !== undefined && finalPeriod !== undefined) {
+  if (finalDial !== undefined && finalPeriod !== undefined && input.dial !== undefined) {
     const engine = {
       ...newAccount({ status: "DISCONNECTED" }),
       readings: [{ id: 1, period: finalPeriod, kind: "actual" as const, dial: finalDial, voided: false, flags: [] }],

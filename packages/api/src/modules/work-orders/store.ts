@@ -480,6 +480,7 @@ export async function announceCompletion(
     areaId: order.areaId,
     routeId: order.routeId,
     capture: await captureOf(ctx.tx, order.id),
+    completedAt: new Date().toISOString(),
     ...c,
   };
   await ctx.publish(workOrderCompleted, payload);

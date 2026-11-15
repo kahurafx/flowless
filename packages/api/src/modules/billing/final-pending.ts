@@ -7,7 +7,7 @@ import { regionalSetting } from "../../kernel/regional";
 import { runStatusCommand, servicePointsOf, type Viewer } from "../accounts";
 import { currentMeterOf, recordFinalReading } from "../metering";
 import { chargeItemByCode } from "../tariffs";
-import { billFinal, disconnect, FinalBillBlocked, reconnect, type reconnectInput } from "./disconnections";
+import { billFinal, disconnect, FinalBillBlocked, reconnect, type ReconnectCommand } from "./disconnections";
 import { derivedId } from "./derived-id";
 import { finalKey } from "./final";
 import { closePending, openPending, pendingById, pendingForEvent, type PendingView } from "./final-queue";
@@ -50,7 +50,7 @@ export type FieldDisconnectionResult = {
   finalReadingId: string | null;
 };
 
-export async function recordFieldDisconnection(env: UserActionEnv, viewer: Viewer, raw: FieldDisconnectionInput): Promise<FieldDisconnectionResult> {
+export async function recordFieldDisconnection(env: UserActionEnv, viewer: Viewer | null, raw: FieldDisconnectionInput): Promise<FieldDisconnectionResult> {
   const input = fieldDisconnectionInput.parse(raw);
   const { tx } = env;
   await lockAccount(tx, input.accountId);
@@ -65,10 +65,13 @@ export async function recordFieldDisconnection(env: UserActionEnv, viewer: Viewe
     return { outcome: "pending", replayed: true, pending: earlier, finalBillDocumentId: earlier.documentId, finalReadingId: earlier.readingId };
   }
 
-  const feeItem = input.turnOffFeeChargeItemCode ? await chargeItemByCode(tx, env.organizationId, input.turnOffFeeChargeItemCode, await todayOf(tx)) : null;
-  const feeMissing = !!input.turnOffFeeChargeItemCode && !feeItem;
+  const finalSetting = (await readSetting(tx, finalBillSetting)).value;
+  // The fee code the caller names, else the organization's (billing.finalBill turnOffFeeChargeItemCode).
+  const feeCode = input.turnOffFeeChargeItemCode ?? finalSetting.turnOffFeeChargeItemCode ?? undefined;
+  const feeItem = feeCode ? await chargeItemByCode(tx, env.organizationId, feeCode, await todayOf(tx)) : null;
+  const feeMissing = !!feeCode && !feeItem;
   const billedBefore = !!(await documentByKey(tx, finalKey(input.id)));
-  const timing = (await readSetting(tx, finalBillSetting)).value.timing;
+  const timing = finalSetting.timing;
   // A final bill that already exists is a replay of the atomic path, whatever the timing is now.
   const decision = billedBefore ? ({ mode: "atomic" } as const) : decideFinalBill({ timing, hasDial: input.dial !== undefined });
 
@@ -102,7 +105,7 @@ export async function recordFieldDisconnection(env: UserActionEnv, viewer: Viewe
     }
   } else if (decision.mode === "atomic") {
     reason = "other";
-    detail = `The turn-off fee item "${input.turnOffFeeChargeItemCode}" was not found`;
+    detail = `The turn-off fee item "${feeCode}" was not found`;
   } else {
     reason = decision.reason;
     detail = reason === "review_mode" ? "Final bills wait for review (billing.finalBill timing)" : "The crew gave no final dial";
@@ -138,14 +141,14 @@ export async function recordFieldDisconnection(env: UserActionEnv, viewer: Viewe
     readingId: readingId ?? undefined,
     reason,
     detail,
-    data: { turnOffFeeChargeItemCode: input.turnOffFeeChargeItemCode ?? null, turnOffFeeChargeItemId: feeItem?.item.id ?? null, ...(heldCode ? { heldCode } : {}) },
+    data: { turnOffFeeChargeItemCode: feeCode ?? null, turnOffFeeChargeItemId: feeItem?.item.id ?? null, ...(heldCode ? { heldCode } : {}) },
     occurredAt: input.occurredAt,
   });
   return { outcome: "pending", replayed: command.replayed && opened.replayed, pending: opened.item, finalBillDocumentId: null, finalReadingId: readingId };
 }
 
 /** A completed field reconnection. Same as the office command, but never refused because of Billing (the supply is already back). */
-export function recordFieldReconnection(env: UserActionEnv, viewer: Viewer, input: z.infer<typeof reconnectInput>) {
+export function recordFieldReconnection(env: UserActionEnv, viewer: Viewer | null, input: ReconnectCommand) {
   return reconnect(env, viewer, input, { lenient: true });
 }
 

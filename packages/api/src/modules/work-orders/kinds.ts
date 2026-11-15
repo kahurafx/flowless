@@ -29,13 +29,19 @@ export const meterChangeCapture = z.object({
 /** How the supply was cut (D-03). Outcome `done` of the job means it was; anything else means it was not. */
 export const disconnectionCapture = z.object({
   method: z.enum(["valve_closed", "line_plugged", "meter_removed", "other"]),
-  /** The dial when the supply was cut, for the final bill. */
-  finalReading: dial.optional(),
+  /**
+   * The dial when the supply was cut, for the final bill (B-12): a number, or the dial with the technician's
+   * confirmation that it went round. The app sends the object. Missing for a metered account does not block the
+   * completion; Billing records the final bill as pending (no dial).
+   */
+  finalReading: z.union([dial, z.object({ dial, rollover: z.boolean().optional() })]).optional(),
   notes: z.string().trim().max(2000).default(""),
 });
 
 export const reconnectionCapture = z.object({
-  /** The dial found when the supply was restored. */
+  /** The dial found when the supply was restored (B-12): a moved dial opens a suspected illegal consumption case. */
+  dialFound: z.union([dial, z.object({ dial, rollover: z.boolean().optional() })]).optional(),
+  /** The first version of this capture called it `reading`; still accepted. */
   reading: dial.optional(),
   notes: z.string().trim().max(2000).default(""),
 });

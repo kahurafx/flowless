@@ -9,6 +9,8 @@ import { defineSetting } from "../../kernel/config-store";
  */
 export const finalBillSchema = z.object({
   timing: z.enum(["immediate", "review"]).default("immediate"),
+  /** Tariffs charge item code of the turn-off fee, charged with the final bill (or, when superseded, once on reconnection). Null: no fee. */
+  turnOffFeeChargeItemCode: z.string().trim().min(1).max(60).nullable().default(null),
 });
 export type FinalBillSetting = z.infer<typeof finalBillSchema>;
 

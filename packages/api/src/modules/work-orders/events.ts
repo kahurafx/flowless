@@ -62,6 +62,8 @@ export const workOrderCompletedSchema = z.object({
   approvedByUserId: z.uuid().nullable(),
   finalized: z.boolean(),
   capture: z.unknown().nullable(),
+  /** When the completion was announced (ISO). A consumer that dates a record by it (the final reading) stays stable on replay. Absent on events published before this field. */
+  completedAt: z.string().optional(),
 });
 export type WorkOrderCompleted = z.infer<typeof workOrderCompletedSchema>;
 export const workOrderCompleted = defineEvent("work_order.completed", workOrderCompletedSchema);

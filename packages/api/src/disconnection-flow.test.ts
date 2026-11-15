@@ -291,7 +291,8 @@ describe("the office path with Work Orders unlicensed (D-03)", () => {
     await expectCode(env.clerk().collections.disconnection.recordManual({ taskId: task.id, reason: "Office" }), "FORBIDDEN");
 
     const result = await col().disconnection.recordManual({ taskId: task.id, reason: "Visited by the collector; valve closed" });
-    expect(result.account.serviceStatus).toBe("DISCONNECTED");
+    expect(await serviceStatus(a.id)).toBe("DISCONNECTED");
+    expect(result.finalBill).toBe("pending");
     expect((await requestsOf(a.id))[0]).toMatchObject({ mode: "office", result: "executed", reason: "Visited by the collector; valve closed" });
     expect((await col().tasks.get({ id: task.id })).events.at(-1)).toMatchObject({ outcome: "disconnected" });
     // The same task cannot be disconnected twice.
@@ -301,6 +302,19 @@ describe("the office path with Work Orders unlicensed (D-03)", () => {
     await pay(a.id, await balance(a.id));
     const back = await col().reconnection.recordManual({ accountId: a.id, reason: "Paid in full at the office" });
     expect(back.account.serviceStatus).toBe("CONNECTED");
+  });
+
+  it("accepts the final dial (and the dial found) through Billing's final-bill interface (B-12)", async () => {
+    const { a, task } = await overdue();
+    const done = await col().disconnection.recordManual({ taskId: task.id, reason: "Closed at the valve", dial: 120 });
+    expect(await serviceStatus(a.id)).toBe("DISCONNECTED");
+    // This account has no tariff category, so Billing cannot price the final bill: it waits in the queue, the supply is cut either way.
+    expect(done.finalBill).toBe("pending");
+    expect(done.pendingFinalBillId).toBeTruthy();
+    await pay(a.id, await balance(a.id));
+    const back = await col().reconnection.recordManual({ accountId: a.id, reason: "Paid", dial: 120 });
+    expect(back.movedBy).toBe(0);
+    expect(await serviceStatus(a.id)).toBe("CONNECTED");
   });
 
   it("re-checks exclusions for the office as well, and exports the list for printing", async () => {

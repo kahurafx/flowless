@@ -29,6 +29,8 @@ const step = { eventId: z.uuid().optional() };
 /** `cleared` and `superseded` are the system's closing reasons. */
 const staffOutcome = z.enum(["paid", "promised", "unreachable", "refused", "disputed", "no_action", "other"]);
 const text = z.string().trim().min(1).max(500);
+/** The final dial (or the dial found) of a metered account (B-12); without a final dial the final bill waits in Billing's pending queue. */
+const dial = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
 /**
  * The Collections router (D-01, D-02), mounted at `collections`. Tasks are worked step by step (every step a
@@ -109,14 +111,14 @@ export const createCollectionsRouter = (work: WorkRegistry) => router({
       .mutation(({ ctx, input }) => raiseDisconnectionJobs(procedureEnv(ctx), work, input)),
     /** The office confirms a disconnection itself (Work Orders off, or no visit needed): Accounts' command runs at once. */
     recordManual: office
-      .input(z.object({ taskId: z.uuid(), reason: text, id: z.uuid().optional() }))
+      .input(z.object({ taskId: z.uuid(), reason: text, id: z.uuid().optional(), dial: dial.optional(), rollover: z.boolean().optional() }))
       .mutation(({ ctx, input }) => recordManualDisconnection(procedureEnv(ctx), ctx.viewer, input)),
   }),
 
   reconnection: router({
     /** Raises a reconnection job once the arrears are paid or a commitment is in good standing. */
     raise: p.manage.input(z.object({ accountId: z.uuid(), note: text.optional(), assigneeId: z.uuid().nullable().optional() })).mutation(({ ctx, input }) => raiseReconnectionJob(procedureEnv(ctx), work, input)),
-    recordManual: office.input(z.object({ accountId: z.uuid(), reason: text, id: z.uuid().optional() })).mutation(({ ctx, input }) => recordManualReconnection(procedureEnv(ctx), ctx.viewer, input)),
+    recordManual: office.input(z.object({ accountId: z.uuid(), reason: text, id: z.uuid().optional(), dial: dial.optional() })).mutation(({ ctx, input }) => recordManualReconnection(procedureEnv(ctx), ctx.viewer, input)),
   }),
 
   disputes: router({
