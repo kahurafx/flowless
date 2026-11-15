@@ -20,6 +20,7 @@ export const EXCEPTION_TYPES = [
   "DATA_QUALITY",
   "CORRECTION_NEEDED",
   "REVENUE_CASE",
+  "FINAL_BILL_PENDING",
   "WEBHOOK_FAILURE",
   // P-08 daily reconciliation (Payments).
   "MISSED_CALLBACK",

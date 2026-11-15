@@ -10,6 +10,7 @@ import { billingReports } from "./reports";
 import { billingCycleSetting, billingReviewSetting } from "./cycle-settings";
 import { paymentPolicySetting } from "./allocation";
 import { billingPolicySetting as policy } from "./settings";
+import { finalBillSetting } from "./final-timing";
 
 /*
  * The Billing module's published interface (NF-30): what `root.ts` and the kernel registries
@@ -32,7 +33,12 @@ export { reviewBucket, sampleSelection } from "./cycle-review";
 // B-15: the period a closed cycle locks, for a module that must refuse or flag a posting into it.
 export { assertPeriodOpen, lockingCycle, monthsCovered } from "./period-lock";
 // B-12, B-14, B-19: disconnection, corrections and revenue-protection cases.
-export { disconnect, reconnect, derivedId } from "./disconnections";
+export { disconnect, reconnect, derivedId, FinalBillBlocked } from "./disconnections";
+// B-12: the field flow's published entry points and the pending queue (billing.finalBill timing).
+export { recordFieldDisconnection, recordFieldReconnection, fieldDisconnectionInput, type FieldDisconnectionInput, type FieldDisconnectionResult } from "./final-pending";
+export { decideFinalBill, finalBillSchema, finalBillSetting, type FinalBillSetting } from "./final-timing";
+export { finalBillPending, finalBillResolved } from "./events";
+export { listPending as listFinalBillsPending, pendingForEvent as finalBillPendingForEvent, type PendingStatus as FinalBillPendingStatus, type PendingView as FinalBillPendingView } from "./final-queue";
 export { correctionPath, correctionSettings, graceEnd, isLargeDeviation, renderTemplate } from "./correction-policy";
 export { proposeCorrection, postCorrection } from "./corrections";
 export { openCase, revenueProtectionSetting } from "./cases";
@@ -93,6 +99,7 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(billingReviewSetting);
   kernel.setting(correctionSettings);
   kernel.setting(revenueProtectionSetting);
+  kernel.setting(finalBillSetting);
   kernel.approval(adjustmentKind);
   kernel.approval(correctionKind);
   kernel.consumer(correctionNeededOnRecorded);

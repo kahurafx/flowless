@@ -2,7 +2,6 @@ import { reconnect as engineReconnect, newAccount } from "@flowless/billing-engi
 import { document, documentLine } from "@flowless/db/schema/billing";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { UserActionEnv } from "../../kernel/action-env";
 import { readSetting } from "../../kernel/config-store";
@@ -12,6 +11,10 @@ import { chargesApplyingTo, runStatusCommand, servicePointsOf, type Viewer } fro
 import { currentMeterOf, readingsFor, recordFinalReading } from "../metering";
 import { invoiceTypeIdByCode } from "../tariffs";
 import { openCase, type CaseView } from "./cases";
+import { derivedId } from "./derived-id";
+import { closePending, openForAccount, supersededBy, turnOffFeeKey, type PendingView } from "./final-queue";
+import { postOneOffCharge, type OneOffChargeResult } from "./one-off";
+import { raiseException } from "../../kernel/exception-store";
 import { finalInputSchema, issueFinal } from "./final";
 import { lockAccount } from "./post";
 import { analyseReadings, periodOfInstant, type RunReading } from "./run-input";
@@ -35,10 +38,15 @@ import { readingFactSchema, todayOf } from "./usage";
  * them.
  */
 
-/** A stable uuid from the disconnection event id, for the reading and the case. */
-export function derivedId(seed: string): string {
-  const h = createHash("sha256").update(seed).digest("hex");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+export { derivedId };
+
+/** Why the final bill could not be made with the disconnection (B-12). The supply status is never held back by it. */
+export type BlockedReason = "no_dial" | "reading_blocked" | "held_bill" | "other";
+
+export class FinalBillBlocked extends TRPCError {
+  constructor(readonly reason: BlockedReason, message: string, code: "PRECONDITION_FAILED" | "BAD_REQUEST" = "PRECONDITION_FAILED", readonly heldCode?: string) {
+    super({ code, message });
+  }
 }
 
 const refuse = (message: string, code: "PRECONDITION_FAILED" | "BAD_REQUEST" | "NOT_FOUND" = "PRECONDITION_FAILED") => new TRPCError({ code, message });
@@ -63,16 +71,29 @@ export const disconnectInput = z.object({
   readings: z.array(readingFactSchema).max(60).default([]),
 });
 
-export async function disconnect(env: UserActionEnv, viewer: Viewer, input: z.infer<typeof disconnectInput>) {
+/** What the final bill needs from the event. */
+export interface FinalCore {
+  id: string;
+  accountId: string;
+  servicePointId?: string | undefined;
+  dial?: number | undefined;
+  rollover?: boolean | undefined;
+  readAt?: Date | undefined;
+  turnOffFeeChargeItemId?: string | undefined;
+  invoiceTypeId?: string | undefined;
+  readings: z.infer<typeof readingFactSchema>[];
+  /** The Metering reading id is derived from this (default `final-reading:<id>`); a corrected dial needs its own. */
+  readingSeed?: string | undefined;
+}
+
+export async function finalContext(env: UserActionEnv, input: Pick<FinalCore, "accountId" | "servicePointId" | "readAt" | "invoiceTypeId">) {
   const { tx } = env;
-  await lockAccount(tx, input.accountId);
   const facts = await chargesApplyingTo(tx, input.accountId);
   if (!facts) throw refuse("Account not found", "NOT_FOUND");
-  if (!facts.categoryId) throw refuse("The account has no tariff category");
+  if (!facts.categoryId) throw new FinalBillBlocked("other", "The account has no tariff category");
   const policy = (await readSetting(tx, billingPolicySetting)).value;
   const invoiceTypeId = input.invoiceTypeId ?? (await invoiceTypeIdByCode(tx, env.organizationId, policy.usageInvoiceTypeCode));
-  if (!invoiceTypeId) throw refuse(`No invoice type with code "${policy.usageInvoiceTypeCode}" (billing.policy usageInvoiceTypeCode)`);
-
+  if (!invoiceTypeId) throw new FinalBillBlocked("other", `No invoice type with code "${policy.usageInvoiceTypeCode}" (billing.policy usageInvoiceTypeCode)`);
   const tz = (await readSetting(tx, regionalSetting)).value.timeZone;
   const metering = (await loadEntitlements(tx)).includes("metering");
   const points = await servicePointsOf(tx, input.accountId);
@@ -80,18 +101,30 @@ export async function disconnect(env: UserActionEnv, viewer: Viewer, input: z.in
   if (input.servicePointId && !point) throw refuse("That service point does not belong to the account", "NOT_FOUND");
   const meter = metering && point ? await currentMeterOf(tx, point.servicePointId) : null;
   const readAt = input.readAt ?? new Date();
-  const period = periodOfInstant(readAt, tz);
+  return { facts, policy, invoiceTypeId, tz, point, meter, readAt, period: periodOfInstant(readAt, tz) };
+}
+
+/**
+ * The final reading (metered) and the final bill, without the status command. Throws `FinalBillBlocked` when the
+ * bill cannot be made; the caller decides whether that stops the disconnection (the office command) or only queues
+ * the bill (the field flow).
+ */
+export async function billFinal(env: UserActionEnv, input: FinalCore) {
+  const { tx } = env;
+  await lockAccount(tx, input.accountId);
+  const c = await finalContext(env, input);
+  const { facts, invoiceTypeId, tz, point, meter, readAt, period } = c;
 
   if (input.dial === undefined) {
-    throw refuse(meter ? "A metered account needs its final reading to be disconnected (B-12)" : "Give the final dial reading", "BAD_REQUEST");
+    throw new FinalBillBlocked("no_dial", meter ? "A metered account needs its final reading to be disconnected (B-12)" : "Give the final dial reading", "BAD_REQUEST");
   }
 
   let readings = input.readings;
   let finalReadingId: string | null = null;
   if (meter && point) {
-    const recorded = await recordFinalReading(env, { id: derivedId(`final-reading:${input.id}`), meterId: meter.meterId, value: input.dial, readAt, ...(input.rollover !== undefined ? { rolloverConfirmed: input.rollover } : {}) });
+    const recorded = await recordFinalReading(env, { id: derivedId(input.readingSeed ?? `final-reading:${input.id}`), meterId: meter.meterId, value: input.dial, readAt, ...(input.rollover !== undefined ? { rolloverConfirmed: input.rollover } : {}) });
     if (!recorded.reading.cleared) {
-      throw refuse(`The final reading was refused: ${recorded.reading.flags.join(", ") || "flagged"}. Check the dial, or confirm a rollover, and send it again.`);
+      throw new FinalBillBlocked("reading_blocked", `The final reading was refused: ${recorded.reading.flags.join(", ") || "flagged"}. Check the dial, or confirm a rollover, and send it again.`);
     }
     finalReadingId = recorded.reading.id;
     const views = await readingsFor(tx, { servicePointId: point.servicePointId, validOnly: true, actualOnly: true, limit: 200 });
@@ -115,10 +148,15 @@ export async function disconnect(env: UserActionEnv, viewer: Viewer, input: z.in
       ...(input.turnOffFeeChargeItemId ? { turnOffFeeChargeItemId: input.turnOffFeeChargeItemId } : {}),
     }),
   );
-  if (bill.outcome === "held") throw refuse(`The final bill is held (${bill.code}): ${bill.message}`);
-  if (bill.outcome === "skipped" || bill.outcome === "duplicate" || bill.outcome === "none") throw refuse("The final bill could not be made for this period");
+  if (bill.outcome === "held") throw new FinalBillBlocked("held_bill", `The final bill is held (${bill.code}): ${bill.message}`, "PRECONDITION_FAILED", bill.code);
+  if (bill.outcome === "skipped" || bill.outcome === "duplicate" || bill.outcome === "none") throw new FinalBillBlocked("other", "The final bill could not be made for this period");
   // `baseline`: the account has no earlier reading, so the final dial only set the baseline and nothing is billed.
+  return { bill, finalReadingId, period };
+}
 
+export async function disconnect(env: UserActionEnv, viewer: Viewer, input: z.infer<typeof disconnectInput>) {
+  const done = await billFinal(env, input);
+  const { bill, finalReadingId } = done;
   const result = await runStatusCommand(env, viewer, {
     id: input.id,
     accountId: input.accountId,
@@ -147,47 +185,123 @@ export const reconnectInput = z.object({
   note: z.string().trim().max(2000).optional(),
 });
 
-export async function reconnect(env: UserActionEnv, viewer: Viewer, input: z.infer<typeof reconnectInput>) {
+export type ReconnectOptions = {
+  /** The field flow: never refuse because of Billing. An unrelated pending item stays pending, and no final bill on file reconnects through Accounts alone. */
+  lenient?: boolean;
+};
+
+/** The turn-off fee of a superseded final bill, posted once as a one-off charge. A failure is a visible exception, never a refused reconnection. */
+async function postSupersededFee(env: UserActionEnv, item: PendingView): Promise<{ outcome: "posted" | "not_applicable" | "none" | "failed"; documentId?: string; message?: string }> {
+  const code = item.data.turnOffFeeChargeItemCode;
+  if (!code) return { outcome: "none" };
+  const fail = async (message: string) => {
+    await raiseException(env.tx, env.organizationId, {
+      type: "FINAL_BILL_PENDING",
+      source: "billing",
+      title: `Turn-off fee not charged for ${item.period}`,
+      detail: message,
+      subject: { kind: "account", ref: item.accountId },
+      ownerUserId: env.actor.userId,
+      dedupeKey: `turnoff_fee:${item.disconnectionEventId}`,
+    });
+    return { outcome: "failed" as const, message };
+  };
+  try {
+    const policy = (await readSetting(env.tx, billingPolicySetting)).value;
+    const result: OneOffChargeResult = await env.tx.transaction(() =>
+      postOneOffCharge(env, {
+        idempotencyKey: turnOffFeeKey(item.disconnectionEventId),
+        accountId: item.accountId,
+        chargeItemCode: code,
+        invoiceTypeCode: policy.usageInvoiceTypeCode,
+        quantity: "1",
+        pricing: { kind: "charge_item_price" },
+        description: "Turn-off fee",
+        servicePointId: item.servicePointId ?? undefined,
+        source: { turnOff: true, disconnectionEventId: item.disconnectionEventId },
+      }),
+    );
+    if (result.outcome === "posted") return { outcome: "posted", documentId: result.documentId };
+    await fail(result.message);
+    return { outcome: "not_applicable", message: result.message };
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : "The turn-off fee could not be posted");
+  }
+}
+
+export async function reconnect(env: UserActionEnv, viewer: Viewer, input: z.infer<typeof reconnectInput>, options: ReconnectOptions = {}) {
   const { tx } = env;
   await lockAccount(tx, input.accountId);
   const facts = await chargesApplyingTo(tx, input.accountId);
   if (!facts) throw refuse("Account not found", "NOT_FOUND");
+  const currentPeriod = (await todayOf(tx)).slice(0, 7);
 
-  // The final bill to restart from: the newest live one, with the dial it recorded.
-  const [finalDoc] = await tx
-    .select({ id: document.id, periodTo: document.periodTo })
-    .from(document)
-    .where(and(eq(document.accountId, input.accountId), eq(document.finalBill, true), sql`not exists (select 1 from billing.document r where r.reverses_document_id = ${document.id})`))
-    .orderBy(desc(document.createdAt))
-    .limit(1);
-  if (!finalDoc?.periodTo) throw refuse("There is no final bill with a final reading on file for this account; reconnect it through accounts.reconnectService");
-  const lines = await tx.select({ calculation: documentLine.calculation }).from(documentLine).where(eq(documentLine.documentId, finalDoc.id));
-  const finalDial = lines.map((l) => (l.calculation as { finalDial?: number } | null)?.finalDial).find((d) => typeof d === "number");
-  if (finalDial === undefined) throw refuse("The final bill does not record its final reading; reconnect it through accounts.reconnectService");
+  // A retry of a reconnection that superseded a pending final bill: Accounts replays it, nothing else repeats.
+  const already = await supersededBy(tx, input.id);
+  if (already) {
+    const again = await runStatusCommand(env, viewer, { id: input.id, accountId: input.accountId, kind: "reconnect_service", reason: input.reason, reasonCode: input.reasonCode, note: input.note });
+    return { replayed: true, outcome: "reconnected" as const, movedBy: 0, finalDial: already.dial, case: null, account: again.account, supersededFinalBill: already.id, turnOffFee: null };
+  }
 
-  const finalPeriod = finalDoc.periodTo.slice(0, 7);
-  const engine = {
-    ...newAccount({ status: "DISCONNECTED" }),
-    readings: [{ id: 1, period: finalPeriod, kind: "actual" as const, dial: finalDial, voided: false, flags: [] }],
-    docs: [{ id: 2, period: finalPeriod, type: "invoice" as const, lines: [], total: 0n, readingId: 1, final: true, voided: false }],
-    seq: 2,
-  };
-  const { outcome } = engineReconnect(engine, (await todayOf(tx)).slice(0, 7), { dial: input.dial, key: input.id });
-  if (outcome.kind === "held") throw refuse(`${outcome.exception.code}: ${outcome.exception.message}`);
+  // B-12: a final bill still pending in this period is superseded; the regular cycle bills the month in full.
+  const open = await openForAccount(tx, input.accountId);
+  const superseded = open.find((i) => i.period === currentPeriod);
+  if (!superseded && open.length > 0 && !options.lenient) {
+    throw refuse(`The final bill for ${open[0]!.period} is still pending: issue or skip it (billing.finalBills) before reconnecting`);
+  }
 
+  // The dial to restart from: the pending item's, else the newest live final bill's recorded one.
+  let finalDial: number | undefined;
+  let finalPeriod: string | undefined;
+  if (superseded) {
+    if (superseded.dial !== null) {
+      finalDial = superseded.dial;
+      finalPeriod = superseded.period;
+    }
+  } else {
+    const [finalDoc] = await tx
+      .select({ id: document.id, periodTo: document.periodTo })
+      .from(document)
+      .where(and(eq(document.accountId, input.accountId), eq(document.finalBill, true), sql`not exists (select 1 from billing.document r where r.reverses_document_id = ${document.id})`))
+      .orderBy(desc(document.createdAt))
+      .limit(1);
+    if (finalDoc?.periodTo) {
+      const lines = await tx.select({ calculation: documentLine.calculation }).from(documentLine).where(eq(documentLine.documentId, finalDoc.id));
+      finalDial = lines.map((l) => (l.calculation as { finalDial?: number } | null)?.finalDial).find((d) => typeof d === "number");
+      finalPeriod = finalDoc.periodTo.slice(0, 7);
+    }
+    if (finalDial === undefined && !options.lenient) {
+      throw refuse(finalDoc?.periodTo ? "The final bill does not record its final reading; reconnect it through accounts.reconnectService" : "There is no final bill with a final reading on file for this account; reconnect it through accounts.reconnectService");
+    }
+  }
+
+  let outcomeKind: "reconnected" | "suspected_illegal_consumption" = "reconnected";
+  let movedBy = 0;
   let revenueCase: CaseView | null = null;
-  if (outcome.kind === "suspected_illegal_consumption") {
-    const points = await servicePointsOf(tx, input.accountId);
-    const opened = await openCase(env, {
-      id: derivedId(`reconnect-case:${input.id}`),
-      kind: "illegal_consumption",
-      accountId: input.accountId,
-      ...(points[0] ? { servicePointId: points[0].servicePointId } : {}),
-      title: `Suspected illegal consumption at reconnection of ${facts.number}`,
-      detail: outcome.exception.message + (outcome.movedBy < 0 ? " The dial is lower than at disconnection (tampering or a misread)." : ""),
-      data: { finalDial, foundDial: input.dial, movedBy: outcome.movedBy, finalPeriod, reconnectionId: input.id },
-    });
-    revenueCase = opened.case;
+  if (finalDial !== undefined && finalPeriod !== undefined) {
+    const engine = {
+      ...newAccount({ status: "DISCONNECTED" }),
+      readings: [{ id: 1, period: finalPeriod, kind: "actual" as const, dial: finalDial, voided: false, flags: [] }],
+      docs: [{ id: 2, period: finalPeriod, type: "invoice" as const, lines: [], total: 0n, readingId: 1, final: true, voided: false }],
+      seq: 2,
+    };
+    const { outcome } = engineReconnect(engine, currentPeriod, { dial: input.dial, key: input.id });
+    if (outcome.kind === "held") throw refuse(`${outcome.exception.code}: ${outcome.exception.message}`);
+    if (outcome.kind === "suspected_illegal_consumption") {
+      outcomeKind = "suspected_illegal_consumption";
+      movedBy = outcome.movedBy;
+      const points = await servicePointsOf(tx, input.accountId);
+      const opened = await openCase(env, {
+        id: derivedId(`reconnect-case:${input.id}`),
+        kind: "illegal_consumption",
+        accountId: input.accountId,
+        ...(points[0] ? { servicePointId: points[0].servicePointId } : {}),
+        title: `Suspected illegal consumption at reconnection of ${facts.number}`,
+        detail: outcome.exception.message + (outcome.movedBy < 0 ? " The dial is lower than at disconnection (tampering or a misread)." : ""),
+        data: { finalDial, foundDial: input.dial, movedBy: outcome.movedBy, finalPeriod, reconnectionId: input.id },
+      });
+      revenueCase = opened.case;
+    }
   }
 
   const result = await runStatusCommand(env, viewer, {
@@ -198,12 +312,23 @@ export async function reconnect(env: UserActionEnv, viewer: Viewer, input: z.inf
     reasonCode: input.reasonCode,
     note: input.note,
   });
+
+  // The account is active again, so the C-04 table takes the turn-off fee as a one-off charge (once, keyed by the disconnection event).
+  let supersededItem: string | null = null;
+  let turnOffFee: Awaited<ReturnType<typeof postSupersededFee>> | null = null;
+  if (superseded) {
+    turnOffFee = await postSupersededFee(env, superseded);
+    await closePending(env, superseded, "superseded", { detail: `Reconnected in ${currentPeriod}; the regular cycle bills the month in full`, data: { reconnectionId: input.id, turnOffFee: turnOffFee.outcome } });
+    supersededItem = superseded.id;
+  }
   return {
     replayed: result.replayed,
-    outcome: outcome.kind === "reconnected" ? ("reconnected" as const) : ("reconnected_suspected_illegal_consumption" as const),
-    movedBy: outcome.kind === "suspected_illegal_consumption" ? outcome.movedBy : 0,
-    finalDial,
+    outcome: outcomeKind === "reconnected" ? ("reconnected" as const) : ("reconnected_suspected_illegal_consumption" as const),
+    movedBy,
+    finalDial: finalDial ?? null,
     case: revenueCase,
     account: result.account,
+    supersededFinalBill: supersededItem,
+    turnOffFee,
   };
 }

@@ -62,6 +62,7 @@ export const exceptionTypeLabel: Record<ExceptionType, string> = {
   UNBILLED_ACCOUNT: "Unbilled account",
   CORRECTION_NEEDED: "Correction needed",
   REVENUE_CASE: "Revenue case",
+  FINAL_BILL_PENDING: "Final bill pending",
   MISSED_CALLBACK: "Missed callback",
   MISSING_AT_PROVIDER: "Missing at provider",
   AMOUNT_MISMATCH: "Amount mismatch",

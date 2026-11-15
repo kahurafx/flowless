@@ -9,6 +9,8 @@ import { addEvidence, backBillSubject, evidenceInput, getCase, listCases, listIn
 import { correctionSubject, decideRoute, evidenceSchema, postCorrection, postCorrectionInput, proposeCorrection } from "./corrections";
 import { disconnect, disconnectInput, reconnect, reconnectInput } from "./disconnections";
 import { finalInputSchema, issueFinal } from "./final";
+import { issuePending, issuePendingInput, skipPending, skipPendingInput } from "./final-pending";
+import { listInput as finalListInput, listPending, pendingById } from "./final-queue";
 import { assertAccountVisible, assertDocumentVisible, listableAccounts } from "./scope";
 import { adjustmentSubject, issueNote, noteInputSchema, NOTE_KINDS } from "./notes";
 import { billingProcedures as p } from "./procedures";
@@ -179,6 +181,32 @@ export const billingRouter = router({
     reconnect: p.disconnect.input(reconnectInput).mutation(async ({ ctx, input }) => {
       await assertAccountVisible(ctx.tx, ctx.viewer, input.accountId);
       return reconnect(procedureEnv(ctx), ctx.viewer, input);
+    }),
+  }),
+
+  /** B-12: the "final bill pending" queue of field disconnections whose final bill was not made at once. */
+  finalBills: router({
+    list: p.read.input(finalListInput).query(async ({ ctx, input }) => {
+      if (input.accountId) await assertAccountVisible(ctx.tx, ctx.viewer, input.accountId);
+      return listPending(ctx.tx, input, input.accountId ? undefined : await listableAccounts(ctx.tx, ctx.viewer));
+    }),
+    get: p.read.input(z.object({ id: z.uuid() })).query(async ({ ctx, input }) => {
+      const found = await pendingById(ctx.tx, input.id);
+      if (!found) throw new TRPCError({ code: "NOT_FOUND", message: "Final bill item not found" });
+      await assertAccountVisible(ctx.tx, ctx.viewer, found.accountId);
+      return found;
+    }),
+    issue: p.issue.input(issuePendingInput).mutation(async ({ ctx, input }) => {
+      const found = await pendingById(ctx.tx, input.id);
+      if (!found) throw new TRPCError({ code: "NOT_FOUND", message: "Final bill item not found" });
+      await assertAccountVisible(ctx.tx, ctx.viewer, found.accountId);
+      return issuePending(procedureEnv(ctx), input);
+    }),
+    skip: p.issue.input(skipPendingInput).mutation(async ({ ctx, input }) => {
+      const found = await pendingById(ctx.tx, input.id);
+      if (!found) throw new TRPCError({ code: "NOT_FOUND", message: "Final bill item not found" });
+      await assertAccountVisible(ctx.tx, ctx.viewer, found.accountId);
+      return skipPending(procedureEnv(ctx), input);
     }),
   }),
 

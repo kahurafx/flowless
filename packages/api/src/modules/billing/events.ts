@@ -59,3 +59,27 @@ export const billHeld = defineEvent(
     exceptionId: z.uuid(),
   }),
 );
+
+/** A field disconnection's final bill was not made at once and waits in the pending queue (B-12). */
+export const finalBillPending = defineEvent(
+  "billing.final_bill_pending",
+  z.object({
+    pendingId: z.uuid(),
+    accountId: z.uuid(),
+    disconnectionEventId: z.uuid(),
+    period: z.string(),
+    reason: z.enum(["review_mode", "reading_blocked", "held_bill", "no_dial", "other"]),
+  }),
+);
+
+/** A pending final bill was issued, skipped or superseded by a reconnection (B-12). */
+export const finalBillResolved = defineEvent(
+  "billing.final_bill_resolved",
+  z.object({
+    pendingId: z.uuid(),
+    accountId: z.uuid(),
+    disconnectionEventId: z.uuid(),
+    outcome: z.enum(["issued", "skipped", "superseded"]),
+    documentId: z.uuid().nullable(),
+  }),
+);
