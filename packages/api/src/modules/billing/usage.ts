@@ -12,7 +12,7 @@ import { readSetting, type SettingDef } from "../../kernel/config-store";
 import { memoInTx } from "../../kernel/tx-memo";
 import { raiseException } from "../../kernel/exception-store";
 import { regionalSetting } from "../../kernel/regional";
-import { chargesApplyingTo } from "../accounts";
+import { billingMonthsOf, chargesApplyingTo } from "../accounts";
 import { categoryPricing, chargeItemAmountInForce, tariffVersionInForce } from "../tariffs";
 import { billHeld, documentIssued } from "./events";
 import { engineDocsFrom, engineTariffs, linesFromEngineDoc, monthStart, type PricedMonth, type StoredDocument } from "./mapping";
@@ -190,6 +190,15 @@ export async function prepareUsage(env: ActionEnv, input: UsageInput, excluded: 
   const tariffs = engineTariffs(await pricing(env, input.categoryId, months, recurringApplies));
   const stored = await storedDocuments(tx, input.accountId, monthStart(periodFromIndex(first)));
   const docs = engineDocsFrom(stored, excluded);
+  // B-12: a final bill charges standing for the months of the span with no document only when the account was in a billing
+  // status in them (Accounts' derived history). The final month always bills in full. An account Accounts does not know bills all.
+  let noStandingMonths: Set<string> | undefined;
+  if (final && months.length > 1) {
+    const gap = months.slice(0, -1);
+    const tz = (await readSetting(tx, regionalSetting)).value.timeZone;
+    const billing = await billingMonthsOf(tx, input.accountId, gap, tz);
+    if (billing) noStandingMonths = new Set(gap.filter((m) => !billing.has(m)));
+  }
 
   const account = {
     ...newAccount({
@@ -220,7 +229,7 @@ export async function prepareUsage(env: ActionEnv, input: UsageInput, excluded: 
     ...(input.disposition ? { disposition: input.disposition } : {}),
   };
   const { outcome } = final
-    ? finalBill(account, tariffs, input.period, { dial: input.reading.dial ?? 0, ...(input.reading.rollover !== undefined ? { rollover: input.reading.rollover } : {}), fee: final.fee, key: final.key })
+    ? finalBill(account, tariffs, input.period, { dial: input.reading.dial ?? 0, ...(input.reading.rollover !== undefined ? { rollover: input.reading.rollover } : {}), fee: final.fee, key: final.key, ...(noStandingMonths ? { noStandingMonths } : {}) })
     : billReading(account, tariffs, input.period, reading);
   if (outcome.kind === "held") return { kind: "held", code: outcome.exception.code, message: outcome.exception.message, period: input.period };
   if (outcome.kind === "skipped") return { kind: "skipped", code: outcome.exception.code, message: outcome.exception.message, period: input.period };

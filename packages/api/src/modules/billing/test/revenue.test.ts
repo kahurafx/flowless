@@ -315,7 +315,7 @@ describe("corrections (B-13, B-14)", () => {
     const down = await env.admin.metering.readings.correct({ readingId: a.readingIds["2025-02-27"]!, value: 125, source: "office", reason: "Misread" });
     const preview = await env.admin.billing.corrections.preview({ accountId: a.accountId, period: "2025-02" });
     expect(preview.documents).toMatchObject([{ unitsDelta: -5 }]);
-    const first = await env.accountant().billing.corrections.post({ id: randomUUID(), accountId: a.accountId, period: "2025-02" });
+    const first = await env.accountant().billing.corrections.post({ id: randomUUID(), accountId: a.accountId, period: "2025-02", evidence: { note: "Photo of the dial" } });
     if (first.outcome !== "posted") throw new Error("expected a posted correction");
     expect(first.documents[0]!.kind).toBe("credit_note");
     expect(Number(first.documents[0]!.lines[0]!.quantity)).toBe(-5);
@@ -323,7 +323,7 @@ describe("corrections (B-13, B-14)", () => {
     expect(await units()).toBe(10);
 
     // Up: the reading was really 133, so 18 units; the debit note carries +8 against the 10 now billed.
-    const up = await env.admin.metering.readings.correct({ readingId: down.reading.id, value: 133, source: "office", reason: "Misread again" });
+    await env.admin.metering.readings.correct({ readingId: down.reading.id, value: 133, source: "office", reason: "Misread again" });
     const second = await env.accountant().billing.corrections.post({ id: randomUUID(), accountId: a.accountId, period: "2025-02", evidence: { note: "Photo of the dial" } });
     if (second.outcome !== "posted") throw new Error("expected a posted correction");
     expect(second.documents[0]!.kind).toBe("debit_note");

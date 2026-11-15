@@ -78,6 +78,8 @@ export { recordWriteOffDecision, writeOffApproval } from "./approvals";
 export { WRITE_OFF_KIND } from "./termination";
 // D-05: zone and category of accounts, for debtor ageing.
 export { accountPlacements, type AccountPlacement } from "./placements-read";
+// B-12 final bill: the months an account was in a status in which the organization bills (C-04), from the command log.
+export { billingMonthsOf } from "./billable-months";
 // Phase 11 NRW (R-01): the service points and accounts in each DMA as they are now (no as-of history).
 export { dmaMembership, type DmaServicePoint } from "./dma-membership";
 

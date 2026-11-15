@@ -290,3 +290,72 @@ describe("Metering not licensed", () => {
     }
   });
 });
+
+describe("standing charges for the months with no document (B-12, C-04)", () => {
+  /** The months the final bill charged standing for, from its lines. */
+  const standingMonths = async (documentId: string) =>
+    (await env.rows<{ f: string }>(sql`select to_char(service_from, 'YYYY-MM') f from billing.document_line where document_id = ${documentId} and calculation->>'code' = 'STANDING' order by service_from`)).map((r) => r.f);
+  /** The fixtures activate "now"; move the log back so the account was active from the date given. */
+  const backdate = (accountId: string, kind: string, day: string) =>
+    env.rows(sql`update accounts.account_command set occurred_at = ${at(day).toISOString()}::timestamptz
+                  where id = (select id from accounts.account_command where account_id = ${accountId} and kind = ${kind} order by occurred_at desc, id limit 1)`);
+  const openedOn = (accountId: string, day: string) => env.rows(sql`update accounts.account set opened_at = ${at(day).toISOString()}::timestamptz where id = ${accountId}`);
+  const BASE: [string, number][] = [["2024-12-31", 105], ["2025-01-31", 115]];
+  const finalOf = async (accountId: string) => {
+    const r = await field({ accountId, occurredAt: at("2025-05-10"), dial: 140 });
+    expect(r.outcome).toBe("billed");
+    return r.finalBillDocumentId!;
+  };
+
+  it("an account active the whole span pays standing for every month (as before)", async () => {
+    await setTiming("immediate");
+    const a = await account(BASE);
+    await openedOn(a.accountId, "2024-11-01");
+    await backdate(a.accountId, "activate", "2024-11-15");
+    expect(await standingMonths(await finalOf(a.accountId))).toEqual(["2025-02", "2025-03", "2025-04", "2025-05"]);
+  });
+
+  it("months before activation get no standing line; the activation month does; the final month always bills in full", async () => {
+    const a = await account(BASE);
+    await openedOn(a.accountId, "2025-01-20");
+    await backdate(a.accountId, "activate", "2025-03-15");
+    expect(await standingMonths(await finalOf(a.accountId))).toEqual(["2025-03", "2025-04", "2025-05"]);
+  });
+
+  it("a disconnected stretch gets none: the months wholly disconnected are skipped, the months partly active are not", async () => {
+    const a = await account(BASE);
+    await openedOn(a.accountId, "2024-11-01");
+    await backdate(a.accountId, "activate", "2024-11-15");
+    await env.admin.accounts.disconnectService({ accountId: a.accountId, reason: "Non-payment" });
+    await backdate(a.accountId, "disconnect_service", "2025-02-10");
+    await env.admin.accounts.reconnectService({ accountId: a.accountId, reason: "Paid" });
+    await backdate(a.accountId, "reconnect_service", "2025-04-05");
+    expect(await standingMonths(await finalOf(a.accountId))).toEqual(["2025-02", "2025-04", "2025-05"]);
+  });
+
+  it("a dormant stretch gets none", async () => {
+    const a = await account(BASE);
+    await openedOn(a.accountId, "2024-11-01");
+    await backdate(a.accountId, "activate", "2024-11-15");
+    await env.admin.accounts.makeDormant({ accountId: a.accountId, reason: "Empty" });
+    await backdate(a.accountId, "make_dormant", "2025-02-05");
+    await env.admin.accounts.reactivate({ accountId: a.accountId, reason: "Back" });
+    await backdate(a.accountId, "reactivate", "2025-04-20");
+    expect(await standingMonths(await finalOf(a.accountId))).toEqual(["2025-02", "2025-04", "2025-05"]);
+  });
+
+  it("the pending final bill prices the same way", async () => {
+    await setTiming("review");
+    try {
+      const a = await account(BASE);
+      await openedOn(a.accountId, "2025-01-20");
+      await backdate(a.accountId, "activate", "2025-03-15");
+      const waiting = await field({ accountId: a.accountId, occurredAt: at("2025-05-10"), dial: 140 });
+      expect(waiting.outcome).toBe("pending");
+      const issued = await env.admin.billing.finalBills.issue({ id: waiting.pending!.id });
+      expect(await standingMonths(issued.documentId!)).toEqual(["2025-03", "2025-04", "2025-05"]);
+    } finally {
+      await setTiming("immediate");
+    }
+  });
+});
