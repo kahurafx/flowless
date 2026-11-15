@@ -7,7 +7,7 @@ import { regionalSetting } from "../../kernel/regional";
 import { runStatusCommand, servicePointsOf, type Viewer } from "../accounts";
 import { currentMeterOf, recordFinalReading } from "../metering";
 import { chargeItemByCode } from "../tariffs";
-import { billFinal, disconnect, FinalBillBlocked, reconnect, type ReconnectCommand } from "./disconnections";
+import { billFinal, FinalBillBlocked, reconnect, type ReconnectCommand } from "./disconnections";
 import { derivedId } from "./derived-id";
 import { finalKey } from "./final";
 import { closePending, openPending, pendingById, pendingForEvent, type PendingView } from "./final-queue";
@@ -81,22 +81,30 @@ export async function recordFieldDisconnection(env: UserActionEnv, viewer: Viewe
   if (decision.mode === "atomic" && !feeMissing) {
     try {
       // A savepoint: a block rolls back the reading, the bill and any hold exception, so the fallback starts clean.
-      const done = await tx.transaction(() =>
-        disconnect(env, viewer, {
-          id: input.id,
-          accountId: input.accountId,
-          ...(input.servicePointId ? { servicePointId: input.servicePointId } : {}),
-          ...(input.dial !== undefined ? { dial: input.dial } : {}),
-          ...(input.rollover !== undefined ? { rollover: input.rollover } : {}),
-          readAt: input.occurredAt,
-          reason: input.reason,
-          ...(input.reasonCode ? { reasonCode: input.reasonCode } : {}),
-          ...(input.note ? { note: input.note } : {}),
-          ...(feeItem ? { turnOffFeeChargeItemId: feeItem.item.id } : {}),
-          readings: input.readings,
-        }),
-      );
-      return { outcome: done.finalBillOutcome === "issued" ? "billed" : "baseline", replayed: done.replayed, pending: null, finalBillDocumentId: done.finalBill?.id ?? null, finalReadingId: done.finalReadingId };
+      // The two steps of `disconnect` done here (the office command stays all-or-nothing): ANY refusal of the bill side,
+      // not only a `FinalBillBlocked`, must leave the supply status to the fallback below. Physical truth is never held back.
+      const done = await tx.transaction(async () => {
+        let made: Awaited<ReturnType<typeof billFinal>>;
+        try {
+          made = await billFinal(env, {
+            id: input.id,
+            accountId: input.accountId,
+            ...(input.servicePointId ? { servicePointId: input.servicePointId } : {}),
+            ...(input.dial !== undefined ? { dial: input.dial } : {}),
+            ...(input.rollover !== undefined ? { rollover: input.rollover } : {}),
+            readAt: input.occurredAt,
+            ...(feeItem ? { turnOffFeeChargeItemId: feeItem.item.id } : {}),
+            readings: input.readings,
+          });
+        } catch (error) {
+          if (error instanceof TRPCError && !(error instanceof FinalBillBlocked)) throw new FinalBillBlocked("other", error.message);
+          throw error;
+        }
+        const command = await status();
+        return { made, command };
+      });
+      const { made, command } = done;
+      return { outcome: made.bill.outcome === "issued" ? "billed" : "baseline", replayed: command.replayed, pending: null, finalBillDocumentId: made.bill.outcome === "issued" ? made.bill.document.id : null, finalReadingId: made.finalReadingId };
     } catch (error) {
       if (!(error instanceof FinalBillBlocked)) throw error;
       reason = error.reason === "no_dial" ? "no_dial" : error.reason;

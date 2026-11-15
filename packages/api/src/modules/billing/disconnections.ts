@@ -289,7 +289,8 @@ export async function reconnect(env: UserActionEnv, viewer: Viewer | null, input
       seq: 2,
     };
     const { outcome } = engineReconnect(engine, currentPeriod, { dial: input.dial, key: input.id });
-    if (outcome.kind === "held") throw refuse(`${outcome.exception.code}: ${outcome.exception.message}`);
+    // The field flow never refuses (the supply is already back); the office command does.
+    if (outcome.kind === "held" && !options.lenient) throw refuse(`${outcome.exception.code}: ${outcome.exception.message}`);
     if (outcome.kind === "suspected_illegal_consumption") {
       outcomeKind = "suspected_illegal_consumption";
       movedBy = outcome.movedBy;

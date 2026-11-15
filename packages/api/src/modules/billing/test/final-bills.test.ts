@@ -67,7 +67,7 @@ afterAll(() => env?.t.stop());
 describe("billing.finalBill setting", () => {
   it("defaults to immediate, is versioned and refuses another value", async () => {
     const row = (await env.admin.config.list()).find((s) => s.key === "billing.finalBill");
-    expect(row?.value).toEqual({ timing: "immediate" });
+    expect(row?.value).toEqual({ timing: "immediate", turnOffFeeChargeItemCode: null });
     await expect(env.admin.config.set({ key: "billing.finalBill", value: { timing: "never" }, expectedVersion: row?.version ?? 0 })).rejects.toBeTruthy();
     await setTiming("review");
     const history = await env.admin.config.history({ key: "billing.finalBill" });

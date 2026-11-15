@@ -13,7 +13,7 @@ describe("decideFinalBill (B-12)", () => {
   });
 
   it("defaults to immediate and refuses another value", () => {
-    expect(finalBillSchema.parse({})).toEqual({ timing: "immediate" });
+    expect(finalBillSchema.parse({})).toEqual({ timing: "immediate", turnOffFeeChargeItemCode: null });
     expect(finalBillSchema.safeParse({ timing: "later" }).success).toBe(false);
   });
 });

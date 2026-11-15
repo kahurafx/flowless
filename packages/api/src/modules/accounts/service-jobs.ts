@@ -58,6 +58,8 @@ export interface ServiceJobApplication extends ServiceJobCompletion {
   /** The job's completion data (the kind's capture), unparsed: the applier reads what it needs. */
   capture: unknown;
   occurredAt: Date;
+  /** False for an event published before the completion time was carried: its time is not known, so an applier must not date records by it. */
+  dated: boolean;
 }
 
 /**
@@ -133,6 +135,7 @@ async function apply(ctx: { tx: Transaction; organizationId: string }, job: Work
           reasonCode,
           capture: job.capture,
           occurredAt: job.completedAt ? new Date(job.completedAt) : new Date(),
+          dated: !!job.completedAt,
         });
         return;
       }

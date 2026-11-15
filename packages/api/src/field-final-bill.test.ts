@@ -143,6 +143,18 @@ describe("field disconnection with Billing licensed", () => {
     expect(await finalDocs(a.accountId)).toBe(0);
   });
 
+  it("a dial the meter cannot show is refused by Metering outright, yet the supply is disconnected and the bill queued (reason other)", async () => {
+    const a = await account();
+    const notApplied = (await openExceptions("SERVICE_JOB_NOT_APPLIED")).length;
+    await complete("disconnection", a.servicePointId, { method: "valve_closed", finalReading: { dial: 123_456 } });
+    expect(await serviceStatus(a.accountId)).toBe("DISCONNECTED");
+    const [item] = await env.admin.billing.finalBills.list({ status: "pending", accountId: a.accountId });
+    expect(item).toBeDefined();
+    expect(await finalDocs(a.accountId)).toBe(0);
+    expect((await openExceptions("SERVICE_JOB_NOT_APPLIED")).length).toBe(notApplied);
+    expect(await commands(a.accountId, "disconnect_service")).toBe(1);
+  });
+
   it("a bare number in the capture (the first schema) still works", async () => {
     const a = await account();
     await complete("disconnection", a.servicePointId, { method: "valve_closed", finalReading: 140 });

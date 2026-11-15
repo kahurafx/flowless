@@ -33,6 +33,11 @@ export function dialOfCapture(kind: "disconnect" | "reconnect", capture: unknown
 
 export async function applyFieldJob(env: ActionEnv, job: ServiceJobApplication): Promise<void> {
   const userId = env.actor.userId;
+  if (!job.dated) {
+    // An event from before the completion time was carried (a replay): record the supply status only, bill nothing now.
+    await runStatusCommand(env, null, { id: job.eventId, accountId: job.accountId, kind: job.kind === "disconnect" ? "disconnect_service" : "reconnect_service", reason: job.reason, reasonCode: job.reasonCode });
+    return;
+  }
   if (!userId) {
     // The kernel's user-recording steps need a person; physical truth first, then tell the office.
     await runStatusCommand(env, null, { id: job.eventId, accountId: job.accountId, kind: job.kind === "disconnect" ? "disconnect_service" : "reconnect_service", reason: job.reason, reasonCode: job.reasonCode });
