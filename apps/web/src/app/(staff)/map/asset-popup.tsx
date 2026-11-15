@@ -36,7 +36,8 @@ export function AssetPopup({
       aria-label={`${facts.title}, ${popupSubtitle(facts)}`}
       className="w-[264px]"
       onKeyDown={(e) => {
-        if (e.key === "Escape") onEscape();
+        // A dialog opened from here is a portal child: its Escape closes the dialog, not the popup.
+        if (e.key === "Escape" && e.currentTarget.contains(e.target as Node)) onEscape();
       }}
     >
       {/* The right padding keeps the name clear of the popup's close button. */}

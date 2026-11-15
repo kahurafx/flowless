@@ -123,8 +123,8 @@ export function useNetworkMap(container: RefObject<HTMLDivElement | null>, state
       transformRequest: transformRequestFor(BASEMAP_CONFIG),
       center: [center.lng, center.lat],
       zoom: 15,
-      // Attribution stays visible: the basemap's terms need it, and a collapsed "i" is easy to miss.
-      attributionControl: { compact: false },
+      // The default attribution control: expanded on a wide map, an "i" button under 640 px, as the basemap terms allow.
+      attributionControl: {},
       // Rotation is not useful on a network map and makes touch panning harder.
       dragRotate: false,
       touchPitch: false,

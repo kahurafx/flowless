@@ -41,7 +41,7 @@ export function FloatingPanel({
       tabIndex={-1}
       onKeyDown={onKeyDown}
       className={cn(
-        "floating-card pointer-events-auto flex flex-col overflow-hidden rounded-xl outline-none lg:w-64 xl:w-72",
+        "floating-card pointer-events-auto flex min-h-0 shrink flex-col overflow-hidden rounded-xl outline-none lg:w-64 xl:w-72",
         open && "max-lg:absolute max-lg:inset-x-4 max-lg:bottom-24 max-lg:z-20 max-lg:max-h-[55dvh] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-150",
       )}
     >

@@ -325,8 +325,8 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
 
       {/* Floating chrome: the overlay lets clicks through to the map; only the cards take them. */}
       <div className="pointer-events-none absolute inset-0 z-10 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-col items-start gap-2">
+        <div className="flex h-full items-start justify-between gap-2">
+          <div className="flex max-h-[calc(100%-6.5rem)] min-h-0 min-w-0 flex-col items-start gap-2">
             <FloatingPanel title="Layers" icon={<LayersIcon />} open={open.layers} onOpenChange={(v) => setPanel("layers", v)}>
               <LayersPanel
                 visibleTypes={visibleTypes}
@@ -412,7 +412,7 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
             )}
           </div>
 
-          <div className="flex min-w-0 flex-col items-end gap-2">
+          <div className="flex max-h-[calc(100%-6.5rem)] min-h-0 min-w-0 flex-col items-end gap-2">
             <FloatingPanel title="Trace" icon={<RouteIcon />} open={open.trace} onOpenChange={(v) => setPanel("trace", v)}>
               <TracePanel
                 mode={traceMode}

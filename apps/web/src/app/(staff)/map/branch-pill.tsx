@@ -70,6 +70,26 @@ export function BranchPill({
               </li>
             ))}
           </ul>
+          {(job || canPost) && (
+            <div className="mt-2 grid gap-0.5 border-t pt-2">
+              {job && (
+                <Link href={`/work-orders/${job.id}`} className="flex min-h-9 items-center gap-2 rounded-md px-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+                  <ClipboardListIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="font-mono text-xs">{job.code}</span>
+                  <span className="min-w-0 truncate">{job.title}</span>
+                </Link>
+              )}
+              {canPost && (
+                <Link
+                  href={live ? "/map/reconcile" : `/map/reconcile/${encodeURIComponent(branch)}`}
+                  className="flex min-h-9 items-center gap-2 rounded-md px-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <GitMergeIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  {live ? "Pending branches" : "Review and post"}
+                </Link>
+              )}
+            </div>
+          )}
           <p className="mt-2 px-2 text-xs text-muted-foreground" role="status">
             {writable
               ? live
