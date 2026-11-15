@@ -85,6 +85,8 @@ export { assertInLegacyWindow, legacyAdjustments, legacyLedgerSummary, legacyWin
 
 // Phase 8 M6 (Q-10, NF-61): what Flowless billed in a window, and the imported invoices with their lines, for the parallel-run report and replay.
 export { importedInvoices, periodBillingFacts, type ImportedInvoice, type ImportedInvoiceLine, type PeriodBillingFact } from "./parallel-reads";
+export { billedUnitsByAccount, type BilledUnitsByAccount } from "./billed-units";
+export { billedUnitsOver, type BilledLine, type BilledUnits } from "./billed-units-math";
 
 // Phase 8 M5 (Q-06): the explicit legacy-variance line that closes a reconciliation difference, and its reversal.
 export { acceptLegacyVariance, legacyVariances, reverseLegacyVariance, type AcceptVarianceInput, type VarianceView } from "./legacy-variance";
