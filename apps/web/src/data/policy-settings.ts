@@ -28,6 +28,14 @@ export async function getPolicySettings(area: Area) {
           () => [],
         )
       : [];
+  // R-02: the tariff categories, for the NRW assumed-consumption picker (none without Tariffs or its read permission, then codes are typed).
+  const categories: { code: string; name: string }[] =
+    area === "nrw"
+      ? await api.tariffs.categories.list({}).then(
+          (rows) => rows.filter((r) => r.active).map((r) => ({ code: r.code, name: r.name })),
+          () => [],
+        )
+      : [];
   const timeZone = session.organization.settings.timeZone;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const now = Date.now();
@@ -65,6 +73,7 @@ export async function getPolicySettings(area: Area) {
     locale: session.organization.settings.locale,
     timeZone,
     invoiceTypes,
+    categories,
     dmas: areas.filter((a) => a.level === "dma" && !a.archivedAt).map((a) => ({ value: a.id, label: a.name })),
   };
 }

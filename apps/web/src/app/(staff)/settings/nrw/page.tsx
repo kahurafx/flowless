@@ -31,7 +31,7 @@ async function Settings() {
         const s = data.settings[key];
         if (!s) return null;
         const formKey = `${key}@${s.latestVersion}`;
-        if (key === POLICY_KEYS.nrwAssumed) return <AssumedConsumptionForm key={formKey} meta={metaOf(s)} value={s.value} frame={frame} />;
+        if (key === POLICY_KEYS.nrwAssumed) return <AssumedConsumptionForm key={formKey} meta={metaOf(s)} value={s.value} frame={frame} categories={data.categories} />;
         return <PolicySettingForm key={formKey} settingKey={key} meta={metaOf(s)} value={s.value} frame={frame} />;
       })}
     </div>

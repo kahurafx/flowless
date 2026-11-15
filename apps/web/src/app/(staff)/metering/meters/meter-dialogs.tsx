@@ -26,6 +26,7 @@ export function RegisterMeterDialog({ dmas }: { dmas: { value: string; label: st
   const [status, setStatus] = useState<"procured" | "in_stock">("in_stock");
   const [kind, setKind] = useState("customer");
   const [dmaId, setDmaId] = useState("");
+  const [direction, setDirection] = useState("inlet");
   const [note, setNote] = useState("");
   return (
     <ActionDialog
@@ -38,7 +39,7 @@ export function RegisterMeterDialog({ dmas }: { dmas: { value: string; label: st
       success="Meter registered"
       onOpen={mint}
       canSubmit={serial.trim() !== ""}
-      onSubmit={async () => ({ error: (await registerMeterAction({ id, serial, model, dialDigits: digits, status, kind, dmaId, note })).error })}
+      onSubmit={async () => ({ error: (await registerMeterAction({ id, serial, model, dialDigits: digits, status, kind, dmaId, direction, note })).error })}
     >
       <div className="grid gap-2">
         <Label htmlFor="reg-serial">Serial number</Label>
@@ -68,6 +69,9 @@ export function RegisterMeterDialog({ dmas }: { dmas: { value: string; label: st
         <div className="grid gap-2">
           <Label htmlFor="reg-dma">DMA it measures</Label>
           <FieldSelect id="reg-dma" value={dmaId} onChange={setDmaId} options={dmas} placeholder="Choose a DMA" />
+          <Label htmlFor="reg-direction">Flow direction</Label>
+          <FieldSelect id="reg-direction" value={direction} onChange={(v) => setDirection(v || "inlet")} options={[{ value: "inlet", label: "Inlet (water into the DMA)" }, { value: "outlet", label: "Outlet (water out to a neighbouring DMA)" }]} placeholder="Direction" />
+          <p className="text-xs text-muted-foreground">Fixed once registered. A replacement meter must be registered with the same DMA and direction. A DMA's net input is its inlets minus its outlets.</p>
         </div>
       )}
       <div className="grid gap-2">

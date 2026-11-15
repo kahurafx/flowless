@@ -1,6 +1,6 @@
 "use server";
 
-import { METER_KINDS, METER_STATUSES, READING_QUALITIES, type MeterKind, type MeterStatus } from "@flowless/shared-types";
+import { METER_DIRECTIONS, METER_KINDS, METER_STATUSES, READING_QUALITIES, type MeterKind, type MeterStatus } from "@flowless/shared-types";
 import { orNull } from "@/data/accounts";
 import { billingAction } from "@/data/billing-run";
 import { getApi } from "@/data/session";
@@ -17,14 +17,15 @@ import { optionalText } from "@/lib/optional-text";
 const quality = (q: string) => READING_QUALITIES.find((x) => x === q) ?? "good";
 const at = (iso: string) => instantFromLocal(iso);
 
-export async function registerMeterAction(input: { id: string; serial: string; model: string; dialDigits: string; status: "procured" | "in_stock"; kind: string; dmaId: string; note: string }) {
+export async function registerMeterAction(input: { id: string; serial: string; model: string; dialDigits: string; status: "procured" | "in_stock"; kind: string; dmaId: string; direction?: string; note: string }) {
   const digits = Number(input.dialDigits);
   if (!Number.isInteger(digits) || digits < 1 || digits > 12) return { error: "Dial digits: a whole number from 1 to 12" } as const;
   const kind: MeterKind = METER_KINDS.find((k) => k === input.kind) ?? "customer";
   if (kind !== "customer" && !input.dmaId) return { error: "A bulk or master meter measures a DMA: choose one" } as const;
+  const direction = kind === "customer" ? undefined : METER_DIRECTIONS.find((d) => d === input.direction);
   return billingAction((api) =>
     api.metering.meters
-      .register({ id: input.id, serial: input.serial.trim(), dialDigits: digits, status: input.status, kind, ...(kind !== "customer" && input.dmaId ? { dmaId: input.dmaId } : {}), ...optionalText("model", input.model), ...optionalText("note", input.note) })
+      .register({ id: input.id, serial: input.serial.trim(), dialDigits: digits, status: input.status, kind, ...(kind !== "customer" && input.dmaId ? { dmaId: input.dmaId } : {}), ...(direction ? { direction } : {}), ...optionalText("model", input.model), ...optionalText("note", input.note) })
       .then((m) => ({ id: m.meter.id })),
   );
 }
