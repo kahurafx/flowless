@@ -1,15 +1,14 @@
 import { withTenant, type Database } from "@flowless/db";
-import { balanceRun } from "@flowless/db/schema/nrw";
 import { todayIn } from "@flowless/shared-types";
-import { and, eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { systemEnv } from "../../kernel/action-env";
 import { readSetting } from "../../kernel/config-store";
 import { defineJob, enqueueJob } from "../../kernel/jobs";
 import { regionalSetting } from "../../kernel/regional";
-import { computeBalances, defaultWindow } from "./balance";
+import { computeBalances } from "./balance";
 import { syncNrwExceptions } from "./exceptions";
-import { nrwScheduleSetting, nrwWindowsSetting } from "./settings";
+import { nrwScheduleSetting } from "./settings";
 
 /**
  * One organization's daily NRW pass (R-01, NF-24): computes the balances when the schedule says so (a failure is retried and then
@@ -21,11 +20,16 @@ export const computeJob = defineJob({
   module: "nrw",
   label: "Daily water balance run",
   maxAttempts: 3,
-  schema: z.object({ day: z.iso.date(), compute: z.boolean().default(true) }),
-  async run(ctx, { day, compute }) {
+  schema: z.object({
+    day: z.iso.date(),
+    compute: z.boolean().default(true),
+    /** Recompute exactly this window (queued when a correction lands in a window already computed); the default window otherwise. */
+    window: z.object({ from: z.iso.date(), to: z.iso.date() }).optional(),
+  }),
+  async run(ctx, { day, compute, window }) {
     return ctx.withTenant(async (tx) => {
       const env = systemEnv(tx, ctx.organizationId);
-      const computed = compute ? await computeBalances(env, { trigger: "schedule", today: day }) : null;
+      const computed = window ? await computeBalances(env, { trigger: "schedule", today: day, from: window.from, to: window.to }) : compute ? await computeBalances(env, { trigger: "schedule", today: day }) : null;
       const exceptions = await syncNrwExceptions(env, day);
       return { window: computed?.window ?? null, stored: computed?.balances.filter((b) => !b.replayed).length ?? 0, unchanged: computed?.balances.filter((b) => b.replayed).length ?? 0, exceptions };
     });
@@ -35,7 +39,7 @@ export const computeJob = defineJob({
 /**
  * Queues today's pass (in each organization's own time zone) for every organization licensed for NRW. The job key is the day, so
  * calling it every minute queues one job per organization per day. `off`: exceptions only. `monthly`: balances from the chosen
- * day of the month, until the window's first balance exists. `on_new_readings`: balances every day (stored only when something
+ * day of the month, re-evaluated daily (stored only when the inputs changed since the newest run). `on_new_readings`: balances every day (stored only when something
  * changed). Called by `apps/worker`; returns how many jobs were newly queued.
  */
 export async function scheduleNrw(db: Database, now: Date = new Date(), { batch = 100 }: { batch?: number } = {}): Promise<number> {
@@ -52,11 +56,9 @@ export async function scheduleNrw(db: Database, now: Date = new Date(), { batch 
         const schedule = (await readSetting(tx, nrwScheduleSetting)).value;
         let compute = false;
         if (schedule.mode === "on_new_readings") compute = true;
-        else if (schedule.mode === "monthly" && Number(day.slice(8, 10)) >= schedule.dayOfMonth) {
-          const w = defaultWindow(day, (await readSetting(tx, nrwWindowsSetting)).value.defaultDays);
-          const [existing] = await tx.select({ id: balanceRun.id }).from(balanceRun).where(and(eq(balanceRun.windowFrom, w.from), eq(balanceRun.windowTo, w.to), eq(balanceRun.trigger, "schedule"))).limit(1);
-          compute = !existing;
-        }
+        // Monthly: from the chosen day the latest window is re-evaluated every day, not computed once. The computation appends a run only when
+        // its inputs differ from the newest run's, so a late bill, a correction or a new reading shows up and an unchanged window adds nothing.
+        else if (schedule.mode === "monthly" && Number(day.slice(8, 10)) >= schedule.dayOfMonth) compute = true;
         await enqueueJob(tx, organizationId, computeJob, { day, compute }, { idempotencyKey: key });
         return 1;
       });

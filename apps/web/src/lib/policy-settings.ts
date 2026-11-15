@@ -349,8 +349,11 @@ export const POLICY_SPECS: Record<string, PolicySpec> = {
   [POLICY_KEYS.nrwCoverage]: {
     key: POLICY_KEYS.nrwCoverage,
     title: "Coverage",
-    description: "The least share of a DMA's accounts that must have an actual bill covering every day of the window before its water balance is trusted (R-01). Below it the balance is still shown, flagged.",
-    fields: [{ path: "minimumShare", label: "Minimum share of accounts", kind: "number", min: 0, max: 1, hint: "0.8 means four in five accounts." }],
+    description: "The least share of a DMA's accounts that must have an actual bill covering every day of the window, or an assumed consumption, before its water balance is trusted (R-01). Below it the balance is still shown, flagged. An account with only an estimated bill, an unbilled meter or no category to assume from is not covered.",
+    fields: [
+      { path: "minimumShare", label: "Minimum share of accounts covered", kind: "number", min: 0, max: 1, hint: "0.8 means four in five accounts have an actual bill or an assumed consumption." },
+      { path: "assumptionHeavyShare", label: "Assumed share that is too much", kind: "number", min: 0, max: 1, hint: "A balance whose assumed consumption is more than this share of its billed volume is flagged as leaning on assumptions. 0.5 is half." },
+    ],
   },
   [POLICY_KEYS.nrwLoss]: {
     key: POLICY_KEYS.nrwLoss,

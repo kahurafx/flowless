@@ -89,7 +89,10 @@ describe("R-01: the water balance of a DMA, from Metering, Accounts and Billing"
       nrwPercent: "32.2222",
       accountsTotal: 6, // the bulk meters' own supply points are not customers
       accountsWithActualSpan: 3,
-      coverageShare: "0.5000",
+      accountsAssumed: 2,
+      // Coverage counts the two assumed kiosks (5 of 6); the estimated-only account still lowers it. Actual bills alone: 3 of 6.
+      coverageShare: "0.8333",
+      actualShare: "0.5000",
       status: "ok",
     });
     expect(b.flags).toEqual(expect.arrayContaining(["estimated_billing", "assumed_consumption"]));
@@ -102,7 +105,7 @@ describe("R-01: the water balance of a DMA, from Metering, Accounts and Billing"
     await setting("nrw.coverage", { minimumShare: 0.9 });
     const x = await dmaWithEverything("Thin");
     const low = await compute(x.dma);
-    expect(low).toMatchObject({ status: "low_coverage", coverageShare: "0.5000" });
+    expect(low).toMatchObject({ status: "low_coverage", coverageShare: "0.8333", actualShare: "0.5000" }); // 5 of 6 covered, below 0.9
     expect(low.nrwPercent).not.toBeNull();
     expect(low.flags).toContain("low_coverage");
     expect(await openExceptions("NRW_LOW_COVERAGE", "Thin")).toHaveLength(1);

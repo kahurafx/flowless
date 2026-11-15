@@ -40,6 +40,8 @@ describe("wiring", () => {
       "collections.apply_dispute_rebate_decision",
       "collections.dispute_inspection_finding",
       "collections.dispute_inspection_cancelled",
+      "nrw.recompute_on_document_issued",
+      "nrw.recompute_on_document_reversed",
       "kernel.webhooks.fan_out:payments.payment_recorded",
       "kernel.webhooks.fan_out:payments.payment_state_changed",
     ]);

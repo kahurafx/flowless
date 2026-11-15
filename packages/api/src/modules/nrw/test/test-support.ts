@@ -152,6 +152,9 @@ export async function setupNrwEnv() {
     readBulk,
     billActual,
     billEstimate,
+    /** The input of a usage bill for the account (February 2025 and a dial of 110 unless overridden). */
+    billInput: (a: { accountId: string; category: string }, over: Record<string, unknown> = {}) => usage(a.accountId, a.category, over),
+    invoiceTypeId: invoiceType.id,
     key,
   };
 }

@@ -134,9 +134,9 @@ function Latest({ d, b }: { d: DmaPage; b: Latest }) {
               />
               <Row label="NRW as a percent of net input" value={formatNrwPercent(b.nrwPercent, b.status, d.locale)} note={b.status === "low_coverage" ? "Rounded because coverage is low." : undefined} />
               <Row
-                label="Billing coverage"
+                label={b.coverageCountsAssumed ? "Coverage (actual bill or assumed)" : "Billing coverage (actual bills only, older run)"}
                 value={formatCoverage(b.coverageShare, d.locale)}
-                note={`${b.accountsWithActualSpan} of ${b.accountsTotal} billed accounts have an actual bill for the whole window${b.accountsAssumed ? `; ${b.accountsAssumed} are assumed` : ""}. The minimum is ${notes.minimumShare === null ? "not recorded" : formatCoverage(String(notes.minimumShare), d.locale)}.`}
+                note={`${b.accountsWithActualSpan} of ${b.accountsTotal} accounts have an actual bill for the whole window${b.coverageCountsAssumed && b.accountsAssumed ? `; ${b.accountsAssumed} more have an assumed consumption` : b.accountsAssumed ? `; ${b.accountsAssumed} are assumed (not counted in this older run)` : ""}. ${b.coverageCountsAssumed ? `Actual bills alone: ${formatCoverage(b.actualShare, d.locale)}. ` : ""}The minimum is ${notes.minimumShare === null ? "not recorded" : formatCoverage(String(notes.minimumShare), d.locale)}.${b.flags.includes("assumption_heavy") ? ` Assumed consumption is more than ${notes.assumptionHeavyShare === null ? "the configured" : formatCoverage(String(notes.assumptionHeavyShare), d.locale)} of the billed volume.` : ""}`}
               />
             </TableBody>
           </Table>

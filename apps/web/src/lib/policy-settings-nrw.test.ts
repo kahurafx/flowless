@@ -3,7 +3,7 @@ import { assumedFromForm, lossAssumptionStates, assumedToForm, NRW_KEYS, POLICY_
 
 // The defaults the API registers (packages/api/src/modules/nrw/settings.ts).
 const DEFAULTS: Record<string, unknown> = {
-  [POLICY_KEYS.nrwCoverage]: { minimumShare: 0.8 },
+  [POLICY_KEYS.nrwCoverage]: { minimumShare: 0.8, assumptionHeavyShare: 0.5 },
   [POLICY_KEYS.nrwLoss]: { meterUnderRegistrationPercent: null, dataHandlingErrorPercent: null },
   [POLICY_KEYS.nrwWindows]: { defaultDays: null },
   [POLICY_KEYS.nrwSchedule]: { mode: "monthly", dayOfMonth: 2, ownerUserId: null },

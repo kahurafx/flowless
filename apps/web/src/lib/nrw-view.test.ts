@@ -7,6 +7,7 @@ import {
   componentTotals,
   computeMessage,
   flagReasons,
+  coverageNote,
   formatCoverage,
   formatNrwPercent,
   formatVolume,
@@ -51,6 +52,12 @@ describe("numbers", () => {
     expect(formatNrwPercent("12.3456", "low_coverage", "en")).toBe("about 12%");
     expect(formatNrwPercent("-5.2000", "negative", "en")).toBe("-5.2%");
   });
+  it("says which coverage an older run holds, and shows the actual-only share beside the new one", () => {
+    expect(coverageNote({ coverageCountsAssumed: true, actualShare: "0.2000" }, "en")).toBe("20% actual bills");
+    expect(coverageNote({ coverageCountsAssumed: false, actualShare: "0.2000" }, "en")).toBe("actual bills only (older run)");
+    expect(flagReasons(["assumption_heavy"])[0]).toContain("Assumed consumption is more than");
+  });
+
   it("shows coverage as a percent", () => {
     expect(formatCoverage("0.8000", "en")).toBe("80%");
     expect(formatCoverage("0.8125", "en")).toBe("81.3%");

@@ -1,5 +1,6 @@
 import type { KernelRegistrar } from "../../kernel/registrar";
 import { computeJob } from "./jobs";
+import { recomputeOnDocumentIssued, recomputeOnDocumentReversed } from "./recompute";
 import { nrwReports } from "./reports";
 import { nrwAssumedConsumptionSetting, nrwCoverageSetting, nrwLossAssumptionsSetting, nrwScheduleSetting, nrwWindowsSetting } from "./settings";
 
@@ -13,6 +14,7 @@ export { computeBalances, defaultWindow, type BalanceRunRow, type ComputedBalanc
 export { computeBalance, ENGINE_VERSION, formatMilli, formatScaled4, type BalanceFigures, type EngineInput } from "./balance-engine";
 export { balanceComputed } from "./events";
 export { computeJob, scheduleNrw } from "./jobs";
+export { computedWindowsOverlapping, recomputeOnDocumentIssued, recomputeOnDocumentReversed } from "./recompute";
 // X-01: the registered reports, for tests.
 export { balanceByDma, nrwReports } from "./reports";
 export { syncNrwExceptions } from "./exceptions";
@@ -43,5 +45,7 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(nrwWindowsSetting);
   kernel.setting(nrwScheduleSetting);
   kernel.job(computeJob);
+  kernel.consumer(recomputeOnDocumentIssued);
+  kernel.consumer(recomputeOnDocumentReversed);
   for (const report of nrwReports) kernel.report(report);
 }

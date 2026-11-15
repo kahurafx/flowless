@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getNrwOverview } from "@/data/nrw";
-import { flagReasons, formatCoverage, formatNrwPercent, formatVolume, runAge, statusLabel, windowLabel } from "@/lib/nrw-view";
+import { flagReasons, coverageNote, formatCoverage, formatNrwPercent, formatVolume, runAge, statusLabel, windowLabel } from "@/lib/nrw-view";
 import { RunNowButton } from "./run-button";
 
 export const metadata = { title: "Non-revenue water" };
@@ -94,7 +94,10 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/nrw">["sea
                     </TableCell>
                     <TableCell className="text-right tabular whitespace-nowrap">{b.nrwVolume === null ? <span className="text-muted-foreground">n/a</span> : formatVolume(b.nrwVolume, d.locale)}</TableCell>
                     <TableCell className="text-right tabular whitespace-nowrap font-medium">{formatNrwPercent(b.nrwPercent, b.status, d.locale)}</TableCell>
-                    <TableCell className="text-right tabular">{formatCoverage(b.coverageShare, d.locale)}</TableCell>
+                    <TableCell className="text-right tabular whitespace-nowrap">
+                      {formatCoverage(b.coverageShare, d.locale)}
+                      <span className="block text-muted-foreground">{coverageNote(b, d.locale)}</span>
+                    </TableCell>
                     <TableCell className="min-w-56">
                       <NrwStatusBadge status={b.status} />
                       {reasons.length > 0 && (

@@ -18,8 +18,8 @@ export const NRW_STATUS_TONES: Record<NrwBalanceStatus, Tone> = { ok: "success",
 
 /** What each status means for the reader, in one sentence. */
 export const NRW_STATUS_MEANINGS: Record<NrwBalanceStatus, string> = {
-  ok: "Every input is in and enough accounts were billed from actual readings, so the figure can be trusted.",
-  low_coverage: "The figure is worked out, but too few accounts have an actual bill for the whole window; read it as a rough guide.",
+  ok: "Every input is in and enough accounts were billed from actual readings or have an assumed consumption, so the figure can be trusted.",
+  low_coverage: "The figure is worked out, but too few accounts have an actual bill for the whole window or an assumed consumption; read it as a rough guide.",
   incomplete: "Something needed for the balance is missing, so no NRW figure is given.",
   negative: "More water was billed than entered the DMA. Check the bulk meter and the bills before relying on any figure.",
 };
@@ -32,11 +32,12 @@ export const NRW_FLAG_REASONS: Record<NrwBalanceFlag, string> = {
   bulk_no_actual_reading: "A bulk meter has no actual reading in the window, only estimates.",
   unconfirmed_drop: "A bulk meter's reading dropped and the drop is not yet confirmed.",
   negative_balance: "Billed consumption is higher than the water that entered the DMA.",
-  low_coverage: "Fewer accounts than the minimum share have an actual bill for the whole window.",
+  low_coverage: "Fewer accounts than the minimum share have an actual bill for the whole window or an assumed consumption.",
   no_accounts: "No accounts that are billed for consumption sit in this DMA.",
   billing_unlicensed: "Billing is not licensed, so nothing billed can be counted.",
   estimated_billing: "Some billed consumption is estimated, not read.",
   assumed_consumption: "Some consumption is assumed for accounts with no meter.",
+  assumption_heavy: "Assumed consumption is more than the configured share of the billed authorised volume, so the figure leans on assumptions.",
   category_without_assumption: "Unmetered accounts in a category with no assumed consumption are left out.",
   unknown_assumed_category: "An assumed consumption is set for a category that no longer exists.",
   multi_dma_account: "An account with service points in more than one DMA is shared between them.",
@@ -88,7 +89,14 @@ export function formatNrwPercent(percent: string | null | undefined, status: str
   return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(exact(percent))}%`;
 }
 
-/** Coverage is a share from 0 to 1 (four places); shown as a percent with one decimal. */
+/**
+ * Coverage is a share from 0 to 1 (four places); shown as a percent with one decimal. From engine 3 it counts accounts with an actual bill
+ * for the whole window or an assumed consumption, and the actual-only share is the second figure; a run of engine 1 or 2 has only the
+ * actual-only share (`coverageCountsAssumed` false), so say which one is shown.
+ */
+export function coverageNote(b: { coverageCountsAssumed: boolean; actualShare: string | null }, locale: string): string {
+  return b.coverageCountsAssumed ? `${formatCoverage(b.actualShare, locale)} actual bills` : "actual bills only (older run)";
+}
 export function formatCoverage(share: string | null | undefined, locale: string): string {
   if (share === null || share === undefined) return "n/a";
   return new Intl.NumberFormat(locale, { style: "percent", minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(exact(share));
@@ -210,6 +218,7 @@ export const meterFlagLabel = (f: string) => f.replaceAll("_", " ");
 
 export interface InputNotes {
   minimumShare: number | null;
+  assumptionHeavyShare: number | null;
   accountsConsidered: number | null;
   ambiguousCases: number;
   unknownAssumedCodes: string[];
@@ -219,6 +228,7 @@ export function inputNotesOf(inputs: unknown): InputNotes {
   const r = record(inputs);
   return {
     minimumShare: typeof r.minimumShare === "number" ? r.minimumShare : null,
+    assumptionHeavyShare: typeof r.assumptionHeavyShare === "number" ? r.assumptionHeavyShare : null,
     accountsConsidered: typeof r.accountsConsidered === "number" ? r.accountsConsidered : null,
     ambiguousCases: typeof r.ambiguousCases === "number" ? r.ambiguousCases : 0,
     unknownAssumedCodes: Array.isArray(r.unknownAssumedCodes) ? r.unknownAssumedCodes.filter((c): c is string => typeof c === "string") : [],
