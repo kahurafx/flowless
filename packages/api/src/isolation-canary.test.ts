@@ -262,7 +262,8 @@ async function seedNrw(): Promise<Canary["nrw"]> {
   const org = tenants.b.id;
   const [dma, run] = [randomUUID(), randomUUID()];
   await t.admin.execute(sql`insert into kernel.area (id, organization_id, level, code, name) values (${dma}, ${org}, 'dma', ${`NRW-${dma.slice(0, 6)}`}, ${`${MARK} dma`})`);
-  await t.admin.execute(sql`insert into nrw.balance_run (id, organization_id, dma_id, window_from, window_to, trigger, inputs_hash, engine_version, system_input_inlet, system_input_outlet, net_input, billed_metered_actual, billed_estimated, billed_assumed, billed_authorised_total, nrw_volume, nrw_percent, coverage_share, accounts_total, accounts_with_actual_span, accounts_assumed, status, flags, inputs) values (${run}, ${org}, ${dma}, '2025-01-01', '2025-01-31', 'manual', 'canary', 1, 100, 0, 100, 60, 0, 0, 60, 40, 40, 1, 3, 3, 0, 'ok', '[]'::jsonb, ${JSON.stringify({ note: `${MARK} inputs` })}::jsonb)`);
+  await t.admin.execute(sql`insert into nrw.balance_run (id, organization_id, dma_id, window_from, window_to, trigger, inputs_hash, engine_version, system_input_inlet, system_input_outlet, net_input, billed_metered_actual, billed_estimated, billed_assumed, billed_authorised_total, nrw_volume, nrw_percent, coverage_share, accounts_total, accounts_with_actual_span, accounts_assumed, status, flags, inputs) values (${run}, ${org}, ${dma}, '2025-01-01', '2025-01-31', 'manual', 'canary', 2, 100, 0, 100, 60, 0, 0, 60, 40, 40, 1, 3, 3, 0, 'ok', '[]'::jsonb, ${JSON.stringify({ note: `${MARK} inputs` })}::jsonb)`);
+  await t.admin.execute(sql`insert into nrw.loss_component (organization_id, balance_run_id, code, category, volume, status, source, detail) values (${org}, ${run}, 'real_losses', 'real', 40, 'estimated', ${`${MARK} source`}, ${JSON.stringify({ note: `${MARK} detail` })}::jsonb)`);
   return { dma, run };
 }
 
@@ -1155,6 +1156,7 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   // Phase 9 P2. Staff procedures aimed at B's ids; the customer-side ones are called here with a staff session (they must refuse it) and, as a customer, in the customer-scope canary below.
   "nrw.balance.list": (b) => [undefined, { dmaId: b.nrw.dma }, { from: "2025-01-01", to: "2025-01-31", status: "ok" }],
   "nrw.balance.get": (b) => [{ id: b.nrw.run }],
+  "nrw.balance.components": (b) => [{ id: b.nrw.run }],
   "nrw.balance.history": (b) => [{ dmaId: b.nrw.dma }],
   "nrw.balance.compute": (b) => [{ dmaId: b.nrw.dma, from: "2025-01-01", to: "2025-01-31" }],
   "collections.tasks.list": (b) => [undefined, { accountId: b.collections.account }, { open: true, action: "collector_task", stageKey: "canary", limit: 5 }, { unassigned: true }],
