@@ -6,7 +6,7 @@ const DEFAULTS: Record<string, unknown> = {
   [POLICY_KEYS.nrwCoverage]: { minimumShare: 0.8 },
   [POLICY_KEYS.nrwLoss]: { meterUnderRegistrationPercent: 0, dataHandlingErrorPercent: null },
   [POLICY_KEYS.nrwWindows]: { defaultDays: null },
-  [POLICY_KEYS.nrwSchedule]: { mode: "monthly", dayOfMonth: 2 },
+  [POLICY_KEYS.nrwSchedule]: { mode: "monthly", dayOfMonth: 2, ownerUserId: null },
 };
 
 describe("NRW settings forms (R-01, R-02)", () => {

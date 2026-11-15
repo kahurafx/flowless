@@ -374,6 +374,7 @@ export const POLICY_SPECS: Record<string, PolicySpec> = {
     fields: [
       { path: "mode", label: "Compute", kind: "select", options: opts({ monthly: "Once a month, for the previous month", on_new_readings: "Every day, storing a balance when readings or bills changed", off: "Only when someone runs it" }) },
       { path: "dayOfMonth", label: "Day of the month (monthly)", kind: "int", min: 1, max: 28, hint: "Leave a few days after month end for the last readings and bills." },
+      { path: "ownerUserId", label: "Owner of the NRW exceptions", kind: "uuid", choices: "people", nullable: true, hint: "Empty: they wait in the team queue." },
     ],
   },
   [POLICY_KEYS.inventoryValuation]: {

@@ -54,7 +54,7 @@ export async function scheduleNrw(db: Database, now: Date = new Date(), { batch 
         if (schedule.mode === "on_new_readings") compute = true;
         else if (schedule.mode === "monthly" && Number(day.slice(8, 10)) >= schedule.dayOfMonth) {
           const w = defaultWindow(day, (await readSetting(tx, nrwWindowsSetting)).value.defaultDays);
-          const [existing] = await tx.select({ id: balanceRun.id }).from(balanceRun).where(and(eq(balanceRun.windowFrom, w.from), eq(balanceRun.windowTo, w.to))).limit(1);
+          const [existing] = await tx.select({ id: balanceRun.id }).from(balanceRun).where(and(eq(balanceRun.windowFrom, w.from), eq(balanceRun.windowTo, w.to), eq(balanceRun.trigger, "schedule"))).limit(1);
           compute = !existing;
         }
         await enqueueJob(tx, organizationId, computeJob, { day, compute }, { idempotencyKey: key });

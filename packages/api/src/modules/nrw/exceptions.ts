@@ -4,8 +4,10 @@ import { asc, desc } from "drizzle-orm";
 import type { ActionEnv } from "../../kernel/action-env";
 import { areasById } from "../../kernel/areas";
 import { openDedupeKeys, raiseException, resolveByDedupeKey } from "../../kernel/exception-store";
+import { readSetting } from "../../kernel/config-store";
 import { dmaMembership } from "../accounts";
 import { bulkSchedule, dmasWithBulkMeters } from "../metering";
+import { nrwScheduleSetting } from "./settings";
 
 /*
  * The exceptions NRW raises (X-02, NF-24), each with an age (from when it was raised), placed on the DMA's area so a limited member
@@ -14,7 +16,7 @@ import { bulkSchedule, dmasWithBulkMeters } from "../metering";
  *   NRW_NEGATIVE_BALANCE      the DMA's latest balance has billed consumption above its net input            key nrw:negative:<dma>
  *   NRW_LOW_COVERAGE          the DMA's latest balance is below the minimum coverage                          key nrw:low_coverage:<dma>
  *   NRW_NO_BULK_METER         a DMA with accounts has no bulk meter installed (informational: no balance is possible)   key nrw:no_bulk:<dma>
- * There is no owner: they belong to the team queue until someone takes them. There is no severity column on exceptions; the
+ * The owner is the member chosen in `nrw.schedule` (none: they wait in the team queue until someone takes them). There is no severity column on exceptions; the
  * no-bulk-meter one is informational by its wording and its place at the bottom of the age order (it is raised last and never repeats).
  */
 
@@ -42,6 +44,7 @@ export interface NrwExceptionResult {
 export async function syncNrwExceptions(env: ActionEnv, today: string): Promise<NrwExceptionResult> {
   const { tx, organizationId } = env;
   const wants = new Map<string, Want>();
+  const ownerUserId = (await readSetting(tx, nrwScheduleSetting)).value.ownerUserId;
 
   // Latest balance per DMA (by window, then by when it was computed): a manual run of an older window does not decide.
   const latest = await tx
@@ -112,7 +115,7 @@ export async function syncNrwExceptions(env: ActionEnv, today: string): Promise<
       continue;
     }
     if (open.has(w.key)) continue; // raising again would only count another occurrence every pass
-    await raiseException(tx, organizationId, { type: w.type, source: "nrw", title: w.title, detail: w.detail, subject: w.subject, areaId: w.areaId, dedupeKey: w.key });
+    await raiseException(tx, organizationId, { type: w.type, source: "nrw", title: w.title, detail: w.detail, subject: w.subject, areaId: w.areaId, ownerUserId, dedupeKey: w.key });
     raised += 1;
   }
   for (const key of open) {

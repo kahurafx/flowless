@@ -51,7 +51,7 @@ export const balanceRun = nrw.table(
     billedAuthorisedTotal: volume("billed_authorised_total").notNull(),
     nrwVolume: volume("nrw_volume"),
     /** Percent of net input, four decimals (12.3456); null when it cannot be computed. */
-    nrwPercent: numeric("nrw_percent", { precision: 12, scale: 4 }),
+    nrwPercent: numeric("nrw_percent", { precision: 20, scale: 4 }),
     /** Share (0 to 1, four decimals) of the DMA's accounts with an actual bill spanning the whole window. */
     coverageShare: numeric("coverage_share", { precision: 7, scale: 4 }),
     accountsTotal: integer("accounts_total").notNull(),

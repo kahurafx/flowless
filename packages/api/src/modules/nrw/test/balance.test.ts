@@ -269,7 +269,7 @@ describe("window, exceptions and the daily job", () => {
 
   it("computes on the schedule once a day, stores a balance only when the inputs changed, and fails visibly", async () => {
     await setting("nrw.schedule", { mode: "on_new_readings", dayOfMonth: 2 });
-    const now = new Date();
+    const now = new Date("2026-03-15T09:00:00Z");
     expect(await scheduleNrw(env.t.app, now)).toBeGreaterThanOrEqual(1);
     expect(await scheduleNrw(env.t.app, now)).toBe(0); // one job per organization and day
     const ran = await runJobs(env.t.app, jobs, { batch: 20 });
@@ -277,12 +277,34 @@ describe("window, exceptions and the daily job", () => {
     const stored = await env.t.admin.execute<{ n: string }>(sql`select count(*)::text as n from nrw.balance_run where trigger = 'schedule' and organization_id = ${env.orgA}`);
     expect(Number(stored[0]!.n)).toBeGreaterThan(0);
     // Tomorrow with nothing changed adds no balance.
-    const tomorrow = new Date(now.getTime() + 86_400_000);
+    const tomorrow = new Date("2026-03-16T09:00:00Z");
     const before = Number(stored[0]!.n);
     await scheduleNrw(env.t.app, tomorrow);
     await runJobs(env.t.app, jobs, { batch: 20 });
     const after = await env.t.admin.execute<{ n: string }>(sql`select count(*)::text as n from nrw.balance_run where trigger = 'schedule' and organization_id = ${env.orgA}`);
     expect(Number(after[0]!.n)).toBe(before);
+  });
+
+  it("a manual run of one DMA does not stop the scheduled monthly compute", async () => {
+    await setting("nrw.schedule", { mode: "monthly", dayOfMonth: 2 });
+    const dma = await env.newDma("Manual only");
+    await env.admin.nrw.balance.compute({ dmaId: dma, from: "2026-03-01", to: "2026-03-31" });
+    expect(await scheduleNrw(env.t.app, new Date("2026-04-15T09:00:00Z"))).toBeGreaterThanOrEqual(1);
+    const job = await env.t.admin.execute<{ payload: { compute: boolean } }>(sql`select payload from kernel.job where type = 'nrw.compute' and organization_id = ${env.orgA} order by created_at desc limit 1`);
+    expect(job[0]!.payload.compute).toBe(true);
+  });
+
+  it("gives the NRW exceptions to the owner chosen in nrw.schedule", async () => {
+    const member = await env.t.admin.execute<{ user_id: string }>(sql`select user_id from auth.member where organization_id = ${env.orgA} limit 1`);
+    const userId = member[0]!.user_id;
+    await setting("nrw.schedule", { mode: "monthly", dayOfMonth: 2, ownerUserId: userId });
+    const dma = await env.newDma("Owned");
+    await env.newAccount(dma);
+    await compute(dma); // accounts, no bulk meter: NRW_NO_BULK_METER
+    const mine = (await openExceptions("NRW_NO_BULK_METER")).filter((e) => e.title.includes("Owned"));
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.ownerUserId).toBe(userId);
+    await setting("nrw.schedule", { mode: "monthly", dayOfMonth: 2 });
   });
 
   it("computes nothing by itself when the schedule is off, but keeps the exceptions current", async () => {

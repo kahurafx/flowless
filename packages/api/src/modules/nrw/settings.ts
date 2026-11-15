@@ -84,6 +84,8 @@ export const NRW_SCHEDULE_MODES = ["off", "monthly", "on_new_readings"] as const
 export const nrwScheduleSchema = z.object({
   mode: z.enum(NRW_SCHEDULE_MODES).default("monthly"),
   dayOfMonth: z.number().int().min(1).max(28).default(2),
+  /** Who the NRW exceptions are given to (NF-24); null: they wait in the team queue. A member who has left is ignored. */
+  ownerUserId: z.uuid().nullable().default(null),
 });
 export type NrwSchedule = z.infer<typeof nrwScheduleSchema>;
 
@@ -93,5 +95,5 @@ export const nrwScheduleSetting = defineSetting({
   label: "Balance schedule",
   description: "When water balances are computed by themselves: monthly, or after new readings and bills arrive.",
   schema: nrwScheduleSchema,
-  default: { mode: "monthly", dayOfMonth: 2 },
+  default: { mode: "monthly", dayOfMonth: 2, ownerUserId: null },
 });

@@ -74,6 +74,7 @@ export async function getPolicySettings(area: Area) {
     timeZone,
     invoiceTypes,
     categories,
+    people: people.map((p) => ({ value: p.id, label: p.name })),
     dmas: areas.filter((a) => a.level === "dma" && !a.archivedAt).map((a) => ({ value: a.id, label: a.name })),
   };
 }

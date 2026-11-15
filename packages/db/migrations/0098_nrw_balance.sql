@@ -19,7 +19,7 @@ CREATE TABLE "nrw"."balance_run" (
 	"billed_assumed" numeric(20, 3) NOT NULL,
 	"billed_authorised_total" numeric(20, 3) NOT NULL,
 	"nrw_volume" numeric(20, 3),
-	"nrw_percent" numeric(12, 4),
+	"nrw_percent" numeric(20, 4),
 	"coverage_share" numeric(7, 4),
 	"accounts_total" integer NOT NULL,
 	"accounts_with_actual_span" integer NOT NULL,
