@@ -71,7 +71,7 @@ export function RegisterMeterDialog({ dmas }: { dmas: { value: string; label: st
           <FieldSelect id="reg-dma" value={dmaId} onChange={setDmaId} options={dmas} placeholder="Choose a DMA" />
           <Label htmlFor="reg-direction">Flow direction</Label>
           <FieldSelect id="reg-direction" value={direction} onChange={(v) => setDirection(v || "inlet")} options={[{ value: "inlet", label: "Inlet (water into the DMA)" }, { value: "outlet", label: "Outlet (water out to a neighbouring DMA)" }]} placeholder="Direction" />
-          <p className="text-xs text-muted-foreground">Fixed once registered. A replacement meter must be registered with the same DMA and direction. A DMA's net input is its inlets minus its outlets.</p>
+          <p className="text-xs text-muted-foreground">Fixed once registered. A replacement meter must be registered with the same DMA and direction. A DMA&apos;s net input is its inlets minus its outlets.</p>
         </div>
       )}
       <div className="grid gap-2">
