@@ -1,6 +1,7 @@
 import type { Entitlements, ModuleKey, Permission } from "@flowless/shared-types";
 import {
   BadgeCheckIcon,
+  DropletsIcon,
   GlobeIcon,
   MessageCircleWarningIcon,
   SplitIcon,
@@ -162,6 +163,8 @@ const NAV: readonly NavItem[] = [
   { href: "/work-orders/crews", label: "Crews", icon: UsersRoundIcon, module: "work-orders", anyPermission: WORK_PERMISSIONS },
   { href: "/map", label: "Network map", icon: MapPinnedIcon, module: "gis", permission: "gis:read" },
   { href: "/map/reconcile", label: "Pending changes", icon: GitMergeIcon, module: "gis", permission: "gis:post" },
+  // Non-revenue water (Phase 11): the DMA water balances.
+  { href: "/nrw", label: "Non-revenue water", icon: DropletsIcon, module: "nrw", permission: "nrw:read" },
   // Reports are a kernel screen (X-01): the API lists only those the member may run.
   { href: "/reports", label: "Reports", icon: BarChart3Icon, permission: "reports:read" },
   { href: "/settings/organization", label: "Organization", icon: SettingsIcon },
