@@ -13,6 +13,9 @@ import {
   OUTCOME_FIELD_LABELS,
   POLICY_KEYS,
   POLICY_SPECS,
+  assumedFromForm,
+  assumedToForm,
+  emptyAssumed,
   emptySchedule,
   outcomesFromForm,
   outcomesToForm,
@@ -25,6 +28,7 @@ import {
   type FieldSpec,
   type InvoiceTypeChoice,
   type OutcomeForm,
+  type AssumedRow,
   type ScheduleRow,
 } from "@/lib/policy-settings";
 import { categoriesFromForm, categoriesToForm, type CategoryRow } from "@/lib/portal-view";
@@ -228,6 +232,49 @@ export function ComplaintsSettingForm({ meta, value, frame }: { meta: SettingMet
           </Button>
         </div>
       </fieldset>
+    </SettingShell>
+  );
+}
+
+/** R-02: units a month assumed for flat-rate and unmetered accounts, one row per tariff category code. */
+export function AssumedConsumptionForm({ meta, value, frame }: { meta: SettingMeta; value: unknown; frame: FormFrame }) {
+  const draft = useDraft<AssumedRow[]>(assumedToForm(value));
+  const rows = draft.value;
+  const set = (i: number, patch: Partial<AssumedRow>) => draft.set(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  return (
+    <SettingShell
+      title="Assumed consumption"
+      description="Units a month assumed for flat-rate and unmetered accounts, by tariff category code. A category left out is not assumed: its accounts count as unmeasured, never as a guess."
+      meta={meta}
+      dirty={draft.dirty}
+      build={() => assumedFromForm(rows)}
+      onDiscard={draft.reset}
+      {...frame}
+    >
+      {rows.length === 0 && <p className="text-sm text-muted-foreground">Nothing is assumed yet.</p>}
+      <div className="grid gap-3">
+        {rows.map((r, i) => (
+          <div key={i} className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor={`assumed-code-${i}`}>Tariff category code</Label>
+              <Input id={`assumed-code-${i}`} value={r.code} onChange={(e) => set(i, { code: e.target.value })} className="w-48" />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor={`assumed-units-${i}`}>Units a month</Label>
+              <Input id={`assumed-units-${i}`} value={r.units} onChange={(e) => set(i, { units: e.target.value })} inputMode="decimal" className="w-32" />
+            </div>
+            <Button type="button" variant="ghost" size="icon" aria-label={`Remove row ${i + 1}`} onClick={() => draft.set(rows.filter((_, j) => j !== i))}>
+              <Trash2Icon />
+            </Button>
+          </div>
+        ))}
+      </div>
+      <div>
+        <Button type="button" variant="outline" onClick={() => draft.set([...rows, emptyAssumed])}>
+          <PlusIcon />
+          Add a category
+        </Button>
+      </div>
     </SettingShell>
   );
 }

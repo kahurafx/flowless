@@ -174,6 +174,7 @@ const NAV: readonly NavItem[] = [
   { href: "/settings/communications", label: "Communications settings", icon: SlidersHorizontalIcon, module: "communications", permission: "settings:manage" },
   { href: "/settings/communications/providers", label: "SMS providers", icon: SmartphoneIcon, module: "communications", permission: "communications:configure" },
   { href: "/settings/inventory", label: "Inventory settings", icon: SlidersHorizontalIcon, module: "inventory", permission: "settings:manage" },
+  { href: "/settings/nrw", label: "NRW settings", icon: SlidersHorizontalIcon, module: "nrw", permission: "settings:manage" },
   { href: "/settings/collections", label: "Collections settings", icon: SlidersHorizontalIcon, module: "collections", permission: "settings:manage" },
   { href: "/settings/portal", label: "Portal settings", icon: SlidersHorizontalIcon, module: "portal", permission: "settings:manage" },
   { href: "/settings/collections/disputes", label: "Dispute and write-off settings", icon: SlidersHorizontalIcon, module: "collections", permission: "settings:manage" },

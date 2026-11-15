@@ -41,6 +41,10 @@ export const POLICY_KEYS = {
   collectionsCommitments: "collections.commitments",
   collectionsReconnection: "collections.reconnection",
   collectionsImported: "collections.includeImportedArrears",
+  nrwAssumed: "nrw.assumedConsumption",
+  nrwCoverage: "nrw.coverage",
+  nrwLoss: "nrw.lossAssumptions",
+  nrwWindows: "nrw.windows",
 } as const;
 export const POLICY_KEY_LIST: readonly string[] = Object.values(POLICY_KEYS);
 export const BILLING_KEYS = [POLICY_KEYS.billingPolicy, POLICY_KEYS.billingCycle, POLICY_KEYS.billingReview, POLICY_KEYS.billingFinalBill, POLICY_KEYS.billingCorrections, POLICY_KEYS.revenueProtection] as const;
@@ -52,6 +56,9 @@ export const COMMUNICATIONS_KEYS = [POLICY_KEYS.communicationsDelivery, POLICY_K
 
 /** The Customer portal settings page (U-01, M-11, P-01). `payments.portal_pay` is offered only when Payments is licensed (the page skips a setting the API does not list). */
 export const PORTAL_KEYS = [POLICY_KEYS.portalReadingDispute, POLICY_KEYS.portalComplaints, POLICY_KEYS.paymentsPortalPay, POLICY_KEYS.portalSecurity] as const;
+
+/** The NRW settings page (R-01, R-02). */
+export const NRW_KEYS = [POLICY_KEYS.nrwAssumed, POLICY_KEYS.nrwCoverage, POLICY_KEYS.nrwLoss, POLICY_KEYS.nrwWindows] as const;
 
 /** The Inventory settings page (I-01, I-03, I-05). */
 export const INVENTORY_KEYS = [POLICY_KEYS.inventoryValuation, POLICY_KEYS.inventoryConsistency, POLICY_KEYS.inventoryMaterialCharging] as const;
@@ -338,6 +345,27 @@ export const POLICY_SPECS: Record<string, PolicySpec> = {
       { path: "perAccountPerHour", label: "Pushes one account may receive an hour", kind: "int", min: 1, max: 1000 },
     ],
   },
+  [POLICY_KEYS.nrwCoverage]: {
+    key: POLICY_KEYS.nrwCoverage,
+    title: "Coverage",
+    description: "The least share of a DMA's accounts that must have consumption for the window before its water balance is shown as complete (R-01).",
+    fields: [{ path: "minimumShare", label: "Minimum share of accounts", kind: "number", min: 0, max: 1, hint: "0.8 means four in five accounts." }],
+  },
+  [POLICY_KEYS.nrwLoss]: {
+    key: POLICY_KEYS.nrwLoss,
+    title: "Loss assumptions",
+    description: "Percentages assumed for apparent losses that nothing measures (R-02). Left at zero or empty, the component is shown as unavailable.",
+    fields: [
+      { path: "meterUnderRegistrationPercent", label: "Meter under-registration, percent of billed metered consumption", kind: "number", min: 0, max: 100, hint: "0: not assumed." },
+      { path: "dataHandlingErrorPercent", label: "Data-handling error, percent of billed consumption", kind: "number", min: 0, max: 100, nullable: true, hint: "Empty: not assumed." },
+    ],
+  },
+  [POLICY_KEYS.nrwWindows]: {
+    key: POLICY_KEYS.nrwWindows,
+    title: "Balance windows",
+    description: "The default length of the window a water balance covers (R-01).",
+    fields: [{ path: "defaultDays", label: "Default window, days", kind: "int", min: 1, max: 366, nullable: true, hint: "Empty: the previous calendar month." }],
+  },
   [POLICY_KEYS.inventoryValuation]: {
     key: POLICY_KEYS.inventoryValuation,
     title: "Stock valuation",
@@ -602,8 +630,41 @@ export function schedulesFromForm(rows: readonly ScheduleRow[]): FormResult<{ sc
   return problems.length ? { ok: false, problems } : { ok: true, value: { schedules } };
 }
 
+/* ---------- assumed consumption per tariff category code (R-02) ---------- */
+
+export interface AssumedRow {
+  code: string;
+  units: string;
+}
+export const emptyAssumed: AssumedRow = { code: "", units: "" };
+
+export function assumedToForm(value: unknown): AssumedRow[] {
+  const map = isObject(value) && isObject(value.unitsPerMonth) ? value.unitsPerMonth : {};
+  return Object.entries(map)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([code, units]) => ({ code, units: String(units) }));
+}
+
+export function assumedFromForm(rows: readonly AssumedRow[]): FormResult<{ unitsPerMonth: Record<string, number> }> {
+  const problems: string[] = [];
+  const unitsPerMonth: Record<string, number> = {};
+  rows.forEach((r, i) => {
+    const code = r.code.trim();
+    const n = Number(r.units);
+    if (!code) problems.push(`Row ${i + 1}: enter the tariff category code`);
+    else if (code in unitsPerMonth) problems.push(`Row ${i + 1}: ${code} is already listed`);
+    if (r.units.trim() === "" || !Number.isFinite(n) || n < 0 || n > 1_000_000) problems.push(`Row ${i + 1}: units a month, 0 to 1,000,000`);
+    if (code) unitsPerMonth[code] = n;
+  });
+  return problems.length ? { ok: false, problems } : { ok: true, value: { unitsPerMonth } };
+}
+
 /** A short line for the version history. */
 export function summarizePolicy(key: string, value: unknown): string {
+  if (key === POLICY_KEYS.nrwAssumed) {
+    const n = assumedToForm(value).length;
+    return n ? `${n} categor${n === 1 ? "y" : "ies"} assumed` : "Nothing assumed";
+  }
   if (key === POLICY_KEYS.meteringOutcomes) {
     const n = outcomesToForm(value);
     const changed = READING_OUTCOMES.filter((o) => n[o]);

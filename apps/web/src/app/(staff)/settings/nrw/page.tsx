@@ -1,0 +1,39 @@
+import { Suspense } from "react";
+import { PageHeader } from "@/components/shell/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
+import { getPolicySettings, type PolicySettingData } from "@/data/policy-settings";
+import { NRW_KEYS, POLICY_KEYS } from "@/lib/policy-settings";
+import type { SettingMeta } from "../accounts/setting-shell";
+import { AssumedConsumptionForm, PolicySettingForm } from "../policy-forms";
+
+export const metadata = { title: "NRW settings" };
+
+const metaOf = (s: PolicySettingData): SettingMeta => ({ key: s.key, version: s.version, latestVersion: s.latestVersion, isDefault: s.isDefault, scheduled: s.scheduled, history: s.history });
+
+// R-01, R-02: what a water balance assumes and how complete it must be; each save is a new version with its history.
+export default function NrwSettingsPage() {
+  return (
+    <>
+      <PageHeader title="Non-revenue water settings" description="Consumption assumed for accounts with no meter, the coverage a water balance needs, the loss percentages the organization assumes and the default window. Every save is a new version with its history." />
+      <Suspense fallback={<Skeleton className="h-96 max-w-4xl" />}>
+        <Settings />
+      </Suspense>
+    </>
+  );
+}
+
+async function Settings() {
+  const data = await getPolicySettings("nrw");
+  const frame = { today: data.today, locale: data.locale, timeZone: data.timeZone, currency: data.currency };
+  return (
+    <div className="grid max-w-4xl gap-6">
+      {NRW_KEYS.map((key) => {
+        const s = data.settings[key];
+        if (!s) return null;
+        const formKey = `${key}@${s.latestVersion}`;
+        if (key === POLICY_KEYS.nrwAssumed) return <AssumedConsumptionForm key={formKey} meta={metaOf(s)} value={s.value} frame={frame} />;
+        return <PolicySettingForm key={formKey} settingKey={key} meta={metaOf(s)} value={s.value} frame={frame} />;
+      })}
+    </div>
+  );
+}

@@ -615,6 +615,8 @@ Not proven in this repository: the web screens in a real browser (see the manual
 
 **Code:** `modules/nrw`, `modules/finance`.
 
+**NRW step 1 (built): the published reads and settings.** Owner decisions: a bulk or master meter has a direction, `inlet` or `outlet` (net input = inlets minus outlets; an outlet exports to a neighbouring DMA); an assumed consumption per tariff category covers flat-rate and unmetered accounts; real losses are the remainder; everything is configuration per organization. Built: migration `0097` (`meter.direction`), Metering's `bulkInflow` and `dmasWithBulkMeters` (pro-rated per day between actual readings, estimates never baselines), Accounts' `dmaMembership` (the DMA as it is now; there is no as-of history, so a relocation inside a window is a known inaccuracy; "metered" is Metering's `installedMeters`), Billing's `billedUnitsByAccount` (units per day, actual versus estimated, trued-up estimates not counted twice) and `modules/nrw` with the settings `nrw.assumedConsumption`, `nrw.coverage` (0.8), `nrw.lossAssumptions` and `nrw.windows` and the `/settings/nrw` page. No router or tables yet. Details: `modules/nrw/CLAUDE.md`.
+
 **Done when:**
 
 - GL consumes events idempotently.
