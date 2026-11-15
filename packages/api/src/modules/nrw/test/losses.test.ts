@@ -7,7 +7,7 @@ import { expectCode, FEB, setupNrwEnv, type NrwEnv } from "./test-support";
 let env: NrwEnv;
 beforeAll(async () => {
   env = await setupNrwEnv();
-  await setEntitlements(env.t.app, env.orgA, ["accounts", "tariffs", "billing", "metering", "nrw", "work-orders"]);
+  await setEntitlements(env.t.app, env.orgA, ["accounts", "tariffs", "billing", "metering", "nrw", "work-orders", "gis"]);
 });
 afterAll(() => env?.t.stop());
 
@@ -93,6 +93,18 @@ describe("loss components (R-02)", () => {
     expect(comp(run, "meter_inaccuracy")).toMatchObject({ status: "assumed", volume: "10.000" }); // 2% of 500
     expect(comp(run, "data_handling").volume).toBeNull();
     expect(comp(run, "real_losses")).toMatchObject({ status: "estimated", volume: "490.000", detail: { leakJobsPlacedOnDma: 1, apparentUnavailable: ["unauthorised_consumption", "data_handling", "unbilled_metered"] } });
+  });
+
+  it("counts no leak jobs as zero when nothing can raise them: without GIS the count is null", async () => {
+    await assume(null, null);
+    const x = await dmaWithNrw("NoGis");
+    await setEntitlements(env.t.app, env.orgA, ["accounts", "tariffs", "billing", "metering", "nrw", "work-orders"]);
+    try {
+      expect(comp((await compute(x.dma)).balances[0]!, "real_losses").detail).toMatchObject({ leakJobsPlacedOnDma: null });
+    } finally {
+      await setEntitlements(env.t.app, env.orgA, ["accounts", "tariffs", "billing", "metering", "nrw", "work-orders", "gis"]);
+    }
+    expect(comp((await compute(x.dma)).balances[0]!, "real_losses").detail).toMatchObject({ leakJobsPlacedOnDma: 0 });
   });
 
   it("measures unauthorised use when every case carries assessed units", async () => {

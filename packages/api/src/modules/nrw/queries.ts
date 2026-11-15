@@ -109,8 +109,14 @@ export async function componentsFor(tx: Transaction, runIds: readonly string[]):
   return out;
 }
 
-const milli = (v: string) => Math.round(Number(v) * 1000);
-const fromMilli = (m: number) => `${m < 0 ? "-" : ""}${Math.floor(Math.abs(m) / 1000)}.${String(Math.abs(m) % 1000).padStart(3, "0")}`;
+/** A `numeric(20,3)` string as BigInt thousandths, exactly. */
+const milli = (v: string): bigint => {
+  const neg = v.startsWith("-");
+  const [whole = "0", frac = ""] = v.replace("-", "").split(".");
+  const n = BigInt(whole) * 1000n + BigInt(frac.padEnd(3, "0").slice(0, 3));
+  return neg ? -n : n;
+};
+const fromMilli = (m: bigint) => `${m < 0n ? "-" : ""}${(m < 0n ? -m : m) / 1000n}.${String((m < 0n ? -m : m) % 1000n).padStart(3, "0")}`;
 
 /** Totals of the available apparent components and the real-loss remainder; null when the run has none of that. */
 export function lossTotals(components: readonly PresentedComponent[] | undefined) {
@@ -119,7 +125,7 @@ export function lossTotals(components: readonly PresentedComponent[] | undefined
   const available = apparent.filter((c) => c.volume !== null);
   const real = components.find((c) => c.category === "real");
   return {
-    apparentVolume: available.length ? fromMilli(available.reduce((s, c) => s + milli(c.volume!), 0)) : null,
+    apparentVolume: available.length ? fromMilli(available.reduce((s, c) => s + milli(c.volume!), 0n)) : null,
     realVolume: real?.volume ?? null,
     apparentUnavailable: apparent.filter((c) => c.volume === null).map((c) => c.code),
   };

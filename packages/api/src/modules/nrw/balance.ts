@@ -70,7 +70,9 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
   const licensed = new Set(await loadEntitlements(tx));
   const billingLicensed = licensed.has("billing");
   const tariffsLicensed = licensed.has("tariffs");
+  // `leak` is a GIS kind, `illegal_connection` a Work Orders one: each is counted only while the module that can raise it is licensed (else null, never 0).
   const workOrdersLicensed = licensed.has("work-orders");
+  const gisLicensed = licensed.has("gis");
 
   // The DMAs, and the accounts in them.
   const membership = await dmaMembership(tx);
@@ -160,8 +162,8 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
             .map((c) => ({ caseId: c.caseId, assessedUnits: c.assessedUnits }));
     let leakJobs: number | null = null;
     let inspectionFindings: number | null = null;
+    if (gisLicensed) leakJobs = (await jobsOfKinds(tx, { kinds: ["leak"], from: window.from, to: window.to, timeZone, placedOn: [dmaId] })).length;
     if (workOrdersLicensed) {
-      leakJobs = (await jobsOfKinds(tx, { kinds: ["leak"], from: window.from, to: window.to, timeZone, placedOn: [dmaId] })).length;
       const points = [...pointIds].sort();
       inspectionFindings = points.length
         ? (await jobsOfKinds(tx, { kinds: ["illegal_connection"], from: window.from, to: window.to, timeZone, assetIds: points, completedOnly: true })).filter((j) => j.finding !== null && j.finding !== "none").length
