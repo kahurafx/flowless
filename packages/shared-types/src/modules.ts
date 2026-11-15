@@ -35,7 +35,7 @@ export const MODULE_REQUIRES: Partial<Record<ModuleKey, readonly ModuleKey[]>> =
   payments: ["accounts"],
   collections: ["accounts", "billing"],
   portal: ["accounts"],
-  nrw: ["gis", "metering"],
+  nrw: ["metering"],
 };
 
 /** Why this set of modules cannot be licensed together, or null when it can. */

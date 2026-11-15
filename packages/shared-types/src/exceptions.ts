@@ -50,13 +50,18 @@ export const EXCEPTION_TYPES = [
   "WRITE_OFF_NOT_POSTED",
   // D-04: an approved dispute rebate could not be posted to Billing as a credit.
   "DISPUTE_REBATE_FAILED",
+  // R-01 NRW: a DMA's water balance cannot be trusted or is not being measured.
+  "NRW_BULK_READING_MISSING",
+  "NRW_NEGATIVE_BALANCE",
+  "NRW_NO_BULK_METER",
+  "NRW_LOW_COVERAGE",
 ] as const;
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number];
 
 export const EXCEPTION_STATUSES = ["open", "in_progress", "resolved"] as const;
 export type ExceptionStatus = (typeof EXCEPTION_STATUSES)[number];
 
-export const EXCEPTION_SUBJECT_KINDS = ["account", "payment", "message", "job", "event", "approval", "work_order", "reading", "meter", "webhook", "import_batch", "complaint", "item", "dispute"] as const;
+export const EXCEPTION_SUBJECT_KINDS = ["account", "payment", "message", "job", "event", "approval", "work_order", "reading", "meter", "webhook", "import_batch", "complaint", "item", "dispute", "dma"] as const;
 export type ExceptionSubjectKind = (typeof EXCEPTION_SUBJECT_KINDS)[number];
 
 export interface ExceptionItem {

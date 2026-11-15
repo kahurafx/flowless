@@ -84,7 +84,7 @@ describe("entitlements", () => {
 
   it("names what a module is missing", () => {
     expect(entitlementProblem(["billing", "accounts"])).toBe("billing needs tariffs");
-    expect(entitlementProblem(["nrw"])).toBe("nrw needs gis and metering");
+    expect(entitlementProblem(["nrw"])).toBe("nrw needs metering");
   });
 });
 
@@ -98,6 +98,6 @@ describe("module matrix (NF-31)", () => {
       expect(matrix.some((c) => !c.modules.includes(m) && c.modules.length > 0)).toBe(true);
     }
     expect(dependentsOf("accounts")).toEqual(["tariffs", "metering", "billing", "payments", "collections", "nrw", "portal"]);
-    expect(matrix.find((c) => c.name === "only nrw")!.modules).toEqual(["accounts", "metering", "gis", "nrw"]);
+    expect(matrix.find((c) => c.name === "only nrw")!.modules).toEqual(["accounts", "metering", "nrw"]);
   });
 });
