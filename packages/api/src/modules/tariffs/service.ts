@@ -223,6 +223,17 @@ export async function categoriesById(tx: Transaction, organizationId: string, id
   return new Map(rows.map((r) => [r.id, r]));
 }
 
+/** Category ids by code (codes are unique per organization), for settings keyed by code (NRW's assumed consumption). Unknown codes are left out; the comparison ignores case. */
+export async function categoryIdsByCode(tx: Transaction, organizationId: string, codes: readonly string[]): Promise<Map<string, { id: string; code: string; name: string; active: boolean }>> {
+  if (codes.length === 0) return new Map();
+  const wanted = new Set(codes.map((c) => c.trim().toLowerCase()));
+  const rows = await tx
+    .select({ id: category.id, code: category.code, name: category.name, active: category.active })
+    .from(category)
+    .where(eq(category.organizationId, organizationId));
+  return new Map(rows.filter((r) => wanted.has(r.code.trim().toLowerCase())).map((r) => [r.code.trim().toLowerCase(), r]));
+}
+
 /* ---------- charge catalog (T-07) ---------- */
 
 export type AmountRow = typeof chargeItemAmount.$inferSelect;

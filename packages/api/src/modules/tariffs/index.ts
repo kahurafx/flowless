@@ -25,6 +25,7 @@ export { ensureDefaults, DEFAULT_CHARGE_ITEMS, DEFAULT_INVOICE_TYPES } from "./d
 export {
   allocateInvoiceNumber,
   categoriesById,
+  categoryIdsByCode,
   categoryExists,
   categoryPricing,
   chargeItemAmountInForce,
