@@ -29,20 +29,9 @@ import {
   type LatLng,
   type TraceView,
 } from "./geojson";
-import {
-  BASEMAP,
-  BASEMAP_PAINT,
-  CONDITION_HEX,
-  CONNECTION_HEX,
-  DRAFT_HEX,
-  NODE_RADIUS,
-  NODE_STROKE,
-  NODE_TYPES,
-  SELECTED_HEX,
-  STRUCTURE_HEX,
-  TRACE_ORIGIN,
-  WARNING_HEX,
-} from "./map-config";
+import { BASEMAP_CONFIG, FALLBACK_PAINT, styleFor, transformRequestFor } from "./basemap";
+import { CONNECTION_HEX, NODE_STROKE, WARNING_HEX } from "./map-config";
+import { restoreLayers } from "./map-layers";
 import type { ConnectionDto, DmaDto, NodeDto, PipeDto, StructureDto } from "@/data/gis";
 
 // The worker ships as a file next to the page (next.config.ts copies it to /public/maplibre), because
@@ -88,73 +77,6 @@ export interface MapState {
   fit: { key: string; points: readonly LatLng[]; maxZoom?: number } | null;
 }
 
-const conditionColor = ["match", ["get", "condition"], ...Object.entries(CONDITION_HEX).flatMap(([k, v]) => (k === "unknown" ? [] : [k, v])), CONDITION_HEX.unknown] as unknown as DataDrivenPropertyValueSpecification<string>;
-const radius = (extra: number, fallback: number) =>
-  ["match", ["get", "type"], ...NODE_TYPES.flatMap((t) => [t, NODE_RADIUS[t] + extra]), fallback] as unknown as DataDrivenPropertyValueSpecification<number>;
-
-function addSources(map: MapLibreMap) {
-  for (const id of ["dmas", "draft-fill", "draft-line", "draft-points", "pipes", "trace", "structures", "connections", "nodes", "selected"]) {
-    map.addSource(id, { type: "geojson", data: EMPTY });
-  }
-}
-
-function addLayers(map: MapLibreMap) {
-  addSources(map);
-  map.addLayer({ id: "dmas-fill", type: "fill", source: "dmas", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.08 } });
-  map.addLayer({ id: "dmas-line", type: "line", source: "dmas", paint: { "line-color": ["get", "color"], "line-width": 1 } });
-  map.addLayer({ id: "draft-fill", type: "fill", source: "draft-fill", paint: { "fill-color": DRAFT_HEX, "fill-opacity": 0.15 } });
-  map.addLayer({ id: "selected-line", type: "line", source: "selected", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round" }, paint: { "line-color": SELECTED_HEX, "line-width": 9, "line-opacity": 0.8 } });
-  map.addLayer({
-    id: "pipes-line",
-    type: "line",
-    source: "pipes",
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-width": ["interpolate", ["linear"], ["get", "diameterMm"], 100, 2.5, 400, 5.5], "line-color": conditionColor },
-  });
-  map.addLayer({
-    id: "trace-pipes",
-    type: "line",
-    source: "trace",
-    filter: ["==", ["geometry-type"], "LineString"],
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["get", "diameterMm"], 100, 4.5, 400, 8] },
-  });
-  map.addLayer({ id: "draft-line", type: "line", source: "draft-line", paint: { "line-color": DRAFT_HEX, "line-width": 2.5, "line-dasharray": [2, 1] } });
-  map.addLayer({
-    id: "structures-circle",
-    type: "circle",
-    source: "structures",
-    paint: { "circle-radius": 6, "circle-color": "#ffffff", "circle-stroke-color": STRUCTURE_HEX, "circle-stroke-width": 2.5 },
-  });
-  map.addLayer({
-    id: "connections-circle",
-    type: "circle",
-    source: "connections",
-    layout: { visibility: "none" },
-    paint: { "circle-radius": 3.5, "circle-color": CONNECTION_HEX.normal, "circle-stroke-color": NODE_STROKE, "circle-stroke-width": 1 },
-  });
-  map.addLayer({
-    id: "nodes-circle",
-    type: "circle",
-    source: "nodes",
-    paint: { "circle-radius": radius(0, 5), "circle-color": conditionColor, "circle-stroke-width": 1.5, "circle-stroke-color": NODE_STROKE, "circle-opacity": 1 },
-  });
-  map.addLayer({
-    id: "trace-nodes",
-    type: "circle",
-    source: "trace",
-    filter: ["==", ["geometry-type"], "Point"],
-    paint: {
-      "circle-radius": radius(1, 6),
-      "circle-color": ["get", "color"],
-      "circle-stroke-color": ["case", ["boolean", ["get", "origin"], false], TRACE_ORIGIN, NODE_STROKE],
-      "circle-stroke-width": ["case", ["boolean", ["get", "origin"], false], 3.5, 1.5],
-    },
-  });
-  map.addLayer({ id: "selected-point", type: "circle", source: "selected", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 13, "circle-color": SELECTED_HEX, "circle-opacity": 0.25, "circle-stroke-color": SELECTED_HEX, "circle-stroke-width": 2.5 } });
-  map.addLayer({ id: "draft-points", type: "circle", source: "draft-points", paint: { "circle-radius": 5, "circle-color": DRAFT_HEX, "circle-stroke-color": NODE_STROKE, "circle-stroke-width": 2 } });
-}
-
 const setData = (map: MapLibreMap, id: string, data: Collection) => (map.getSource(id) as GeoJSONSource | undefined)?.setData(data as unknown as Parameters<GeoJSONSource["setData"]>[0]);
 
 function nodeFilter(types: ReadonlySet<NodeType>, isolatedIds: readonly string[] | null): FilterSpecification {
@@ -165,6 +87,7 @@ function nodeFilter(types: ReadonlySet<NodeType>, isolatedIds: readonly string[]
 }
 
 const SELECTED_NONE = "__none__";
+const styleKey = (dark: boolean, fallback: boolean) => `${fallback ? "fallback" : "configured"}:${dark ? "dark" : "light"}`;
 
 /**
  * Owns the MapLibre instance for the network map: creates it once, adds the layers, and pushes the
@@ -182,26 +105,52 @@ export function useNetworkMap(container: RefObject<HTMLDivElement | null>, state
     stateRef.current = state;
   });
 
+  // Which basemap is on screen: the configured style, or the OSM raster once that has failed to load.
+  const fallbackRef = useRef(false);
+  const styleReadyRef = useRef(false);
+  const appliedRef = useRef<string>("");
+  const dark = state.dark;
+  const reduceMotion = useRef(false);
+
   useEffect(() => {
     if (!container.current || mapRef.current) return;
+    reduceMotion.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const initialDark = stateRef.current.dark;
+    appliedRef.current = styleKey(initialDark, false);
     const map = new MapLibreMap({
       container: container.current,
-      style: BASEMAP,
+      style: styleFor(BASEMAP_CONFIG, initialDark, false),
+      transformRequest: transformRequestFor(BASEMAP_CONFIG),
       center: [center.lng, center.lat],
       zoom: 15,
-      attributionControl: { compact: true },
+      // Attribution stays visible: the basemap's terms need it, and a collapsed "i" is easy to miss.
+      attributionControl: { compact: false },
       // Rotation is not useful on a network map and makes touch panning harder.
       dragRotate: false,
       touchPitch: false,
     });
     map.touchZoomRotate.disableRotation();
-    map.addControl(new NavigationControl({ showCompass: false }), "top-right");
+    // The top corners belong to the floating cards.
+    map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
     map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
     mapRef.current = map;
 
-    map.on("load", () => {
-      addLayers(map);
+    // Fires for the first style, every theme change and the fallback: one path restores our layers.
+    map.on("style.load", () => {
+      styleReadyRef.current = true;
+      restoreLayers(map);
+      if (map.getLayer("basemap")) {
+        const paint = FALLBACK_PAINT[stateRef.current.dark ? "dark" : "light"];
+        for (const [k, v] of Object.entries(paint)) map.setPaintProperty("basemap", k as "raster-opacity", v);
+      }
       setReady(true);
+    });
+    // A style that cannot be fetched fires an error with no source (a tile error names its source).
+    map.on("error", (e) => {
+      if (styleReadyRef.current || fallbackRef.current || (e as { sourceId?: string }).sourceId) return;
+      fallbackRef.current = true;
+      appliedRef.current = styleKey(stateRef.current.dark, true);
+      map.setStyle(styleFor(BASEMAP_CONFIG, stateRef.current.dark, true), { diff: false });
     });
     map.on("click", (e) => {
       // A fingertip is wider than a mouse pointer.
@@ -225,19 +174,26 @@ export function useNetworkMap(container: RefObject<HTMLDivElement | null>, state
     return () => {
       map.remove();
       mapRef.current = null;
+      styleReadyRef.current = false;
       setReady(false);
     };
     // The map is created once; `center` is only its starting point.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [container]);
 
-  const { dark, nodes, pipes, structures, connections, dmas } = state;
+  // Theme change: swap the style (a full swap, so `style.load` fires), then `style.load` restores
+  // the layers and `ready` makes every effect below push its data, filters and paint again.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready) return;
-    const paint = BASEMAP_PAINT[dark ? "dark" : "light"];
-    for (const [k, v] of Object.entries(paint)) map.setPaintProperty("basemap", k as "raster-opacity", v);
-  }, [dark, ready]);
+    const key = styleKey(dark, fallbackRef.current);
+    if (!map || !styleReadyRef.current || appliedRef.current === key) return;
+    appliedRef.current = key;
+    styleReadyRef.current = false;
+    setReady(false);
+    map.setStyle(styleFor(BASEMAP_CONFIG, dark, fallbackRef.current), { diff: false });
+  }, [dark]);
+
+  const { nodes, pipes, structures, connections, dmas } = state;
 
   useEffect(() => {
     const map = mapRef.current;
@@ -315,14 +271,17 @@ export function useNetworkMap(container: RefObject<HTMLDivElement | null>, state
   }, [crosshair, ready]);
 
   const fitKey = fit?.key;
+  const fittedRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     const map = mapRef.current;
     const target = stateRef.current.fit;
-    if (!map || !ready || !target) return;
+    // `ready` flips again after a theme change; the view must not jump back then.
+    if (!map || !ready || !target || fittedRef.current === fitKey) return;
     const bounds = boundsOf(target.points);
     if (!bounds) return;
-    // One or two points would otherwise zoom past any basemap detail.
-    map.fitBounds(bounds, { padding: { top: 72, bottom: 72, left: 48, right: 48 }, duration: 600, maxZoom: target.maxZoom ?? 17 });
+    fittedRef.current = fitKey;
+    // One or two points would otherwise zoom past any basemap detail. The padding clears the floating cards.
+    map.fitBounds(bounds, { padding: { top: 88, bottom: 88, left: 56, right: 56 }, duration: reduceMotion.current ? 0 : 600, maxZoom: target.maxZoom ?? 17 });
   }, [fitKey, ready]);
 
   return { mapRef, ready };

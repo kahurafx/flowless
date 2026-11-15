@@ -1,34 +1,10 @@
 import { NODE_TYPES, type AssetCondition, type NodeType } from "@flowless/shared-types";
-import type { StyleSpecification } from "maplibre-gl";
 
 /*
  * Map constants. MapLibre paints with literal colours (no CSS variables), so these are hex
- * values chosen to read on both the light and the dimmed basemap and to stay distinguishable
+ * values chosen to read on both the light and the dark basemap and to stay distinguishable
  * for common colour-vision differences (condition also changes line style in the legend).
  */
-
-export const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
-
-/** OpenStreetMap's raster tiles: free, no key. Fine for staff use; a production tile source is a deployment choice. */
-export const BASEMAP: StyleSpecification = {
-  version: 8,
-  sources: {
-    osm: {
-      type: "raster",
-      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: OSM_ATTRIBUTION,
-    },
-  },
-  layers: [{ id: "basemap", type: "raster", source: "osm" }],
-};
-
-/** The basemap in dark mode: dimmed and desaturated instead of a second tile set. */
-export const BASEMAP_PAINT = {
-  light: { "raster-brightness-max": 1, "raster-saturation": -0.15, "raster-contrast": 0 },
-  dark: { "raster-brightness-max": 0.42, "raster-saturation": -0.7, "raster-contrast": 0.15 },
-} as const;
 
 export const CONDITION_HEX: Record<AssetCondition, string> = {
   good: "#16a34a",
@@ -44,7 +20,8 @@ export const TRACE_ORIGIN = "#facc15";
 export const WARNING_HEX = "#ef4444";
 export const CONNECTION_HEX = { normal: "#0d9488", affected: "#ef4444" } as const;
 export const STRUCTURE_HEX = "#7c3aed";
-export const DRAFT_HEX = "#0ea5e9";
+/** Drawing in progress: the brand blue (#2563eb). The condition and status colours here are not brand accents. */
+export const DRAFT_HEX = "#2563eb";
 export const SELECTED_HEX = "#facc15";
 export const NODE_STROKE = "#ffffff";
 export const DMA_PALETTE = ["#3b82f6", "#a855f7", "#f59e0b", "#ec4899", "#10b981", "#64748b"] as const;
