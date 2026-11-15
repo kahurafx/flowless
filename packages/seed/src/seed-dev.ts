@@ -10,6 +10,7 @@ import { seedAccountsData } from "./seed-accounts";
 import { seedCommunicationsData } from "./seed-communications";
 import { seedCollectionsData } from "./seed-collections";
 import { seedInventoryData } from "./seed-inventory";
+import { seedNrwData } from "./seed-nrw";
 import { seedPortalData } from "./seed-portal";
 import { seedMigrationData } from "./seed-migration";
 import { seedPaymentsData } from "./seed-payments";
@@ -46,7 +47,7 @@ const KERNEL: Record<
   }
 > = {
   majisafi: {
-    modules: ["accounts", "tariffs", "metering", "billing", "payments", "communications", "collections", "work-orders", "gis", "reporting", "migration", "portal", "inventory"],
+    modules: ["accounts", "tariffs", "metering", "billing", "payments", "communications", "collections", "work-orders", "gis", "reporting", "migration", "portal", "inventory", "nrw"],
     areas: [
       { level: "scheme", code: "RUI", name: "Ruiru scheme" },
       { level: "zone", code: "KW", name: "Kahawa West", parent: "RUI" },
@@ -227,6 +228,19 @@ try {
       const collections = await seedCollectionsData({ api, drain: () => drainOutbox(database.db, consumers), technicianId, admin: admin?.db ?? null });
       if (collections.skipped) console.log("Collections seed: skipped (%s)", collections.skipped);
       else console.log("Collections seed: %d overdue bills issued, %d tasks, %d commitments, %d dispute(s)", collections.bills, collections.tasks, collections.commitments, collections.disputes);
+    }
+    // Non-revenue water (Phase 11), after Collections: its bills for last month are what the DMA balance counts. Skipped with a log line when not licensed.
+    if (org.code === "majisafi") {
+      const nrw = await seedNrwData({
+        api,
+        areas,
+        routes,
+        drain: () => drainOutbox(database.db, consumers),
+        ownerUserId: members.find((m) => m.user.email === org.owner.email)?.userId ?? null,
+        admin: admin?.db ?? null,
+      });
+      if (nrw.skipped) console.log("NRW seed: skipped (%s)", nrw.skipped);
+      else console.log("NRW seed: %d bulk meter(s) and %d reading(s) written, %d bill(s), %d balance(s) computed, %d NRW exception(s) open", nrw.meters, nrw.readings, nrw.bills, nrw.balances, nrw.openExceptions);
     }
     // Let whatever the seed published (approvals, status changes) settle, as the worker would.
     await drainOutbox(database.db, consumers);
