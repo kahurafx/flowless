@@ -45,6 +45,7 @@ export const POLICY_KEYS = {
   nrwCoverage: "nrw.coverage",
   nrwLoss: "nrw.lossAssumptions",
   nrwWindows: "nrw.windows",
+  nrwSchedule: "nrw.schedule",
 } as const;
 export const POLICY_KEY_LIST: readonly string[] = Object.values(POLICY_KEYS);
 export const BILLING_KEYS = [POLICY_KEYS.billingPolicy, POLICY_KEYS.billingCycle, POLICY_KEYS.billingReview, POLICY_KEYS.billingFinalBill, POLICY_KEYS.billingCorrections, POLICY_KEYS.revenueProtection] as const;
@@ -58,7 +59,7 @@ export const COMMUNICATIONS_KEYS = [POLICY_KEYS.communicationsDelivery, POLICY_K
 export const PORTAL_KEYS = [POLICY_KEYS.portalReadingDispute, POLICY_KEYS.portalComplaints, POLICY_KEYS.paymentsPortalPay, POLICY_KEYS.portalSecurity] as const;
 
 /** The NRW settings page (R-01, R-02). */
-export const NRW_KEYS = [POLICY_KEYS.nrwAssumed, POLICY_KEYS.nrwCoverage, POLICY_KEYS.nrwLoss, POLICY_KEYS.nrwWindows] as const;
+export const NRW_KEYS = [POLICY_KEYS.nrwAssumed, POLICY_KEYS.nrwCoverage, POLICY_KEYS.nrwLoss, POLICY_KEYS.nrwWindows, POLICY_KEYS.nrwSchedule] as const;
 
 /** The Inventory settings page (I-01, I-03, I-05). */
 export const INVENTORY_KEYS = [POLICY_KEYS.inventoryValuation, POLICY_KEYS.inventoryConsistency, POLICY_KEYS.inventoryMaterialCharging] as const;
@@ -348,7 +349,7 @@ export const POLICY_SPECS: Record<string, PolicySpec> = {
   [POLICY_KEYS.nrwCoverage]: {
     key: POLICY_KEYS.nrwCoverage,
     title: "Coverage",
-    description: "The least share of a DMA's accounts that must have consumption for the window before its water balance is shown as complete (R-01).",
+    description: "The least share of a DMA's accounts that must have an actual bill covering every day of the window before its water balance is trusted (R-01). Below it the balance is still shown, flagged.",
     fields: [{ path: "minimumShare", label: "Minimum share of accounts", kind: "number", min: 0, max: 1, hint: "0.8 means four in five accounts." }],
   },
   [POLICY_KEYS.nrwLoss]: {
@@ -365,6 +366,15 @@ export const POLICY_SPECS: Record<string, PolicySpec> = {
     title: "Balance windows",
     description: "The default length of the window a water balance covers (R-01).",
     fields: [{ path: "defaultDays", label: "Default window, days", kind: "int", min: 1, max: 366, nullable: true, hint: "Empty: the previous calendar month." }],
+  },
+  [POLICY_KEYS.nrwSchedule]: {
+    key: POLICY_KEYS.nrwSchedule,
+    title: "Balance schedule",
+    description: "When water balances are computed by themselves (R-01). The checks for overdue bulk readings and DMAs without a bulk meter run every day whatever you choose here.",
+    fields: [
+      { path: "mode", label: "Compute", kind: "select", options: opts({ monthly: "Once a month, for the previous month", on_new_readings: "Every day, storing a balance when readings or bills changed", off: "Only when someone runs it" }) },
+      { path: "dayOfMonth", label: "Day of the month (monthly)", kind: "int", min: 1, max: 28, hint: "Leave a few days after month end for the last readings and bills." },
+    ],
   },
   [POLICY_KEYS.inventoryValuation]: {
     key: POLICY_KEYS.inventoryValuation,
