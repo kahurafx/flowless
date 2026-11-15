@@ -122,6 +122,10 @@ describe("wiring", () => {
     expect(settings.map((s) => s.key)).toContain("inventory.materialCharging");
   });
 
+  it("registers NRW's four settings", () => {
+    expect(settings.map((s) => s.key)).toEqual(expect.arrayContaining(["nrw.assumedConsumption", "nrw.coverage", "nrw.lossAssumptions", "nrw.windows"]));
+  });
+
   it("registers Migration's pipeline: the three jobs and the batch upload subject, and a loader registry that refuses doubles", () => {
     expect(jobs.map((j) => j.type)).toEqual(expect.arrayContaining(["migration.stage", "migration.validate", "migration.commit"]));
     expect(fileSubjects.map((f) => f.kind)).toContain("import_batch");

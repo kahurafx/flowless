@@ -12,6 +12,7 @@ import { registerKernel as registerInventoryKernel } from "./modules/inventory";
 import { registerKernel as registerMigrationKernel } from "./modules/migration";
 import { registerKernel as registerPortalKernel } from "./modules/portal";
 import { registerKernel as registerMeteringKernel } from "./modules/metering";
+import { registerKernel as registerNrwKernel } from "./modules/nrw";
 import { paymentRecorded, paymentStateChanged, registerKernel as registerPaymentsKernel } from "./modules/payments";
 import { registerKernel as registerTariffsKernel } from "./modules/tariffs";
 import { register as registerWorkOrders, registerKernel as registerWorkOrdersKernel } from "./modules/work-orders";
@@ -51,6 +52,7 @@ function wire(): WorkRegistry {
   registerPortalKernel(kernelRegistrar);
   registerInventoryKernel(kernelRegistrar);
   registerCollectionsKernel(kernelRegistrar);
+  registerNrwKernel(kernelRegistrar);
   // Webhooks (K-11): the events organizations may subscribe to. Payments publishes them; it knows nothing of webhooks.
   kernelRegistrar.publicEvent(paymentRecorded, "payments", "Payment recorded");
   kernelRegistrar.publicEvent(paymentStateChanged, "payments", "Payment state changed");
