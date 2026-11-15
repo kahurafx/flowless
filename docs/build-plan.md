@@ -89,7 +89,7 @@ These rules turn the CLAUDE.md rules into code. Each one is enforced by a check,
 
 ## Status and how to resume
 
-**Last updated:** end of Phase 10 (N9: seed data, acceptance tests and these notes). Phases 0 to 10 are done and verified: `pnpm lint`, `pnpm check-types` and a full `pnpm test --force` pass (2,810 tests plus 2 skipped benchmarks: api 1,747, web 407, shared-types 176, db 153, billing-engine 115, mobile 99, network 47, eslint-config 45, auth 21). Migrations run 0000 to 0094 (Phase 10 is 0082 to 0094: Inventory, Collections, work-order materials and meters, material charging, service requests, write-offs and disputes). The next phase is **Phase 11: NRW, then Finance and GL**; do not start it without the owner's go-ahead. A dev database seeded before Phase 10 must be migrated first (`pnpm db:migrate`).
+**Last updated:** end of NRW step 5 (seed data, acceptance tests and these notes). Phases 0 to 10 are done and verified, and NRW (the first half of Phase 11) is built: `pnpm lint`, `pnpm check-types` and a full `pnpm test --force` pass (3,061 tests plus 2 skipped benchmarks: api 1,913, web 449, shared-types 202, db 167, billing-engine 115, mobile 102, network 47, eslint-config 45, auth 21). Migrations run 0000 to 0101 (Phase 10 is 0082 to 0094, the pending final bill 0095 and 0096, NRW 0097 to 0101). The next work is **Finance and GL (the second half of Phase 11)**, which waits for the owner's chart-of-accounts research: do not start it without the owner's go-ahead. A dev database seeded before NRW must be migrated first (`pnpm db:migrate`); the NRW follow-ups and owner items are in the Phase 11 section below.
 
 | Phase | State |
 | --- | --- |
