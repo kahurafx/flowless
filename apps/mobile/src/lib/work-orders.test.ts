@@ -52,7 +52,12 @@ describe("finishing", () => {
   it("the disconnection form needs the method and the final dial, and sends the dial as an object (B-12)", () => {
     const kind = { key: "disconnection", hasCapture: true };
     expect(captureProblem(kind, {})).toBe("Fill in: how the supply was cut");
-    expect(captureProblem(kind, { method: "valve_closed" })).toBe("Fill in: final dial reading");
+    // The dial is mandatory for a metered account only (B-12): known meter = required, no meter or unknown = optional.
+    const metered = { meter: { serial: "M1", dialDigits: 5 }, previous: null, history: [] };
+    expect(captureProblem(kind, { method: "valve_closed" }, metered)).toBe("Fill in: final dial reading");
+    expect(captureProblem(kind, { method: "valve_closed" }, { meter: null, previous: null, history: [] })).toBeNull();
+    expect(captureProblem(kind, { method: "valve_closed" })).toBeNull();
+    expect(captureValue(kind, { method: "valve_closed" })).toEqual({ method: "valve_closed", notes: "" });
     expect(captureProblem(kind, { method: "tap", finalReading: "120" })).toBe("Choose: how the supply was cut");
     expect(captureProblem(kind, { method: "valve_closed", finalReading: "12.5" })).toMatch(/^Final dial reading: Digits only/);
     expect(captureProblem(kind, { method: "valve_closed", finalReading: "0120" })).toBeNull();

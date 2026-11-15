@@ -95,6 +95,8 @@ export type CaptureField = {
   type?: "text" | "select" | "dial";
   options?: { value: string; label: string }[];
   hint?: string;
+  /** A dial that B-12 makes mandatory for a METERED account only: required when the cached round shows a meter at the job's service point, otherwise optional. */
+  requiredWhenMetered?: boolean;
 };
 
 /** The meter dial width assumed when the phone does not know the meter (the round is not cached). */
@@ -127,7 +129,7 @@ export const CAPTURE_FIELDS: Record<string, CaptureField[]> = {
         { value: "other", label: "Other" },
       ],
     },
-    { key: "finalReading", label: "Final dial reading", required: true, type: "dial", hint: "Read the meter before you leave. It is billed with the disconnection." },
+    { key: "finalReading", label: "Final dial reading", required: false, requiredWhenMetered: true, type: "dial", hint: "Read the meter before you leave. It is billed with the disconnection." },
     { key: "notes", label: "Notes", required: false, multiline: true },
   ],
   reconnection: [
@@ -174,13 +176,19 @@ export function checkDial(task: DialContext, text: string, rolloverConfirmed: bo
   return { ok: true, value: parsed.value, needsRollover: result.flags.includes("ROLLOVER_CANDIDATE") && !rolloverConfirmed, blocking: splitFlags(result.flags).blocking };
 }
 
+/** Whether a field must be filled in, given what the phone knows of the meter (B-12: the final dial is for metered accounts). */
+export const fieldRequired = (f: CaptureField, task: DialContext) => f.required || (!!f.requiredWhenMetered && !!task?.meter);
+
+/** Said under an optional final dial when the phone cannot tell whether the account is metered. */
+export const unknownMeterHint = "The phone doesn't know if this service point has a meter. Without a dial the final bill waits for the office.";
+
 const hasText = (v: string | undefined) => !!v && v.trim() !== "";
 
 export function captureProblem(kind: Pick<WorkKind, "key" | "hasCapture"> | undefined, values: Record<string, string>, dialTask?: DialContext): string | null {
   if (!kind?.hasCapture) return null;
   const fields = CAPTURE_FIELDS[kind.key];
   if (!fields) return "This kind of job collects details the app can't take yet. Finish it on the web.";
-  const missing = fields.find((f) => f.required && !values[f.key]?.trim());
+  const missing = fields.find((f) => fieldRequired(f, dialTask) && !values[f.key]?.trim());
   if (missing) return `Fill in: ${missing.label.toLowerCase()}`;
   for (const f of fields) {
     if (f.type === "select" && hasText(values[f.key]) && !f.options?.some((o) => o.value === values[f.key])) return `Choose: ${f.label.toLowerCase()}`;

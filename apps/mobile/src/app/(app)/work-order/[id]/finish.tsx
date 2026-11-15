@@ -8,7 +8,7 @@ import { useLocation } from "../../../../lib/location";
 import { photosStillNeeded } from "../../../../lib/sync/build";
 import { radius, useTheme } from "../../../../lib/theme";
 import type { LocalFile, WorkOrderOutcome } from "../../../../lib/types";
-import { CAPTURE_FIELDS, captureProblem, checkDial, finishOutcomes, HOLD_REASONS, kindInfo, OUTCOME_LABEL, rolloverKey } from "../../../../lib/work-orders";
+import { CAPTURE_FIELDS, captureProblem, checkDial, fieldRequired, finishOutcomes, HOLD_REASONS, kindInfo, OUTCOME_LABEL, rolloverKey, unknownMeterHint } from "../../../../lib/work-orders";
 import { useJobs, useReadings } from "../../../../state/app";
 
 type Mode = "complete" | "incomplete" | "finalize";
@@ -157,7 +157,7 @@ export default function FinishWorkOrder() {
 
           {mode === "complete" &&
             fields.map((f) => {
-              const label = f.required ? f.label : `${f.label} (optional)`;
+              const label = fieldRequired(f, dialTask) ? f.label : `${f.label} (optional)`;
               if (f.type === "select") {
                 return (
                   <View key={f.key} style={{ gap: 8 }}>
@@ -185,7 +185,7 @@ export default function FinishWorkOrder() {
                       keyboardType="number-pad"
                       placeholder={dialTask?.meter ? `${dialTask.meter.dialDigits}-digit dial` : "The number on the dial"}
                       maxLength={15}
-                      hint={f.hint}
+                      hint={f.requiredWhenMetered && !dialTask ? `${f.hint} ${unknownMeterHint}` : f.hint}
                       error={checked && !checked.ok ? checked.error : undefined}
                     />
                     {checked?.ok && (checked.needsRollover || rolled) && (
