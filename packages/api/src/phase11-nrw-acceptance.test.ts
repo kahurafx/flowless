@@ -141,7 +141,7 @@ describe("R-01: the water balance of a DMA, from Metering, Accounts and Billing"
     await env.readBulk(next.id, 600, "2025-02-28");
     const a = await env.newAccount(dma);
     await env.meterAccount(a);
-    await env.billActual(a, 200);
+    await env.billActual(a, 200); // not 500: a jump that size is held by validation, so nothing would be billed and the balance would not net
     await setting("nrw.coverage", { minimumShare: 0 });
     const b = await compute(dma);
     // 1,000 to 1,450 up to the swap plus 0 to 600 after it: 450 + 600 = 1,050, one inlet and not two.
