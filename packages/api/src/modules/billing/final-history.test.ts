@@ -21,4 +21,9 @@ describe("finalHistory (B-12 baseline)", () => {
   it("an initial reading in the final bill's own month is no baseline", () => {
     expect(finalHistory([r({ purpose: "initial", readAt: new Date("2026-06-02T09:00:00Z") })], "m1", "2026-06", tz)).toEqual([]);
   });
+  it("takes the newest initial reading (a re-installation), and its own month rules it out", () => {
+    const old = r({ id: "o", purpose: "initial", value: 50, readAt: new Date("2026-01-10T09:00:00Z") });
+    expect(finalHistory([old, r({ id: "n", purpose: "initial", value: 70, readAt: new Date("2026-04-10T09:00:00Z") })], "m1", "2026-06", tz)).toEqual([{ period: "2026-04", kind: "actual", dial: 70, flags: [] }]);
+    expect(finalHistory([old, r({ id: "n", purpose: "initial", readAt: new Date("2026-06-03T09:00:00Z") })], "m1", "2026-06", tz)).toEqual([]);
+  });
 });

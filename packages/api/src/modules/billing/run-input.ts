@@ -109,8 +109,9 @@ export function analyseReadings(all: readonly RunReading[], period: string, time
 export function finalHistory(all: readonly RunReading[], meterId: string | null, period: string, timeZone: string): HistoryFact[] {
   const { history } = analyseReadings(all, period, timeZone);
   if (history.length > 0 || !meterId) return history;
-  const initial = all
-    .filter((r) => r.meterId === meterId && r.purpose === "initial" && r.kind === "actual" && r.status === "valid" && r.cleared && periodIndex(periodOfInstant(r.readAt, timeZone)) < periodIndex(period))
-    .sort(order)[0];
+  // The newest initial reading is the current installation's (a meter removed and fitted again starts a new one).
+  const initials = all.filter((r) => r.meterId === meterId && r.purpose === "initial" && r.kind === "actual" && r.status === "valid" && r.cleared).sort(order);
+  const initial = initials[initials.length - 1];
+  if (initial && periodIndex(periodOfInstant(initial.readAt, timeZone)) >= periodIndex(period)) return [];
   return initial ? [{ period: periodOfInstant(initial.readAt, timeZone), kind: "actual", dial: initial.value, flags: [] }] : [];
 }
