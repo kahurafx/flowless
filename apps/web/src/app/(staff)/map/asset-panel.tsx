@@ -248,7 +248,7 @@ export function Operate({ valve, branch, jobId, className }: { valve: NodeDto; b
   );
 }
 
-function EditNode({ node, branch }: { node: NodeDto; branch: string }) {
+export function EditNode({ node, branch }: { node: NodeDto; branch: string }) {
   const [name, setName] = useState(node.name);
   const [condition, setCondition] = useState<AssetCondition>(node.condition);
   return (
@@ -280,7 +280,7 @@ function EditNode({ node, branch }: { node: NodeDto; branch: string }) {
   );
 }
 
-function EditPipe({ pipe, branch }: { pipe: PipeDto; branch: string }) {
+export function EditPipe({ pipe, branch }: { pipe: PipeDto; branch: string }) {
   const [material, setMaterial] = useState<PipeMaterial>(pipe.material);
   const [diameter, setDiameter] = useState(String(pipe.diameterMm));
   const [condition, setCondition] = useState<AssetCondition>(pipe.condition);
@@ -329,7 +329,7 @@ interface Impact {
   openJobs: unknown[];
 }
 
-function Remove({ kind, id, versionId, name, branch, onDone }: { kind: "node" | "pipe"; id: string; versionId: string; name: string; branch: string; onDone: () => void }) {
+export function Remove({ kind, id, versionId, name, branch, onDone }: { kind: "node" | "pipe"; id: string; versionId: string; name: string; branch: string; onDone: () => void }) {
   const [impact, setImpact] = useState<Impact | null>(null);
   return (
     <ActionDialog
