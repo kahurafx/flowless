@@ -81,6 +81,7 @@ export async function listJobs() {
     kinds: kinds.map(({ key, label }) => ({ key, label })),
     people,
     canRaise: kinds.some((k) => k.canRaise),
+    canBulk: kinds.some((k) => k.canBulk),
     locale: session.organization.settings.locale,
     timeZone: session.organization.settings.timeZone,
   };
@@ -104,6 +105,20 @@ export async function getNewJobForm() {
     areas: n.areas.map(({ id, name, level }) => ({ id, name, level })),
     crews: session.level === "full" ? n.crews.map(({ id, name }) => ({ id, name })) : [],
     assets,
+  };
+}
+
+/** What the "bulk job" form offers (`work_orders:assign`): the bulk kinds, the DMAs and the organization's people. */
+export async function getBulkForm() {
+  await requireWork("work_orders:assign");
+  const { api } = await getApi();
+  const [kinds, people, areas] = await Promise.all([api.workOrders.kinds(), listPeople(), api.hierarchy.areas()]);
+  const bulkKinds = kinds.filter((k) => k.canBulk && k.bulk).map((k) => ({ key: k.key, label: k.label, hint: k.bulk!.hint }));
+  if (bulkKinds.length === 0) notFound();
+  return {
+    kinds: bulkKinds,
+    people,
+    dmas: areas.filter((a) => a.level === "dma" && !a.archivedAt).map(({ id, name, code }) => ({ id, name, code })),
   };
 }
 

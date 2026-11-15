@@ -1,4 +1,4 @@
-import { PlusIcon } from "lucide-react";
+import { LayersIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shell/page-header";
@@ -30,11 +30,21 @@ async function Jobs() {
             : "Every job in your scope: filter by status, kind, priority, who has it, or what is overdue."
         }
         actions={
-          data.canRaise && (
-            <Button render={<Link href="/work-orders/new" />}>
-              <PlusIcon />
-              New job
-            </Button>
+          (data.canRaise || data.canBulk) && (
+            <div className="flex gap-2">
+              {data.canBulk && (
+                <Button variant="outline" render={<Link href="/work-orders/bulk" />}>
+                  <LayersIcon />
+                  Bulk job
+                </Button>
+              )}
+              {data.canRaise && (
+                <Button render={<Link href="/work-orders/new" />}>
+                  <PlusIcon />
+                  New job
+                </Button>
+              )}
+            </div>
           )
         }
       />

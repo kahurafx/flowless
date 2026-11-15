@@ -48,6 +48,15 @@ export async function createJob(input: {
   return run(async (api) => (await api.workOrders.create({ ...rest, ...(dueAt ? { dueAt: new Date(dueAt) } : {}) })).id);
 }
 
+/** What a bulk job would do (who covers the DMA, the job count); the server checks again on create. */
+export const previewBulk = async (input: { kind: string; areaId: string; assigneeIds: string[] }) => run((api) => api.workOrders.bulkPreview(input), { refresh: false });
+
+/** Raise a bulk job; `id` is minted once per page opening so a retry returns the same job. */
+export const createBulkJob = async (input: { id: string; kind: string; areaId: string; title: string; description: string; dueAt?: string; assigneeIds: string[] }) => {
+  const { dueAt, ...rest } = input;
+  return run(async (api) => (await api.workOrders.createBulk({ ...rest, ...(dueAt ? { dueAt: new Date(dueAt) } : {}) })).id);
+};
+
 export const assignJob = async (id: string, assigneeId: string | null, crewId: string | null | undefined) =>
   run((api) => api.workOrders.assign({ id, assigneeId, crewId }));
 
