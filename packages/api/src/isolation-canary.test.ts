@@ -1182,6 +1182,7 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "collections.disputes.decide": (b) => [{ id: b.collections.dispute, outcome: "rejected", note: "A decides B's dispute" }],
   "collections.disputes.retryRebate": (b) => [{ id: b.collections.dispute }],
   "collections.exclusions.forAccounts": (b) => [{ accountIds: [b.collections.account] }],
+  "collections.finalBillReview.list": () => [{ period: "2026-01" }, { period: "2026-01", status: "pending", reason: "no_dial", limit: 5 }, { period: "2026-02", status: "unqueued" }],
   "inventory.items.list": () => [undefined, { search: "CNB", belowReorder: true, kind: "consumable", active: true, limit: 5 }],
   "inventory.items.get": (b) => [{ id: b.inventory.item }, { id: b.inventory.serialItem }],
   "inventory.items.create": (b) => [{ code: "CNB-ITEM", name: "A takes B's code", kind: "fitting", unit: "each", ownerUserId: b.member }],

@@ -47,6 +47,9 @@ export { accountByNumber, accountCandidates, accountRefsById, normalizeAccountNu
 // The status command as a published step (B-12): Billing's disconnection and reconnection drive it as the actor.
 export { runCommand as runStatusCommand, type CommandRequest as StatusCommandRequest, type CommandResult as StatusCommandResult } from "./commands";
 
+// B-12 month-open review (Collections): the disconnect and reconnect commands in a window, scoped to the viewer.
+export { serviceCommandsBetween, serviceJobCommandId, type ServiceCommandFact, type ServiceCommandFilter, type ServiceCommandKind } from "./service-commands";
+
 // Charges by status (C-04): Billing asks what applies to an account in its status.
 export { chargeTypeApplies, chargesApplying, statusRuleTable, DEFAULT_STATUS_RULES, type ChargesApplying, type StatusRules } from "./status-rules";
 

@@ -20,6 +20,7 @@ import { disconnectionList } from "./disconnection";
 import { cancelDispute, decideDispute, decideInput, disputeEvents, disputeFilter, findingInput, getDispute, inspectionPending, linkDispute, listDisputes, noteDispute, openDispute, openInput, presentDispute, presentDisputeEvent, recordFinding, requestInspection, retryRebate } from "./disputes";
 import { runEvaluation } from "./evaluate";
 import { exclusionsFor } from "./exclusions";
+import { finalBillReview, reviewInput } from "./final-bill-review";
 import { collectionsProcedures as p } from "./procedures";
 import { eventsOf, getTask, listTasks, moveTask, presentTask, presentTaskEvent, taskFilter } from "./tasks";
 
@@ -47,7 +48,11 @@ const office = moduleProcedure("collections", "collections:read", "collections:m
 const readScoped = p.read.use(async ({ ctx, next }) => next({ ctx: { viewer: { userId: ctx.session.user.id, scope: await ctx.scope() } } }));
 const manageScoped = p.manage.use(async ({ ctx, next }) => next({ ctx: { viewer: { userId: ctx.session.user.id, scope: await ctx.scope() } } }));
 
-export const createCollectionsRouter = (work: WorkRegistry) => router({
+const reviewScoped = moduleProcedure("collections", "collections:read", "billing:read").use(async ({ ctx, next }) =>
+  next({ ctx: { viewer: { userId: ctx.session.user.id, scope: await ctx.scope() } } }),
+);
+
+export const createCollectionsRouter =(work: WorkRegistry) => router({
   tasks: router({
     list: p.read.input(taskFilter.default({ limit: 100, offset: 0 })).query(async ({ ctx, input }) => {
       const rows = await listTasks(ctx.tx, input);
@@ -195,6 +200,14 @@ export const createCollectionsRouter = (work: WorkRegistry) => router({
   ageing: router({
     report: readScoped.input(ageingInput.default({ groupBy: ["zone"], limit: 200, offset: 0 })).query(({ ctx, input }) => debtorAgeing(ctx.tx, ctx.organizationId, ctx.viewer, input)),
     export: readScoped.input(ageingInput.pick({ asOf: true, groupBy: true }).default({ groupBy: ["zone"] })).query(({ ctx, input }) => ageingCsv(ctx.tx, ctx.organizationId, ctx.viewer, input)),
+  }),
+
+  /**
+   * B-12: the month-open review of the period's disconnections and pending final bills. Read only; issuing and
+   * skipping are `billing.finalBills.issue` / `.skip`. Needs `billing:read` too (it shows Billing's facts).
+   */
+  finalBillReview: router({
+    list: reviewScoped.input(reviewInput).query(({ ctx, input }) => finalBillReview(ctx.tx, ctx.viewer, input)),
   }),
 
   exclusions: router({

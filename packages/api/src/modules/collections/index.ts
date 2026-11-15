@@ -30,6 +30,7 @@ export { debtorAgeing, ageingCsv, type AgeingReport, type AgeingRow } from "./ag
 export { attemptPost, requestWriteOff, statusOf as writeOffStatusOf, writeOffRequested, writeOffPosted, writeOffFailed } from "./write-offs";
 export { ageingSetting, penaltyWaiverApproval, PENALTY_WAIVER_KIND, writeOffApproval, WRITE_OFF_KIND, writeOffSetting } from "./write-off-config";
 export { exclusionsFor, type Exclusion } from "./exclusions";
+export { finalBillReview, reviewInput as finalBillReviewInput, type FinalBillReview, type FinalBillReviewRow } from "./final-bill-review";
 export { openDisputeAccounts, registerOpenDisputeAccounts, type OpenDispute, type OpenDisputeAccounts } from "./ports";
 export { evaluateAccount, evaluateAll, rulesSchema, stagesFor, type ArrearsFact, type CollectionRules, type Stage } from "./rules";
 export { goodStanding, standingOf, statusOf } from "./standing";

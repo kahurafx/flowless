@@ -21,7 +21,7 @@ export { valuationReport } from "./valuation";
 export { valuationSetting } from "./settings";
 export { consistencySetting, consistencySettingSchema, type ConsistencySetting } from "./consistency-settings";
 export { checkMeterConsistency, consistencyKey, findings as consistencyFindings, sweepMeterConsistency } from "./consistency";
-export { everInstalledAt, installedAtServicePoints, statusOfSerials } from "./installed";
+export { everInstalledAt, installedAtServicePoints, removedAtServicePoints, statusOfSerials, type MeterRemovalFact } from "./installed";
 export { custodyOnChange, custodyOnInstallation, removeMeterOnDisconnection } from "./work-jobs";
 export { meterInstalledSource } from "./ports";
 export { chargeConsumption, chargeKey, chargeMaterialsConsumed, retryCharge, reverseConsumption, reversalKey } from "./charging";
