@@ -36,7 +36,7 @@ interface Canary {
   /** Tenant B's category, tariff, charge items and invoice type, built through the Tariffs API (Phase 3 F2). */
   tariffs: TariffsCanary;
   /** Tenant B's invoice and its account (Phase 4 P4-3). */
-  billing: { document: string; account: string; cycle: string; case: string; variance: string };
+  billing: { document: string; account: string; cycle: string; case: string; variance: string; pending: string };
   /** Tenant B's API key, webhook endpoint and a delivery with an attempt (Phase 6 K-11). */
   integrations: { key: string; endpoint: string; delivery: string };
   /** Tenant B's payments: one allocated and one unmatched (Phase 6 P6-2). */
@@ -446,7 +446,7 @@ async function seedMetering(asB: ReturnType<typeof callerFor>, servicePointId: s
  * rows are written directly (as the owner role); the canary then proves A never sees or
  * changes them. Replace with API calls when `modules/billing` lands.
  */
-async function seedBillingRows(): Promise<{ document: string; account: string; cycle: string; case: string; variance: string }> {
+async function seedBillingRows(): Promise<{ document: string; account: string; cycle: string; case: string; variance: string; pending: string }> {
   const org = tenants.b.id;
   const doc = randomUUID();
   const variance = randomUUID();
@@ -496,7 +496,11 @@ async function seedBillingRows(): Promise<{ document: string; account: string; c
     await tx.execute(sql`insert into billing.revenue_case (id, organization_id, case_id, event, kind, account_id, title, detail) values (${revenueCase}, ${org}, ${revenueCase}, 'opened', 'illegal_consumption', ${account}, ${`${MARK} case`}, ${`${MARK} detail`})`);
     await tx.execute(sql`insert into billing.revenue_case (organization_id, case_id, event, kind, account_id, detail) values (${org}, ${revenueCase}, 'evidence', 'illegal_consumption', ${account}, ${`${MARK} evidence`})`);
   });
-  return { document: doc, account, cycle, case: revenueCase, variance };
+  const pending = randomUUID();
+  await t.admin.execute(
+    sql`insert into billing.final_bill_pending (id, pending_id, organization_id, event, account_id, disconnection_event_id, period, reason, detail) values (${pending}, ${pending}, ${org}, 'pending', ${account}, ${randomUUID()}, '2026-01', 'review_mode', ${`${MARK} pending`})`,
+  );
+  return { document: doc, account, cycle, case: revenueCase, variance, pending };
 }
 
 /**
@@ -1326,6 +1330,10 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "billing.corrections.preview": (b) => [{ accountId: b.accounts.account, period: "2026-01" }],
   "billing.corrections.request": (b) => [{ accountId: b.accounts.account, period: "2026-01", reasonCode: "OTHER", note: "A asks about B's account" }],
   "billing.corrections.post": (b) => [{ id: "00000000-0000-4000-8000-0000000000a3", accountId: b.accounts.account, period: "2026-01" }],
+  "billing.finalBills.list": (b) => [{}, { accountId: b.billing.account }, { status: "pending", period: "2026-01" }],
+  "billing.finalBills.get": (b) => [{ id: b.billing.pending }],
+  "billing.finalBills.issue": (b) => [{ id: b.billing.pending, dial: 10 }],
+  "billing.finalBills.skip": (b) => [{ id: b.billing.pending, reason: "A skips B's final bill" }],
   "billing.cases.list": (b) => [{}, { accountId: b.billing.account }, { status: "open", kind: "illegal_consumption" }],
   "billing.cases.get": (b) => [{ caseId: b.billing.case }],
   "billing.cases.open": (b) => [{ kind: "unbilled_account", accountId: b.accounts.account, title: "A opens a case on B's account" }],
@@ -1455,7 +1463,7 @@ describe("isolation canary", () => {
     }
     expect(seen).toContain(MARK);
     expect(seen).toContain(b.accounts.customer);
-    expect([b.scheme, b.exception, b.notification, b.grant, b.workOrder, b.crew, b.gis.valve.id, b.gis.dma.id, b.gis.conditionLog, b.accounts.customer, b.accounts.account, b.accounts.child, b.accounts.servicePoint, b.accounts.application, b.accounts.relocation, b.tariffs.tariff, b.tariffs.category, b.tariffs.chargeItem, b.tariffs.invoiceType, b.billing.document, b.billing.cycle, b.billing.case, b.metering.meter, b.metering.reading, b.metering.attempt, b.metering.snapshot, b.metering.handover, b.communications.message, b.communications.fallback, b.migration.batch, b.integrations.key, b.integrations.endpoint, b.integrations.delivery].filter((id) => !seen.has(id))).toEqual([]);
+    expect([b.scheme, b.exception, b.notification, b.grant, b.workOrder, b.crew, b.gis.valve.id, b.gis.dma.id, b.gis.conditionLog, b.accounts.customer, b.accounts.account, b.accounts.child, b.accounts.servicePoint, b.accounts.application, b.accounts.relocation, b.tariffs.tariff, b.tariffs.category, b.tariffs.chargeItem, b.tariffs.invoiceType, b.billing.document, b.billing.cycle, b.billing.case, b.billing.pending, b.metering.meter, b.metering.reading, b.metering.attempt, b.metering.snapshot, b.metering.handover, b.communications.message, b.communications.fallback, b.migration.batch, b.integrations.key, b.integrations.endpoint, b.integrations.delivery].filter((id) => !seen.has(id))).toEqual([]);
     expect(bIdentifiers.size).toBeGreaterThan(10);
   });
 

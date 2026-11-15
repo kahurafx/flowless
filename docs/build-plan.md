@@ -554,6 +554,8 @@ Not proven in this repository: the offline path on a real phone (GPS, camera, ba
 
 ### Phase 10: Collections and Inventory
 
+**B-12 follow-up, step 1 (Billing side, migrations `0095`, `0096`):** setting `billing.finalBill` (`immediate` | `review`), the append-only `billing.final_bill_pending` queue with a `FINAL_BILL_PENDING` exception per item, `finalBills.list/get/issue/skip`, the published `recordFieldDisconnection` / `recordFieldReconnection`, and supersede-on-reconnect. The field consumers (step 2) and the month-open review facts (step 3) are not built. Details: `packages/api/src/modules/billing/CLAUDE.md` -> "Final bill pending queue and timing".
+
 **Scope:** D-01 to D-06, I-01 to I-05. Registers the disconnection, reconnection, illegal-connection and dispute-inspection work kinds, adds materials to work orders (I-02, I-05), and wires the C-05 and C-06 gates that wait on work orders and inventory.
 
 **Code:** `modules/collections`, `modules/inventory`.
