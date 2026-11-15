@@ -11,6 +11,11 @@ export type StructureDto = Awaited<ReturnType<Api["gis"]["structures"]["list"]>>
 export type ConnectionDto = Awaited<ReturnType<Api["gis"]["connections"]["list"]>>[number];
 export type DmaDto = Awaited<ReturnType<Api["gis"]["dmas"]["list"]>>[number];
 export type TierDto = Awaited<ReturnType<Api["gis"]["tiers"]["list"]>>[number];
+export type SubnetworkDto = Awaited<ReturnType<Api["gis"]["subnetworks"]["list"]>>[number];
+export type DeletedNodeDto = Awaited<ReturnType<Api["gis"]["nodes"]["deleted"]>>[number];
+export type DeletedPipeDto = Awaited<ReturnType<Api["gis"]["pipes"]["deleted"]>>[number];
+export type DeletedStructureDto = Awaited<ReturnType<Api["gis"]["structures"]["deleted"]>>[number];
+export type DeletedConnectionDto = Awaited<ReturnType<Api["gis"]["connections"]["deleted"]>>[number];
 type BranchSummary = Awaited<ReturnType<Api["gis"]["reconcile"]["branches"]>>[number];
 
 export interface BranchChoice {
@@ -37,7 +42,7 @@ export async function getNetworkMap(params: { branch: string; jobId?: string; dm
   const [session] = await Promise.all([requireModule("gis", "gis:read"), connection()]);
   const { api } = await getApi();
   const { branch } = params;
-  const [nodes, pipes, structures, connections, dmas, tiers, branches, areas] = await Promise.all([
+  const [nodes, pipes, structures, connections, dmas, tiers, branches, areas, subnetworks, deletedNodes, deletedPipes, deletedStructures, deletedConnections] = await Promise.all([
     api.gis.nodes.list({ branch }),
     api.gis.pipes.list({ branch }),
     api.gis.structures.list({ branch }),
@@ -46,6 +51,13 @@ export async function getNetworkMap(params: { branch: string; jobId?: string; dm
     api.gis.tiers.list(),
     api.gis.reconcile.branches(),
     api.hierarchy.areas(),
+    // Subnetworks are main-only configuration; membership is traced on the branch's own network in the browser.
+    api.gis.subnetworks.list(),
+    // Tombstones are main's (all `gis:read`): a branch's own deletes simply drop out of its network.
+    api.gis.nodes.deleted(),
+    api.gis.pipes.deleted(),
+    api.gis.structures.deleted(),
+    api.gis.connections.deleted(),
   ]);
   const can = (p: "gis:edit" | "gis:delete" | "gis:post") => session.access.permissions.includes(p);
 
@@ -80,6 +92,8 @@ export async function getNetworkMap(params: { branch: string; jobId?: string; dm
     connections,
     dmas,
     tiers,
+    subnetworks,
+    deleted: { nodes: deletedNodes, pipes: deletedPipes, structures: deletedStructures, connections: deletedConnections },
     /** Kernel DMAs that have no map data yet: candidates for "draw a boundary". */
     undrawnDmas: areas.filter((a) => a.level === "dma" && !a.archivedAt && !mapped.has(a.id)).map((a) => ({ id: a.id, name: a.name })),
     job: job ? { id: job.id, code: job.code, title: job.title, status: job.status, branch: job.branch } : null,
