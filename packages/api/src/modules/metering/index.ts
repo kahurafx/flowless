@@ -60,7 +60,7 @@ export { metersWithoutBaseline, type MeterWithoutBaseline } from "./import";
 export { meteringReports } from "./reports";
 
 // Phase 10 N2 (I-02, I-03): the installed meters by serial, for Inventory's gate and nightly check; the job consumers.
-export { installedMeters, meterBySerial, type InstalledMeter } from "./installed";
+export { installedMeters, meterBySerial, supplyMeterPoints, type InstalledMeter } from "./installed";
 export { changeFromJob, installFromJob, removeOnDisconnection } from "./work-jobs";
 
 // Phase 11 NRW (R-01, M-12): what a DMA's bulk meters measured in a window, inlets minus outlets; which DMAs have bulk meters.

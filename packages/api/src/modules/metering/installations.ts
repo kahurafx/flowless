@@ -193,6 +193,12 @@ export async function replaceMeter(env: ActionEnv, input: z.infer<typeof replace
     };
   }
   if (!INSTALLABLE.includes(newMeter.status)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `A meter that is ${newMeter.status.replace("_", " ")} cannot be installed` });
+  // R-01: a meter's kind, DMA and direction are fixed at registration, so a replacement must already have the same role; a bulk
+  // volume (or an outlet) must not silently drop out of a DMA's water balance because a different kind of meter took its place.
+  if (oldMeter.kind !== newMeter.kind || oldMeter.dmaId !== newMeter.dmaId || oldMeter.direction !== newMeter.direction) {
+    const role = (m: MeterRow) => (m.kind === "customer" ? "a customer meter" : `a ${m.kind} meter (${m.direction ?? "inlet"}) of DMA ${m.dmaId ?? "none"}`);
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Meter ${oldMeter.serial} is ${role(oldMeter)} and ${newMeter.serial} is ${role(newMeter)}. A replacement must have the same kind, DMA and direction: register it that way first.` });
+  }
   const oldInst = await closeInstallation(env, oldMeter, input.replacedAt);
 
   const final = await boundary(env, oldMeter.id, input.replacedAt, oldInst.id, "final", input.finalReading);

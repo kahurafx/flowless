@@ -41,7 +41,7 @@ describe("meter direction (R-01)", () => {
     await expectCode(env.admin.metering.meters.register({ serial: `CX-${randomUUID().slice(0, 5)}`, dialDigits: 6, direction: "outlet" }), "BAD_REQUEST", /direction/);
     const listed = (await env.admin.metering.meters.list({ kind: "bulk" })).meters;
     expect(listed.find((m) => m.id === outlet.id)?.direction).toBe("outlet");
-    expect((await withTenant(env.t.app, env.orgA, (tx) => dmasWithBulkMeters(tx))).find((d) => d.dmaId === dma)).toEqual({ dmaId: dma, inlets: 1, outlets: 1 });
+    expect((await withTenant(env.t.app, env.orgA, (tx) => dmasWithBulkMeters(tx))).find((d) => d.dmaId === dma)).toEqual({ dmaId: dma, inlets: 0, outlets: 0, registeredInlets: 1, registeredOutlets: 1 });
   });
 
   it("replays a register request made without a direction", async () => {
@@ -98,6 +98,24 @@ describe("bulkInflow (R-01, M-12)", () => {
     expect(r.meters.find((m) => m.meterId === oldMeter.id)?.volume).toBe(3_100);
     expect(r.meters.find((m) => m.meterId === newMeter.id)?.volume).toBe(800);
     expect(r.net).toBe(3_900);
+    // Neither meter covers the window alone; together at one service point they do, so the DMA is complete and counts one inlet.
+    expect(r.complete).toBe(true);
+    expect(r.meters.find((m) => m.meterId === oldMeter.id)).toMatchObject({ installed: false });
+    expect(r.meters.find((m) => m.meterId === newMeter.id)).toMatchObject({ installed: true });
+    expect((await withTenant(env.t.app, env.orgA, (tx) => dmasWithBulkMeters(tx))).find((d) => d.dmaId === dma)).toEqual({ dmaId: dma, inlets: 1, outlets: 0, registeredInlets: 2, registeredOutlets: 0 });
+  });
+
+  it("refuses a replacement of a different kind, DMA or direction, so a bulk volume never silently disappears", async () => {
+    const dma = await newDma();
+    const other = await newDma();
+    const old = await bulkMeter(dma, undefined, 60, 1_000);
+    const reg = async (over: Record<string, unknown>) => (await env.admin.metering.meters.register({ serial: `RP-${randomUUID().slice(0, 6)}`, dialDigits: 8, ...over })).meter;
+    const replace = (newMeterId: string) => env.supervisor().metering.installations.replace({ oldMeterId: old.id, newMeterId, replacedAt: ago(5), reason: "Worn", finalReading: { value: 2_000 }, initialReading: { value: 0 } });
+    await expectCode(replace((await reg({})).id), "PRECONDITION_FAILED", /same kind, DMA and direction/);
+    await expectCode(replace((await reg({ kind: "bulk", dmaId: other })).id), "PRECONDITION_FAILED", /same kind, DMA and direction/);
+    await expectCode(replace((await reg({ kind: "bulk", dmaId: dma, direction: "outlet" })).id), "PRECONDITION_FAILED", /same kind, DMA and direction/);
+    expect((await env.admin.metering.meters.get({ meterId: old.id })).meter.status).toBe("installed");
+    await replace((await reg({ kind: "bulk", dmaId: dma })).id);
   });
 
   it("does not see another organization's meters", async () => {

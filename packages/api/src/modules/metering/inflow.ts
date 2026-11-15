@@ -1,7 +1,7 @@
 import type { Transaction } from "@flowless/db";
-import { meter } from "@flowless/db/schema/metering";
+import { installation, meter } from "@flowless/db/schema/metering";
 import type { MeterDirection } from "@flowless/shared-types";
-import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { readSetting } from "../../kernel/config-store";
 import { regionalSetting } from "../../kernel/regional";
 import { daysIn, inflowOver, netInflow, type InflowFlag, type InflowReading } from "./inflow-math";
@@ -19,6 +19,10 @@ export interface BulkMeterInflow {
   serial: string;
   kind: "bulk" | "master";
   direction: MeterDirection;
+  /** The service point the meter is (or last was) installed on, null when it never was. A replacement shares its predecessor's point. */
+  servicePointId: string | null;
+  /** The meter is installed now (not removed or replaced). */
+  installed: boolean;
   /** Units in the window from the actual readings spanning it, pro-rated per day. */
   volume: number;
   windowDays: number;
@@ -38,7 +42,7 @@ export interface BulkInflow {
   inlet: number;
   outlet: number;
   net: number;
-  /** At least one inlet and every meter's readings cover the whole window. */
+  /** At least one inlet and the readings at every service point cover the whole window (a meter replaced inside the window is covered by its old and new meter together). */
   complete: boolean;
 }
 
@@ -67,6 +71,16 @@ export async function bulkInflow(tx: Transaction, f: { dmaId: string; from: stri
     .from(meter)
     .where(and(eq(meter.dmaId, f.dmaId), inArray(meter.kind, ["bulk", "master"])))
     .orderBy(asc(meter.serial));
+  // Where each meter is installed (or was last): a replacement takes its predecessor's service point.
+  const installs = meters.length
+    ? await tx
+        .select({ meterId: installation.meterId, servicePointId: installation.servicePointId, removedAt: installation.removedAt })
+        .from(installation)
+        .where(inArray(installation.meterId, meters.map((m) => m.id)))
+        .orderBy(desc(installation.installedAt))
+    : [];
+  const placeOf = new Map<string, { servicePointId: string; installed: boolean }>();
+  for (const i of installs) if (!placeOf.has(i.meterId)) placeOf.set(i.meterId, { servicePointId: i.servicePointId, installed: i.removedAt === null });
   const out: BulkMeterInflow[] = [];
   for (const m of meters) {
     const base = { meterId: m.id, validOnly: true, clearedOnly: true, actualOnly: true } as const;
@@ -75,9 +89,14 @@ export async function bulkInflow(tx: Transaction, f: { dmaId: string; from: stri
     const [after] = await readingsFor(tx, { ...base, from: end, order: "asc", limit: 1 });
     const series = [...(anchor ? [anchor] : []), ...inside, ...(after ? [after] : [])];
     const r = inflowOver(series.map((x) => toInput(x, timeZone)), f.from, f.to);
-    out.push({ meterId: m.id, serial: m.serial, kind: m.kind === "master" ? "master" : "bulk", direction: m.direction ?? "inlet", volume: r.volume, windowDays: r.windowDays, coveredDays: r.coveredDays, spanFrom: r.spanFrom, spanTo: r.spanTo, flags: r.flags });
+    const place = placeOf.get(m.id);
+    out.push({ meterId: m.id, serial: m.serial, kind: m.kind === "master" ? "master" : "bulk", direction: m.direction ?? "inlet", servicePointId: place?.servicePointId ?? null, installed: place?.installed ?? false, volume: r.volume, windowDays: r.windowDays, coveredDays: r.coveredDays, spanFrom: r.spanFrom, spanTo: r.spanTo, flags: r.flags });
   }
   const sum = (d: MeterDirection) => Math.round(out.filter((m) => m.direction === d).reduce((s, m) => s + m.volume, 0) * 1000) / 1000;
+  const days = daysIn(f.from, f.to);
+  // Coverage is per measuring point: a meter replaced inside the window leaves each of its two meters short on their own.
+  const covered = new Map<string, number>();
+  for (const m of out) covered.set(m.servicePointId ?? m.meterId, (covered.get(m.servicePointId ?? m.meterId) ?? 0) + m.coveredDays);
   return {
     dmaId: f.dmaId,
     from: f.from,
@@ -86,28 +105,37 @@ export async function bulkInflow(tx: Transaction, f: { dmaId: string; from: stri
     inlet: sum("inlet"),
     outlet: sum("outlet"),
     net: netInflow(out),
-    complete: out.some((m) => m.direction === "inlet") && out.every((m) => m.coveredDays === daysIn(f.from, f.to)),
+    complete: out.some((m) => m.direction === "inlet") && [...covered.values()].every((c) => c >= days),
   };
 }
 
 export interface DmaWithBulkMeters {
   dmaId: string;
+  /** Meters installed now (a meter that was replaced or removed is not counted, so an inlet and its successor are one inlet). */
   inlets: number;
   outlets: number;
+  /** Every bulk or master meter registered for the DMA, whatever its status. */
+  registeredInlets: number;
+  registeredOutlets: number;
 }
 
-/** Published read (R-01, M-12): the DMAs that have at least one bulk or master meter, with how many are inlets and outlets. */
+/** Published read (R-01, M-12): the DMAs that have at least one bulk or master meter, with how many are inlets and outlets (installed now, and registered). */
 export async function dmasWithBulkMeters(tx: Transaction): Promise<DmaWithBulkMeters[]> {
   const rows = await tx
-    .select({ dmaId: meter.dmaId, direction: meter.direction, n: sql<number>`count(*)::int` })
+    .select({ dmaId: meter.dmaId, direction: meter.direction, installed: sql<boolean>`${installation.id} is not null` })
     .from(meter)
-    .where(and(inArray(meter.kind, ["bulk", "master"]), isNotNull(meter.dmaId)))
-    .groupBy(meter.dmaId, meter.direction);
+    .leftJoin(installation, and(eq(installation.organizationId, meter.organizationId), eq(installation.meterId, meter.id), isNull(installation.removedAt)))
+    .where(and(inArray(meter.kind, ["bulk", "master"]), isNotNull(meter.dmaId)));
   const byDma = new Map<string, DmaWithBulkMeters>();
   for (const r of rows) {
-    const d = byDma.get(r.dmaId!) ?? { dmaId: r.dmaId!, inlets: 0, outlets: 0 };
-    if (r.direction === "outlet") d.outlets += r.n;
-    else d.inlets += r.n;
+    const d = byDma.get(r.dmaId!) ?? { dmaId: r.dmaId!, inlets: 0, outlets: 0, registeredInlets: 0, registeredOutlets: 0 };
+    if (r.direction === "outlet") {
+      d.registeredOutlets += 1;
+      if (r.installed) d.outlets += 1;
+    } else {
+      d.registeredInlets += 1;
+      if (r.installed) d.inlets += 1;
+    }
     byDma.set(r.dmaId!, d);
   }
   return [...byDma.values()].sort((a, b) => a.dmaId.localeCompare(b.dmaId));

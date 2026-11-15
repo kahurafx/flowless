@@ -1,6 +1,7 @@
 import type { Transaction } from "@flowless/db";
 import { installation, meter } from "@flowless/db/schema/metering";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { inIds } from "../../kernel/report-builder";
 
 /*
  * Published for Inventory's nightly consistency check and its `meter_installed` gate (I-03, C-06): which
@@ -21,8 +22,22 @@ export async function installedMeters(tx: Transaction, servicePointIds: readonly
     .select({ servicePointId: installation.servicePointId, meterId: meter.id, serial: meter.serial })
     .from(installation)
     .innerJoin(meter, and(eq(meter.organizationId, installation.organizationId), eq(meter.id, installation.meterId)))
-    .where(and(inArray(installation.servicePointId, [...servicePointIds]), isNull(installation.removedAt), eq(meter.kind, "customer")));
+    .where(and(inIds(sql`${installation.servicePointId}`, servicePointIds), isNull(installation.removedAt), eq(meter.kind, "customer")));
   return rows.map((r) => ({ ...r, serial: r.serial.trim().toUpperCase() }));
+}
+
+/**
+ * Published for NRW (R-01): which of these service points host an installed bulk or master meter. Such a point is a
+ * measuring point at a DMA's inlet or outlet, not a customer connection, so it is not a customer of the DMA.
+ */
+export async function supplyMeterPoints(tx: Transaction, servicePointIds: readonly string[]): Promise<Set<string>> {
+  if (!servicePointIds.length) return new Set();
+  const rows = await tx
+    .select({ servicePointId: installation.servicePointId })
+    .from(installation)
+    .innerJoin(meter, and(eq(meter.organizationId, installation.organizationId), eq(meter.id, installation.meterId)))
+    .where(and(inIds(sql`${installation.servicePointId}`, servicePointIds), isNull(installation.removedAt), inArray(meter.kind, ["bulk", "master"])));
+  return new Set(rows.map((r) => r.servicePointId));
 }
 
 /** The register's meter for a serial (any case), or null. */
