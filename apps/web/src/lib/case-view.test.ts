@@ -1,5 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { backBillLines, emptyBackBillRow } from "./case-view";
+import { assessedUnitsOf, backBillLines, emptyBackBillRow, parseAssessedUnits, takesAssessedUnits } from "./case-view";
+
+describe("assessed units (R-02)", () => {
+  it("is offered only for the two kinds NRW counts", () => {
+    expect(takesAssessedUnits("illegal_consumption")).toBe(true);
+    expect(takesAssessedUnits("terminated_but_consuming")).toBe(true);
+    expect(takesAssessedUnits("unbilled_account")).toBe(false);
+    expect(takesAssessedUnits("back_billing")).toBe(false);
+  });
+  it("parses cubic metres exactly, empty as none, and refuses the rest", () => {
+    expect(parseAssessedUnits("")).toEqual({ ok: true, value: null });
+    expect(parseAssessedUnits(" 42.5 ")).toEqual({ ok: true, value: 42.5 });
+    expect(parseAssessedUnits("0")).toEqual({ ok: true, value: 0 });
+    for (const bad of ["-1", "1,000", "1.2345", "abc", "1e3", "."]) expect(parseAssessedUnits(bad).ok).toBe(false);
+  });
+  it("reads what an event carries", () => {
+    expect(assessedUnitsOf({ assessedUnits: 30 })).toBe(30);
+    expect(assessedUnitsOf({ assessedUnits: "10.5" })).toBe(10.5);
+    expect(assessedUnitsOf({ assessedUnits: -1 })).toBeNull();
+    expect(assessedUnitsOf({ movedBy: 5 })).toBeNull();
+    expect(assessedUnitsOf(null)).toBeNull();
+  });
+});
 
 describe("back-billing lines", () => {
   it("turns typed money into minor units and totals exactly", () => {

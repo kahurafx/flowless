@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getRevenueCase } from "@/data/revenue-cases";
 import { asMoney } from "@/lib/billing-view";
-import { CASE_DECISION_LABELS, CASE_EVENT_LABELS, CASE_KIND_LABELS } from "@/lib/case-view";
+import { CASE_DECISION_LABELS, assessedUnitsOf, CASE_EVENT_LABELS, CASE_KIND_LABELS } from "@/lib/case-view";
 import { formatWhen } from "@/lib/dates";
 import { EvidenceDialog, RequestBackBillingDialog, ResolveDialog } from "./case-dialogs";
 
@@ -57,7 +57,7 @@ async function Case({ params }: { params: PageProps<"/billing/cases/[id]">["para
           p.canRun &&
           open && (
             <>
-              <EvidenceDialog caseId={c.id} />
+              <EvidenceDialog caseId={c.id} kind={c.kind} />
               <RequestBackBillingDialog caseId={c.id} currency={p.currency} />
               <ResolveDialog caseId={c.id} currency={p.currency} invoiceTypes={p.invoiceTypes} approvals={p.approvals} requiresApproval={p.protection?.backBillRequiresApproval ?? null} />
             </>
@@ -103,6 +103,11 @@ async function Case({ params }: { params: PageProps<"/billing/cases/[id]">["para
                   </span>
                 </div>
                 {e.detail && <p className="mt-1 whitespace-pre-wrap">{e.detail}</p>}
+                {assessedUnitsOf(e.data) !== null && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Assessed units: {new Intl.NumberFormat(p.locale, { maximumFractionDigits: 3 }).format(assessedUnitsOf(e.data)!)} m³ (the newest figure is the one the water balance counts)
+                  </p>
+                )}
               </li>
             ))}
           </ol>

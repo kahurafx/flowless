@@ -10,12 +10,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { amountText } from "@/lib/money-input";
-import { CASE_DECISIONS, CASE_DECISION_LABELS, backBillLines, emptyBackBillRow, type BackBillRow } from "@/lib/case-view";
+import { CASE_DECISIONS, CASE_DECISION_LABELS, backBillLines, emptyBackBillRow, takesAssessedUnits, type BackBillRow } from "@/lib/case-view";
+import { AssessedUnitsField } from "../assessed-units-field";
 import { addEvidenceAction, requestBackBillingAction, resolveCaseAction } from "../actions";
 
-export function EvidenceDialog({ caseId }: { caseId: string }) {
+export function EvidenceDialog({ caseId, kind }: { caseId: string; kind: string }) {
   const [id, mint] = useMintedId();
   const [detail, setDetail] = useState("");
+  const [units, setUnits] = useState("");
+  const withUnits = takesAssessedUnits(kind);
   return (
     <ActionDialog
       label="Add evidence"
@@ -27,11 +30,13 @@ export function EvidenceDialog({ caseId }: { caseId: string }) {
       onOpen={() => {
         mint();
         setDetail("");
+        setUnits("");
       }}
-      canSubmit={detail.trim() !== ""}
-      onSubmit={async () => ({ error: (await addEvidenceAction({ id, caseId, detail })).error })}
+      canSubmit={detail.trim() !== "" || (withUnits && units.trim() !== "")}
+      onSubmit={async () => ({ error: (await addEvidenceAction({ id, caseId, detail, assessedUnits: withUnits ? units : "" })).error })}
     >
-      <Textarea value={detail} onChange={(e) => setDetail(e.target.value)} rows={4} maxLength={2000} aria-label="Evidence" required />
+      <Textarea value={detail} onChange={(e) => setDetail(e.target.value)} rows={4} maxLength={2000} aria-label="Evidence" />
+      {withUnits && <AssessedUnitsField id="evidence-units" value={units} onChange={setUnits} />}
     </ActionDialog>
   );
 }

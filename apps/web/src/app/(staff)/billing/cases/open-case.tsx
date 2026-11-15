@@ -9,7 +9,8 @@ import { FieldSelect } from "@/components/field-select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { CASE_KINDS, CASE_KIND_LABELS } from "@/lib/case-view";
+import { CASE_KINDS, CASE_KIND_LABELS, takesAssessedUnits } from "@/lib/case-view";
+import { AssessedUnitsField } from "./assessed-units-field";
 import { openCaseAction } from "./actions";
 
 /** B-19: opens a case and puts it in the exception queue, owned by whoever opened it. */
@@ -20,6 +21,7 @@ export function OpenCaseDialog() {
   const [number, setNumber] = useState("");
   const [title, setTitle] = useState("");
   const [detail, setDetail] = useState("");
+  const [units, setUnits] = useState("");
   return (
     <ActionDialog
       label="Open a case"
@@ -32,7 +34,7 @@ export function OpenCaseDialog() {
       onOpen={mint}
       canSubmit={kind !== "" && number.trim() !== "" && title.trim() !== ""}
       onSubmit={async () => {
-        const result = await openCaseAction({ id, kind, accountNumber: number, title, detail });
+        const result = await openCaseAction({ id, kind, accountNumber: number, title, detail, assessedUnits: takesAssessedUnits(kind) ? units : "" });
         if (result.error === null) router.push(`/billing/cases/${result.data.id}`);
         return { error: result.error };
       }}
@@ -53,6 +55,7 @@ export function OpenCaseDialog() {
         <Label htmlFor="case-detail">Detail (optional)</Label>
         <Textarea id="case-detail" value={detail} onChange={(e) => setDetail(e.target.value)} rows={3} maxLength={2000} />
       </div>
+      {takesAssessedUnits(kind) && <AssessedUnitsField value={units} onChange={setUnits} />}
     </ActionDialog>
   );
 }

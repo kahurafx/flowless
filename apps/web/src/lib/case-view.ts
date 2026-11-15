@@ -27,6 +27,32 @@ export const CASE_DECISION_LABELS: Record<CaseDecision, string> = {
 
 export const CASE_EVENT_LABELS: Record<string, string> = { opened: "Opened", evidence: "Evidence added", resolved: "Resolved" };
 
+/*
+ * Assessed units (R-02): the volume the office puts on an illegal-consumption or terminated-but-consuming case, kept in the
+ * `data` of the opening or an evidence event as `assessedUnits` (the newest wins). NRW's unauthorised-consumption component
+ * counts it only when EVERY case of the DMA has one, so recording it matters; a case without it is counted, not measured.
+ */
+export const ASSESSED_UNIT_KINDS: readonly string[] = ["illegal_consumption", "terminated_but_consuming"];
+export const takesAssessedUnits = (kind: string) => ASSESSED_UNIT_KINDS.includes(kind);
+
+export type AssessedUnits = { ok: true; value: number | null } | { ok: false; problem: string };
+
+/** Typed cubic metres: empty means none given; otherwise a plain non-negative number with at most three decimals (the balance keeps thousandths). */
+export function parseAssessedUnits(text: string): AssessedUnits {
+  const t = text.trim();
+  if (t === "") return { ok: true, value: null };
+  if (!/^\d{1,9}(\.\d{1,3})?$/.test(t)) return { ok: false, problem: "Enter the assessed units as a number of cubic metres, with at most three decimals, like 42.5" };
+  return { ok: true, value: Number(t) };
+}
+
+/** The assessed units an event carries (a number or numeric text), or null. */
+export function assessedUnitsOf(data: unknown): number | null {
+  if (typeof data !== "object" || data === null || !("assessedUnits" in data)) return null;
+  const v = (data as { assessedUnits: unknown }).assessedUnits;
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 export interface BackBillRow {
   description: string;
   amount: string;
