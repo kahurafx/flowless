@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { registerClosedPeriodSource } from "../../tariffs";
-import { latestActualReading, readingsFor } from "../index";
+import { currentMeterOf, latestActualReading, meterInstalledAt, readingsFor } from "../index";
 import { ago, expectCode, setupMeteringEnv, type MeteringEnv } from "./test-support";
 
 let env: MeteringEnv;
@@ -329,6 +329,25 @@ describe("meter replacement (M-07)", () => {
     // The old meter is no longer installed: no more readings on it.
     await expectCode(env.technician().metering.readings.record({ meterId: old.meter.id, value: 170, readAt: ago(4), source: "technician" }), "PRECONDITION_FAILED");
     expect(await withTenant(env.pool.db, env.orgA, (tx) => latestActualReading(tx, { servicePointId: old.servicePointId }))).toMatchObject({ value: 12 });
+  });
+
+  it("meterInstalledAt names the meter that was installed at an instant, removed or replaced since (B-12)", async () => {
+    const old = await env.installedMeter(100); // installed 100 days ago
+    const fresh = await env.newMeter();
+    await env.supervisor().metering.installations.replace({ id: randomUUID(), oldMeterId: old.meter.id, newMeterId: fresh.id, replacedAt: ago(20), reason: "Stuck dial", finalReading: { value: 160 }, initialReading: { value: 0 } });
+    const at = (d: Date) => withTenant(env.pool.db, env.orgA, (tx) => meterInstalledAt(tx, old.servicePointId, d));
+    expect(await at(ago(50))).toMatchObject({ meterId: old.meter.id, dialDigits: 5 });
+    expect(await at(ago(10))).toMatchObject({ meterId: fresh.id });
+    expect(await at(ago(120))).toBeNull();
+    // Taken off: nothing is installed now, yet the meter read before is still named, and its history still reads by id.
+    await env.supervisor().metering.installations.remove({ meterId: fresh.id, removedAt: ago(1), reason: "Disconnection" });
+    expect(await withTenant(env.pool.db, env.orgA, (tx) => currentMeterOf(tx, old.servicePointId))).toBeNull();
+    expect(await at(ago(5))).toMatchObject({ meterId: fresh.id });
+    expect(await at(new Date())).toBeNull();
+    const history = await withTenant(env.pool.db, env.orgA, (tx) => readingsFor(tx, { meterId: old.meter.id, to: ago(30), actualOnly: true, order: "asc" }));
+    expect(history.map((r) => r.value)).toEqual([100]);
+    // Another tenant sees none of it (RLS).
+    expect(await withTenant(env.pool.db, env.orgB, (tx) => meterInstalledAt(tx, old.servicePointId, ago(50)))).toBeNull();
   });
 
   it("refuses a bad replacement and flags a final reading below the last", async () => {

@@ -51,7 +51,7 @@ export const RECOMMENDATION_HELP: Record<FinalBillRecommendation, string> = {
   check_meter: "The meter is still installed, or the meter records disagree. Check the meter before billing.",
   check_payment: "The customer says they paid. Check the payment claim before billing.",
   check_hold: "The bill was held when it was first tried. Read the reason, fix it, then issue or skip.",
-  needs_history: "Billing finds no reading history for this account (no meter installed, or Metering is not licensed), so it cannot price a final bill here. Skip it and bill the account another way.",
+  needs_history: "Billing finds no earlier reading to count the units from (no meter was installed at the disconnection, it has no earlier reading, or Metering is not licensed), so it cannot price a final bill here. Skip it and bill the account another way.",
   held_by_dispute: "A dispute is open on this account. Settle it first.",
   reconnected_pending: "The account was reconnected after this disconnection, but this item is from an earlier period. Issue or skip it.",
   superseded: "The account was reconnected in the same period, so the regular cycle bills the month in full.",

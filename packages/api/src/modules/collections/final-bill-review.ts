@@ -8,9 +8,9 @@ import { loadEntitlements } from "../../kernel/entitlement-store";
 import { openExceptionsByKey } from "../../kernel/exception-store";
 import { regionalSetting } from "../../kernel/regional";
 import { accountRefsById, serviceCommandsBetween, serviceJobCommandId, servicePointsOf, type ServiceCommandFact, type Viewer } from "../accounts";
-import { finalBillFactsForEvents, overdueArrears, reconnectionCasesFor } from "../billing";
+import { finalBillFactsForEvents, finalHistoryAvailable, overdueArrears, reconnectionCasesFor } from "../billing";
 import { consistencyKey, installedAtServicePoints, removedAtServicePoints } from "../inventory";
-import { installedMeters, readingById } from "../metering";
+import { readingById } from "../metering";
 import { todayOf } from "./common";
 import { exclusionsFor } from "./exclusions";
 
@@ -175,8 +175,6 @@ async function buildRows(
     ? await openExceptionsByKey(tx, servicePointIds.flatMap((sp) => [consistencyKey("disconnected_meter_installed", sp), consistencyKey("custody_mismatch", sp)]))
     : null;
 
-  const metered = ctx.checked.metering ? new Set((await installedMeters(tx, servicePointIds)).map((m) => m.servicePointId)) : new Set<string>();
-
   const out: FinalBillReviewRow[] = [];
   for (const c of commands) {
     const fact = facts.get(c.id)!;
@@ -205,7 +203,9 @@ async function buildRows(
           consistencyOpen: !!sp && (consistency.has(consistencyKey("disconnected_meter_installed", sp)) || consistency.has(consistencyKey("custody_mismatch", sp))),
         }
       : null;
-    const historyAvailable = !!sp && metered.has(sp);
+    // Billing prices from what was recorded at the disconnection (B-12): the meter installed THEN, removed since or not, with
+    // an earlier cleared routine reading to count from. The same history `billFinal` reads.
+    const historyAvailable = ctx.checked.metering && !!sp && (await finalHistoryAvailable(tx, sp, c.occurredAt));
     const billedLive = !!fact.bill && !fact.bill.reversed;
     const recommendation = finalBillRecommendation({
       pendingStatus: pending?.status ?? null,

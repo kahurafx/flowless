@@ -8,7 +8,7 @@ import { readSetting } from "../../kernel/config-store";
 import { loadEntitlements } from "../../kernel/entitlement-store";
 import { regionalSetting } from "../../kernel/regional";
 import { chargesApplyingTo, runStatusCommand, servicePointsOf, type Viewer } from "../accounts";
-import { currentMeterOf, readingsFor, recordFinalReading } from "../metering";
+import { meterInstalledAt, readingsFor, recordFinalReading } from "../metering";
 import { invoiceTypeIdByCode } from "../tariffs";
 import { openCase, type CaseView } from "./cases";
 import { derivedId } from "./derived-id";
@@ -82,11 +82,13 @@ export interface FinalCore {
   turnOffFeeChargeItemId?: string | undefined;
   invoiceTypeId?: string | undefined;
   readings: z.infer<typeof readingFactSchema>[];
+  /** The meter read at the disconnection, when known (a pending item's stored reading); else the one installed at `readAt`. */
+  meterId?: string | undefined;
   /** The Metering reading id is derived from this (default `final-reading:<id>`); a corrected dial needs its own. */
   readingSeed?: string | undefined;
 }
 
-export async function finalContext(env: UserActionEnv, input: Pick<FinalCore, "accountId" | "servicePointId" | "readAt" | "invoiceTypeId">) {
+export async function finalContext(env: UserActionEnv, input: Pick<FinalCore, "accountId" | "servicePointId" | "readAt" | "invoiceTypeId" | "meterId">) {
   const { tx } = env;
   const facts = await chargesApplyingTo(tx, input.accountId);
   if (!facts) throw refuse("Account not found", "NOT_FOUND");
@@ -99,8 +101,10 @@ export async function finalContext(env: UserActionEnv, input: Pick<FinalCore, "a
   const points = await servicePointsOf(tx, input.accountId);
   const point = input.servicePointId ? points.find((p) => p.servicePointId === input.servicePointId) : points[0];
   if (input.servicePointId && !point) throw refuse("That service point does not belong to the account", "NOT_FOUND");
-  const meter = metering && point ? await currentMeterOf(tx, point.servicePointId) : null;
   const readAt = input.readAt ?? new Date();
+  // The meter that was installed when the customer was read (B-12), also when it has been taken off since: a final bill is
+  // priced from what was recorded at the disconnection, never from live state. The caller may name it (a stored reading's meter).
+  const meter = metering && point ? (input.meterId ? { meterId: input.meterId } : await meterInstalledAt(tx, point.servicePointId, readAt)) : null;
   return { facts, policy, invoiceTypeId, tz, point, meter, readAt, period: periodOfInstant(readAt, tz) };
 }
 
@@ -127,7 +131,7 @@ export async function billFinal(env: UserActionEnv, input: FinalCore) {
       throw new FinalBillBlocked("reading_blocked", `The final reading was refused: ${recorded.reading.flags.join(", ") || "flagged"}. Check the dial, or confirm a rollover, and send it again.`);
     }
     finalReadingId = recorded.reading.id;
-    const views = await readingsFor(tx, { servicePointId: point.servicePointId, validOnly: true, actualOnly: true, limit: 200 });
+    const views = await readingsFor(tx, { servicePointId: point.servicePointId, to: readAt, validOnly: true, actualOnly: true, limit: 200 });
     const run: RunReading[] = views.map((v) => ({ id: v.id, meterId: v.meterId, value: v.value, readAt: v.readAt, recordedAt: v.recordedAt, purpose: v.purpose, kind: v.kind, status: v.status, cleared: v.cleared, rolloverConfirmed: v.rolloverConfirmed, replacesReadingId: v.replacesReadingId, dialDigits: v.dialDigits }));
     readings = analyseReadings(run, period, tz).history.slice(-60).map((h) => ({ period: h.period, kind: "actual" as const, dial: h.dial, ...(h.units !== undefined ? { units: h.units } : {}), ...(h.months !== undefined ? { months: h.months } : {}), flags: h.flags }));
   }

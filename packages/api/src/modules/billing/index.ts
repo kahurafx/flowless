@@ -38,7 +38,7 @@ export { disconnect, reconnect, derivedId, FinalBillBlocked } from "./disconnect
 export { recordFieldDisconnection, recordFieldReconnection, fieldDisconnectionInput, type FieldDisconnectionInput, type FieldDisconnectionResult } from "./final-pending";
 export { decideFinalBill, finalBillSchema, finalBillSetting, type FinalBillSetting } from "./final-timing";
 export { finalBillPending, finalBillResolved } from "./events";
-export { finalBillFactsForEvents, reconnectionCasesFor, type FinalBillDocumentFact, type FinalBillEventFact, type ReconnectionCaseFact } from "./final-review-facts";
+export { finalBillFactsForEvents, finalHistoryAvailable, reconnectionCasesFor, type FinalBillDocumentFact, type FinalBillEventFact, type ReconnectionCaseFact } from "./final-review-facts";
 export { listPending as listFinalBillsPending, pendingForEvent as finalBillPendingForEvent, type PendingStatus as FinalBillPendingStatus, type PendingView as FinalBillPendingView } from "./final-queue";
 export { correctionPath, correctionSettings, graceEnd, isLargeDeviation, renderTemplate } from "./correction-policy";
 export { proposeCorrection, postCorrection } from "./corrections";

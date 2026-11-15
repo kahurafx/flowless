@@ -8,6 +8,7 @@ import { setEntitlements } from "./kernel/entitlement-store";
 import { serviceJobCommandId } from "./modules/accounts";
 import { recordFieldDisconnection, recordFieldReconnection, type FieldDisconnectionInput } from "./modules/billing";
 import { checkMeterConsistency } from "./modules/inventory";
+import { removeOnDisconnection } from "./modules/metering";
 import { expectCode, setupCollectionsEnv, type CollectionsEnv } from "./modules/collections/test/test-support";
 import { systemEnv } from "./kernel/action-env";
 import { addMember } from "./test-support";
@@ -55,6 +56,7 @@ let zoneId: string;
 async function install(servicePointId: string) {
   const meter = (await env.admin.metering.meters.register({ serial: `M-${randomUUID().slice(0, 8)}`, dialDigits: 5 })).meter;
   await env.admin.metering.installations.install({ meterId: meter.id, servicePointId, installedAt: new Date(Date.now() - 70 * 86_400_000), initialReading: { value: 100 } });
+  await env.admin.metering.readings.record({ meterId: meter.id, value: 110, readAt: new Date(Date.now() - 35 * 86_400_000), source: "technician" });
 }
 async function account(over: { zoneId?: string } = {}) {
   const customer = await env.admin.accounts.customers.create({ type: "person", name: `Holder ${randomUUID().slice(0, 6)}` });
@@ -261,7 +263,7 @@ describe("filters, paging, licences and scope", () => {
     expect(row).toMatchObject({ meter: null, reading: null, readingStatus: "none", dial: 120, recommendation: "needs_history" });
   });
 
-  it("a ready metered row issues a real final bill when issued as the web does (id only); once the meter is removed Billing has no history and the row says so", async () => {
+  it("a ready metered row issues a real final bill when issued as the web does (id only), also once the meter is taken off after the visit (B-12)", async () => {
     for (const remove of [false, true]) {
       const a = await account();
       const meter = (await env.admin.metering.meters.register({ serial: `M-${randomUUID().slice(0, 8)}`, dialDigits: 5 })).meter;
@@ -269,20 +271,56 @@ describe("filters, paging, licences and scope", () => {
       await env.admin.metering.readings.record({ meterId: meter.id, value: 110, readAt: new Date(Date.now() - 35 * 86_400_000), source: "technician" });
       const id = randomUUID();
       await field(a.accountId, { id, readings: [] });
-      // Billing reads the history through the meter installed now (`currentMeterOf`); a meter taken off after the visit leaves it none.
-      if (remove) await env.admin.metering.installations.remove({ meterId: meter.id, removedAt: new Date(), reason: "Removed after disconnection", finalReading: { value: 120 } });
+      // Billing prices from the meter installed at the disconnection, so taking it off afterwards changes nothing.
+      if (remove) await env.admin.metering.installations.remove({ meterId: meter.id, removedAt: new Date(), reason: "Removed after disconnection" });
       const row = (await find(id))!;
-      expect({ remove, rec: row.recommendation }).toEqual({ remove, rec: remove ? "needs_history" : "ready" });
+      expect({ remove, rec: row.recommendation, history: row.historyAvailable }).toEqual({ remove, rec: "ready", history: true });
       const result = await env.admin.billing.finalBills.issue({ id: row.pending!.id });
       const documentId = "documentId" in result ? (result.documentId ?? null) : null;
-      if (remove) {
-        expect(documentId).toBeNull();
-        expect((await find(id))!).toMatchObject({ pending: { status: "skipped" }, recommendation: "skipped" });
-      } else {
-        expect(documentId).not.toBeNull();
-        expect((await find(id))!).toMatchObject({ pending: { status: "issued" }, recommendation: "already_billed" });
-      }
+      expect(documentId).not.toBeNull();
+      const doc = await env.admin.billing.documents.get({ id: documentId! });
+      // 120 - 110: the units since the last reading before the visit, whether or not the meter is still installed.
+      expect(doc.lines[0]).toMatchObject({ chargeType: "usage", quantity: "10.000000", calculation: { units: 10, finalDial: 120 } });
+      expect((await find(id))!).toMatchObject({ pending: { status: "issued" }, recommendation: "already_billed" });
     }
+  });
+
+  it("a meter taken off by the disconnection consumer after the visit (removeOnDisconnection, as Inventory does) keeps its row ready, and the bill is priced from it", async () => {
+    const a = await account();
+    const meter = (await env.admin.metering.meters.register({ serial: `M-${randomUUID().slice(0, 8)}`, dialDigits: 5 })).meter;
+    await env.admin.metering.installations.install({ meterId: meter.id, servicePointId: a.servicePointId, installedAt: new Date(Date.now() - 70 * 86_400_000), initialReading: { value: 100 } });
+    await env.admin.metering.readings.record({ meterId: meter.id, value: 100, readAt: new Date(Date.now() - 35 * 86_400_000), source: "technician" });
+    const id = randomUUID();
+    await field(a.accountId, { id, dial: 118, readings: [] });
+    await new Promise((r) => setTimeout(r, 20));
+    const removed = await withTenant(env.t.app, env.orgA, (tx) => removeOnDisconnection(systemEnv(tx, env.orgA), { commandId: id, servicePointId: a.servicePointId, reason: "Removed at disconnection" }));
+    expect(removed).toBe(true);
+    const row = (await find(id))!;
+    expect(row).toMatchObject({ historyAvailable: true, recommendation: "ready" });
+    const result = await env.admin.billing.finalBills.issue({ id: row.pending!.id });
+    const documentId = "documentId" in result ? result.documentId : null;
+    expect((await env.admin.billing.documents.get({ id: documentId! })).lines[0]).toMatchObject({ chargeType: "usage", calculation: { units: 18, finalDial: 118 } });
+  });
+
+  it("a corrected dial on a removed meter prices from it, a refused dial stays pending with its reason, and a replay changes nothing", async () => {
+    const a = await account();
+    const meter = (await env.admin.metering.meters.register({ serial: `M-${randomUUID().slice(0, 8)}`, dialDigits: 5 })).meter;
+    await env.admin.metering.installations.install({ meterId: meter.id, servicePointId: a.servicePointId, installedAt: new Date(Date.now() - 70 * 86_400_000), initialReading: { value: 100 } });
+    await env.admin.metering.readings.record({ meterId: meter.id, value: 110, readAt: new Date(Date.now() - 35 * 86_400_000), source: "technician" });
+    const id = randomUUID();
+    await field(a.accountId, { id, dial: 120, readings: [], occurredAt: new Date(Date.now() - 3_600_000) });
+    await env.admin.metering.installations.remove({ meterId: meter.id, removedAt: new Date(), reason: "Removed after disconnection" });
+    const pendingId = (await find(id))!.pending!.id;
+    // Below the last reading: Metering refuses it; the item stays pending and the refusal is named.
+    await expectCode(env.admin.billing.finalBills.issue({ id: pendingId, dial: 50 }), "PRECONDITION_FAILED", /refused/);
+    expect((await find(id))!).toMatchObject({ pending: { status: "pending" }, recommendation: "ready" });
+    // The office corrects the dial.
+    const fixed = await env.admin.billing.finalBills.issue({ id: pendingId, dial: 125 });
+    const documentId = "documentId" in fixed ? fixed.documentId : null;
+    expect(documentId).not.toBeNull();
+    expect((await env.admin.billing.documents.get({ id: documentId! })).lines[0]).toMatchObject({ chargeType: "usage", quantity: "15.000000", calculation: { units: 15, finalDial: 125 } });
+    const again = await env.admin.billing.finalBills.issue({ id: pendingId, dial: 125 });
+    expect(again).toMatchObject({ replayed: true, documentId });
   });
 
   it("a row without reading history is needs_history, and issuing it as the web does closes it with no bill", async () => {

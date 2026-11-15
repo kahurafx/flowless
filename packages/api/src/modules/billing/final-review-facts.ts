@@ -1,9 +1,13 @@
 import type { Transaction } from "@flowless/db";
 import { document, documentLine, finalBillPending as pendingLog, revenueCase } from "@flowless/db/schema/billing";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { readSetting } from "../../kernel/config-store";
+import { regionalSetting } from "../../kernel/regional";
+import { meterInstalledAt, readingsFor } from "../metering";
 import { derivedId } from "./derived-id";
 import { finalKey } from "./final";
 import { present, type PendingView } from "./final-queue";
+import { analyseReadings, periodOfInstant, type RunReading } from "./run-input";
 
 /*
  * Billing's published read for Collections' month-open review of disconnections (B-12): per disconnection event id,
@@ -103,4 +107,19 @@ export async function reconnectionCasesFor(tx: Transaction, reconnectionIds: rea
     out.set(data.reconnectionId, { reconnectionId: data.reconnectionId, caseId: r.caseId, status: r.resolved ? "resolved" : "open", foundDial: data.foundDial ?? null, finalDial: data.finalDial ?? null, movedBy: data.movedBy ?? null });
   }
   return out;
+}
+
+/**
+ * Whether a final bill for a disconnection at `at` can be priced from Metering (B-12): the customer meter installed at that
+ * instant (taken off since or not) has an earlier cleared routine reading to count the units from. This is the same history
+ * `billFinal` reads, so the review never offers Issue for a row that would close with no bill. Metering must be licensed
+ * (the caller checks); false when no meter was installed then.
+ */
+export async function finalHistoryAvailable(tx: Transaction, servicePointId: string, at: Date): Promise<boolean> {
+  const meter = await meterInstalledAt(tx, servicePointId, at);
+  if (!meter) return false;
+  const tz = (await readSetting(tx, regionalSetting)).value.timeZone;
+  const views = await readingsFor(tx, { servicePointId, to: at, validOnly: true, actualOnly: true, limit: 200 });
+  const run: RunReading[] = views.map((v) => ({ id: v.id, meterId: v.meterId, value: v.value, readAt: v.readAt, recordedAt: v.recordedAt, purpose: v.purpose, kind: v.kind, status: v.status, cleared: v.cleared, rolloverConfirmed: v.rolloverConfirmed, replacesReadingId: v.replacesReadingId, dialDigits: v.dialDigits }));
+  return analyseReadings(run, periodOfInstant(at, tz), tz).history.length > 0;
 }

@@ -5,7 +5,7 @@ import { readSetting } from "../../kernel/config-store";
 import { loadEntitlements } from "../../kernel/entitlement-store";
 import { regionalSetting } from "../../kernel/regional";
 import { runStatusCommand, servicePointsOf, type Viewer } from "../accounts";
-import { currentMeterOf, recordFinalReading } from "../metering";
+import { meterInstalledAt, readingById, recordFinalReading } from "../metering";
 import { chargeItemByCode } from "../tariffs";
 import { billFinal, FinalBillBlocked, reconnect, type ReconnectCommand } from "./disconnections";
 import { derivedId } from "./derived-id";
@@ -124,7 +124,7 @@ export async function recordFieldDisconnection(env: UserActionEnv, viewer: Viewe
   const period = periodOfInstant(input.occurredAt, tz);
   const points = await servicePointsOf(tx, input.accountId);
   const point = input.servicePointId ? points.find((p) => p.servicePointId === input.servicePointId) : points[0];
-  const meter = (await loadEntitlements(tx)).includes("metering") && point ? await currentMeterOf(tx, point.servicePointId) : null;
+  const meter = (await loadEntitlements(tx)).includes("metering") && point ? await meterInstalledAt(tx, point.servicePointId, input.occurredAt) : null;
   let readingId: string | null = null;
   if (meter && input.dial !== undefined) {
     try {
@@ -194,6 +194,8 @@ export async function issuePending(env: UserActionEnv, input: z.infer<typeof iss
   const rollover = input.rollover ?? item.rollover;
   // The stored reading is reused when the dial is the one the crew read and it was not refused; otherwise the corrected dial gets its own reading.
   const reuse = dial === item.dial && item.reason !== "reading_blocked";
+  // The meter read at the disconnection: the stored reading's, else the one installed then. It may have been taken off since (B-12).
+  const stored = item.readingId && (await loadEntitlements(env.tx)).includes("metering") ? await readingById(env.tx, item.readingId) : null;
   const feeId = input.turnOffFeeChargeItemId ?? item.data.turnOffFeeChargeItemId ?? undefined;
   const done = await billFinal(env, {
     id: item.disconnectionEventId,
@@ -202,6 +204,7 @@ export async function issuePending(env: UserActionEnv, input: z.infer<typeof iss
     dial,
     rollover,
     readAt: item.occurredAt ?? new Date(),
+    ...(stored ? { meterId: stored.meterId } : {}),
     ...(feeId ? { turnOffFeeChargeItemId: feeId } : {}),
     ...(input.invoiceTypeId ? { invoiceTypeId: input.invoiceTypeId } : {}),
     readings: input.readings,
@@ -211,7 +214,7 @@ export async function issuePending(env: UserActionEnv, input: z.infer<typeof iss
     const closed = await closePending(env, item, "issued", { detail: `Final bill ${done.bill.document.number} issued`, documentId: done.bill.document.id });
     return { replayed: done.bill.replayed, item: closed, documentId: done.bill.document.id };
   }
-  const closed = await closePending(env, item, "skipped", { detail: "The final dial only set the baseline, so nothing was billed" });
+  const closed = await closePending(env, item, "skipped", { detail: "Closed with no bill: the account has no earlier reading on the meter read at the disconnection, so the final dial only set the baseline" });
   return { replayed: false, item: closed, documentId: null };
 }
 
