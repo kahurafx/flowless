@@ -17,7 +17,7 @@ import { postOneOffCharge, type OneOffChargeResult } from "./one-off";
 import { raiseException } from "../../kernel/exception-store";
 import { finalInputSchema, issueFinal } from "./final";
 import { lockAccount } from "./post";
-import { analyseReadings, periodOfInstant, type RunReading } from "./run-input";
+import { finalHistory, periodOfInstant, type RunReading } from "./run-input";
 import { billingPolicySetting } from "./settings";
 import { readingFactSchema, todayOf } from "./usage";
 
@@ -133,7 +133,7 @@ export async function billFinal(env: UserActionEnv, input: FinalCore) {
     finalReadingId = recorded.reading.id;
     const views = await readingsFor(tx, { servicePointId: point.servicePointId, to: readAt, validOnly: true, actualOnly: true, limit: 200 });
     const run: RunReading[] = views.map((v) => ({ id: v.id, meterId: v.meterId, value: v.value, readAt: v.readAt, recordedAt: v.recordedAt, purpose: v.purpose, kind: v.kind, status: v.status, cleared: v.cleared, rolloverConfirmed: v.rolloverConfirmed, replacesReadingId: v.replacesReadingId, dialDigits: v.dialDigits }));
-    readings = analyseReadings(run, period, tz).history.slice(-60).map((h) => ({ period: h.period, kind: "actual" as const, dial: h.dial, ...(h.units !== undefined ? { units: h.units } : {}), ...(h.months !== undefined ? { months: h.months } : {}), flags: h.flags }));
+    readings = finalHistory(run, meter.meterId, period, tz).slice(-60).map((h) => ({ period: h.period, kind: "actual" as const, dial: h.dial, ...(h.units !== undefined ? { units: h.units } : {}), ...(h.months !== undefined ? { months: h.months } : {}), flags: h.flags }));
   }
 
   const bill = await issueFinal(

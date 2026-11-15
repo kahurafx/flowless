@@ -79,7 +79,7 @@ export function finalBillRecommendation(f: FinalBillReviewFacts): FinalBillRecom
   if (f.pendingClaim) return "check_payment";
   if (f.meterConsistencyOpen) return "check_meter";
   if (f.pendingReason === "held_bill" || f.pendingReason === "other") return "check_hold";
-  // Billing reads the history through Metering; with none, the issue would only set a baseline and close the item with no bill.
+  // Billing reads the history through Metering (routine readings, else the meter's initial reading); with none, the issue would only set a baseline and close the item with no bill.
   if (!f.historyAvailable) return "needs_history";
   return "ready";
 }

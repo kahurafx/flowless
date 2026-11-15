@@ -334,6 +334,62 @@ describe("filters, paging, licences and scope", () => {
     expect((await find(id))!).toMatchObject({ pending: { status: "skipped" }, bill: null, recommendation: "skipped" });
   });
 
+  /** A meter installed 70 days ago whose only reading is the initial one (100). */
+  async function installInitialOnly(servicePointId: string) {
+    const meter = (await env.admin.metering.meters.register({ serial: `M-${randomUUID().slice(0, 8)}`, dialDigits: 5 })).meter;
+    await env.admin.metering.installations.install({ meterId: meter.id, servicePointId, installedAt: new Date(Date.now() - 70 * 86_400_000), initialReading: { value: 100 } });
+    return meter;
+  }
+
+  it("with only the meter's initial reading, the initial reading is the baseline: ready, and the bill is charge(final - initial) (B-12, I-1)", async () => {
+    const a = await account();
+    await installInitialOnly(a.servicePointId);
+    const id = randomUUID();
+    await field(a.accountId, { id, dial: 118, readings: [] });
+    const row = (await find(id))!;
+    expect(row).toMatchObject({ historyAvailable: true, recommendation: "ready" });
+    const result = await env.admin.billing.finalBills.issue({ id: row.pending!.id });
+    const documentId = "documentId" in result ? result.documentId : null;
+    expect(documentId).not.toBeNull();
+    expect((await env.admin.billing.documents.get({ id: documentId! })).lines[0]).toMatchObject({ chargeType: "usage", calculation: { units: 18, finalDial: 118 } });
+  });
+
+  it("billed estimates after the initial reading are never a baseline: units still count from the initial reading, less the estimates (I-5, I-7)", async () => {
+    const a = await account();
+    await installInitialOnly(a.servicePointId);
+    const estimated = await env.admin.billing.invoices.issueUsage({
+      idempotencyKey: `est-${randomUUID()}`,
+      accountId: a.accountId,
+      categoryId: env.categoryId,
+      invoiceTypeId: (await env.admin.tariffs.invoiceTypes.list()).find((t) => t.code === "water_bill")!.id,
+      period: previous,
+      reading: { units: 5 },
+      readings: [{ period: todayIn(tz, new Date(Date.now() - 70 * 86_400_000)).slice(0, 7), kind: "actual" as const, dial: 100 }],
+    } as never);
+    expect(estimated.outcome).toBe("issued");
+    if (estimated.outcome !== "issued") return;
+    const id = randomUUID();
+    await field(a.accountId, { id, dial: 118, readings: [] });
+    const row = (await find(id))!;
+    expect(row).toMatchObject({ historyAvailable: true, recommendation: "ready" });
+    const result = await env.admin.billing.finalBills.issue({ id: row.pending!.id });
+    const documentId = "documentId" in result ? result.documentId : null;
+    expect(documentId).not.toBeNull();
+    const lines = (await env.admin.billing.documents.get({ id: documentId! })).lines;
+    expect(lines[0]).toMatchObject({ chargeType: "usage", calculation: { units: 18, finalDial: 118 } });
+    const estimateAmount = estimated.document.lines.filter((l: { chargeType: string }) => l.chargeType === "usage").reduce((s: bigint, l: { amount: bigint }) => s + l.amount, 0n);
+    expect(lines.some((l) => l.amount === -estimateAmount)).toBe(true);
+  });
+
+  it("a meter with no reading at all is still needs_history", async () => {
+    const a = await account();
+    const meter = (await env.admin.metering.meters.register({ serial: `M-${randomUUID().slice(0, 8)}`, dialDigits: 5 })).meter;
+    await env.admin.metering.installations.install({ meterId: meter.id, servicePointId: a.servicePointId, installedAt: new Date(Date.now() - 70 * 86_400_000) });
+    const id = randomUUID();
+    await field(a.accountId, { id, readings: [] });
+    expect(await find(id)).toMatchObject({ historyAvailable: false, recommendation: "needs_history" });
+  });
+
   it("is not found without Collections, forbidden-or-empty across tenants, and honours the account scope (K-03)", async () => {
     await expectCode(review({}, env.bare()), "NOT_FOUND");
     expect((await review({}, env.outsider())).rows).toEqual([]);

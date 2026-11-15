@@ -99,3 +99,18 @@ export function analyseReadings(all: readonly RunReading[], period: string, time
   }
   return { history, current: { state: "ready", dial: last.value, rollover: last.rolloverConfirmed } };
 }
+
+/**
+ * The history a final bill counts its units from (B-12). Normally the cleared routine history; with none, the meter's
+ * own cleared initial reading is the baseline (owner decision: with no billing history the initial reading stands in).
+ * Estimates never become one (I-5: only actual readings are looked at), and an initial reading in the final bill's own
+ * month cannot be a baseline (the engine counts from an earlier period), so that case stays empty.
+ */
+export function finalHistory(all: readonly RunReading[], meterId: string | null, period: string, timeZone: string): HistoryFact[] {
+  const { history } = analyseReadings(all, period, timeZone);
+  if (history.length > 0 || !meterId) return history;
+  const initial = all
+    .filter((r) => r.meterId === meterId && r.purpose === "initial" && r.kind === "actual" && r.status === "valid" && r.cleared && periodIndex(periodOfInstant(r.readAt, timeZone)) < periodIndex(period))
+    .sort(order)[0];
+  return initial ? [{ period: periodOfInstant(initial.readAt, timeZone), kind: "actual", dial: initial.value, flags: [] }] : [];
+}
