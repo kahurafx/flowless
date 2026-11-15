@@ -9,7 +9,7 @@ import { formatMoney, money } from "@flowless/shared-types";
 export interface ReportColumnView {
   key: string;
   label: string;
-  type: "text" | "integer" | "money" | "date" | "timestamp" | "percent";
+  type: "text" | "integer" | "money" | "date" | "timestamp" | "percent" | "decimal";
   role: "dimension" | "measure";
 }
 export interface ReportFilterView {
@@ -78,13 +78,16 @@ export function formatCell(value: unknown, column: Pick<ReportColumnView, "type"
       return value instanceof Date ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone }).format(value) : String(value);
     case "percent":
       return `${String(value)}%`;
+    case "decimal":
+      // An exact decimal string (a volume): formatted from the text, never through a float.
+      return typeof value === "string" ? new Intl.NumberFormat(locale, { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(value as unknown as number) : String(value);
     default:
       return String(value);
   }
 }
 
 /** Numbers and money are right-aligned. */
-export const isNumeric = (column: Pick<ReportColumnView, "type">) => column.type === "money" || column.type === "integer" || column.type === "percent";
+export const isNumeric = (column: Pick<ReportColumnView, "type">) => column.type === "money" || column.type === "integer" || column.type === "percent" || column.type === "decimal";
 
 /** The bytes of an export: CSV arrives as text, Excel as base64. */
 export function exportBytes(file: { encoding: "utf8" | "base64"; content: string }): Uint8Array<ArrayBuffer> {

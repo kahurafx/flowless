@@ -49,6 +49,7 @@ describe("report values", () => {
     expect(formatCell(1234, { type: "integer" }, "KES", "en", "UTC")).toBe("1,234");
     expect(formatCell(null, { type: "text" }, "KES", "en", "UTC")).toBe("");
     expect(formatCell("12.5", { type: "percent" }, "KES", "en", "UTC")).toBe("12.5%");
+    expect(formatCell("-1234.5", { type: "decimal" }, "KES", "en", "UTC")).toBe("-1,234.500");
   });
   it("decodes a CSV and an Excel export", () => {
     expect(Array.from(exportBytes({ encoding: "utf8", content: "a,b" }))).toEqual([97, 44, 98]);

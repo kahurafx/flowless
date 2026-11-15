@@ -1,5 +1,6 @@
 import type { KernelRegistrar } from "../../kernel/registrar";
 import { computeJob } from "./jobs";
+import { nrwReports } from "./reports";
 import { nrwAssumedConsumptionSetting, nrwCoverageSetting, nrwLossAssumptionsSetting, nrwScheduleSetting, nrwWindowsSetting } from "./settings";
 
 /*
@@ -12,6 +13,8 @@ export { computeBalances, defaultWindow, type BalanceRunRow, type ComputedBalanc
 export { computeBalance, ENGINE_VERSION, formatMilli, formatScaled4, type BalanceFigures, type EngineInput } from "./balance-engine";
 export { balanceComputed } from "./events";
 export { computeJob, scheduleNrw } from "./jobs";
+// X-01: the registered reports, for tests.
+export { balanceByDma, nrwReports } from "./reports";
 export { syncNrwExceptions } from "./exceptions";
 export { computeLosses, LOSS_ENGINE_VERSION, percentOf, type LossFigures, type LossInput } from "./loss-engine";
 export {
@@ -40,4 +43,5 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(nrwWindowsSetting);
   kernel.setting(nrwScheduleSetting);
   kernel.job(computeJob);
+  for (const report of nrwReports) kernel.report(report);
 }

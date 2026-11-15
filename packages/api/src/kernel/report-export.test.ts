@@ -18,6 +18,11 @@ describe("report files (X-03)", () => {
     expect(cellText(col("m", "money"), -300n, "KES")).toBe("-3.00");
   });
 
+  it("writes a decimal volume as exact text, a negative one without the formula guard", () => {
+    expect(cellText(col("v", "decimal"), "-12.500", "KES")).toBe("-12.500");
+    expect(cellText(col("v", "decimal"), null, "KES")).toBe("");
+  });
+
   it("quotes commas, quotes and line breaks, starts with a BOM and ends rows with CRLF", () => {
     const csv = toCsv([col("a", "text"), col("b", "integer")], [{ a: 'He said "hi", twice\nok', b: 2 }, { a: null, b: null }], "KES");
     expect(csv).toBe('﻿A,B\r\n"He said ""hi"", twice\nok",2\r\n,\r\n');

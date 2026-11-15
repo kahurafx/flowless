@@ -8,7 +8,7 @@ import type { z } from "zod";
  * by a module. It runs inside the caller's `withTenant`, so RLS applies, and it may only be
  * published if `reportPublishProblems` finds nothing (X-04).
  */
-export type ReportColumnType = "text" | "integer" | "money" | "date" | "timestamp" | "percent";
+export type ReportColumnType = "text" | "integer" | "money" | "date" | "timestamp" | "percent" | "decimal";
 
 /** One output column. Dimensions group or describe a row; measures are aggregates (X-01). */
 export interface ReportColumn {

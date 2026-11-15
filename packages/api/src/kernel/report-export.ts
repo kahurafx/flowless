@@ -56,6 +56,8 @@ export async function toXlsx(title: string, columns: readonly ReportColumn[], ro
           if (c.type === "money" && typeof v === "bigint") {
             return [c.key, Math.abs(Number(v)) <= Number.MAX_SAFE_INTEGER ? Number(decimalOf(v, currency)) : decimalOf(v, currency)];
           }
+          // A decimal (a volume, three places) is a number when it fits a double exactly (15 digits), else exact text.
+          if (c.type === "decimal" && typeof v === "string" && v.replace(/[-.]/g, "").length <= 15) return [c.key, Number(v)];
           return [c.key, cellText(c, v, currency)];
         }),
       ),
@@ -63,6 +65,7 @@ export async function toXlsx(title: string, columns: readonly ReportColumn[], ro
   }
   columns.forEach((c, i) => {
     if (c.type === "money") sheet.getColumn(i + 1).numFmt = "#,##0.00";
+    if (c.type === "decimal") sheet.getColumn(i + 1).numFmt = "#,##0.000";
   });
   return Buffer.from(await book.xlsx.writeBuffer());
 }
