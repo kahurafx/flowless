@@ -4,7 +4,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { drainOutbox } from "../../../kernel/events";
 import { runJobs, type JobDef } from "../../../kernel/jobs";
 import { consumers, jobs } from "../../../wiring";
+import { withTenant } from "@flowless/db";
 import { derivedId } from "../disconnections";
+import { billedUnitsByAccount } from "../index";
 import { expectCode, setupBillingEnv, type BillingEnv } from "./test-support";
 
 // P5-5: disconnection and reconnection (B-12), corrections (B-13, B-14), revenue cases (B-19), status blocks (B-09).
@@ -300,6 +302,52 @@ describe("corrections (B-13, B-14)", () => {
       expect(await env.accountant().billing.corrections.post({ approvalId: asked.approvalId, accountId: d.accountId, period: "2025-02", evidence: withNote })).toMatchObject({ replayed: true });
       expect(await count(sql`select count(*)::text n from billing.document where related_document_id = ${invoiceId}`)).toBe(1);
     });
+  });
+
+  it("a correction carries the signed unit delta, so billed units follow the reading up, down, and through a void", async () => {
+    const route = await newRoute();
+    const a = await account(route);
+    await runCycle(route, "2025-02");
+    const units = async () => (await withTenant(env.t.app, env.orgA, (tx) => billedUnitsByAccount(tx, { from: "2025-02-01", to: "2025-02-28", accountIds: [a.accountId] })))[0]?.units;
+    expect(await units()).toBe(15); // 115 to 130
+
+    // Down: 125, so 10 units. The credit note's line carries -5, over the invoice's own span.
+    const down = await env.admin.metering.readings.correct({ readingId: a.readingIds["2025-02-27"]!, value: 125, source: "office", reason: "Misread" });
+    const preview = await env.admin.billing.corrections.preview({ accountId: a.accountId, period: "2025-02" });
+    expect(preview.documents).toMatchObject([{ unitsDelta: -5 }]);
+    const first = await env.accountant().billing.corrections.post({ id: randomUUID(), accountId: a.accountId, period: "2025-02" });
+    if (first.outcome !== "posted") throw new Error("expected a posted correction");
+    expect(first.documents[0]!.kind).toBe("credit_note");
+    expect(Number(first.documents[0]!.lines[0]!.quantity)).toBe(-5);
+    expect(first.documents[0]!.lines[0]!.calculation).toMatchObject({ code: "CORR", units: -5, working: { unitsDelta: -5 } });
+    expect(await units()).toBe(10);
+
+    // Up: the reading was really 133, so 18 units; the debit note carries +8 against the 10 now billed.
+    const up = await env.admin.metering.readings.correct({ readingId: down.reading.id, value: 133, source: "office", reason: "Misread again" });
+    const second = await env.accountant().billing.corrections.post({ id: randomUUID(), accountId: a.accountId, period: "2025-02", evidence: { note: "Photo of the dial" } });
+    if (second.outcome !== "posted") throw new Error("expected a posted correction");
+    expect(second.documents[0]!.kind).toBe("debit_note");
+    expect(Number(second.documents[0]!.lines[0]!.quantity)).toBe(8);
+    expect(await units()).toBe(18);
+
+    // Posting again prices to what is billed: nothing, and the units stand.
+    expect(await env.accountant().billing.corrections.post({ id: randomUUID(), accountId: a.accountId, period: "2025-02" })).toMatchObject({ outcome: "nothing" });
+    expect(await units()).toBe(18);
+
+    // Voiding the debit note takes its units with it.
+    await env.admin.billing.documents.void({ idempotencyKey: env.key("void"), documentId: second.documents[0]!.id, reason: "Test" });
+    expect(await units()).toBe(10);
+  });
+
+  it("a void and re-bill replaces the units of the invoice, with no correction involved", async () => {
+    const route = await newRoute();
+    const a = await account(route);
+    const cycleId = await runCycle(route, "2025-02");
+    const original = await outcomeOf(cycleId, a.accountId);
+    const units = async () => (await withTenant(env.t.app, env.orgA, (tx) => billedUnitsByAccount(tx, { from: "2025-02-01", to: "2025-02-28", accountIds: [a.accountId] })))[0]?.units;
+    expect(await units()).toBe(15);
+    await env.admin.billing.documents.void({ idempotencyKey: env.key("void"), documentId: original.documentId!, reason: "Wrong" });
+    expect(await units()).toBeUndefined();
   });
 
   it("raises a correction-needed exception for a late reading in a closed period and for a billed reading voided", async () => {

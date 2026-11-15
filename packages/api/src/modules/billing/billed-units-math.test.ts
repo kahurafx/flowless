@@ -46,4 +46,24 @@ describe("billedUnitsOver (R-01)", () => {
     const r = billedUnitsOver([line({ accountId: "b", quantity: 1, from: "2025-02-01", to: "2025-02-03" }), line({ accountId: "a", quantity: 1, from: "2025-02-01", to: "2025-02-03" })], "2025-02-01", "2025-02-02");
     expect(r.map((x) => [x.accountId, x.units])).toEqual([["a", 0.667], ["b", 0.667]]);
   });
+
+  it("adds a correction's signed delta over its span (a credit note's is negative) without counting as an actual bill", () => {
+    const original = line({ quantity: 28 });
+    const down = line({ quantity: -8, correction: true });
+    expect(one([original, down], "2025-02-01", "2025-02-28")).toMatchObject({ units: 20, actualUnits: 20, actualDays: 28, actualSpansWindow: true });
+    // A correction alone (its original is not a bill we can see) adds units but covers no day.
+    expect(one([down], "2025-02-01", "2025-02-28")).toMatchObject({ units: -8, actualDays: 0, actualSpansWindow: false });
+    const up = line({ quantity: 14, correction: true });
+    expect(one([original, up], "2025-02-01", "2025-02-14").units).toBe(21);
+  });
+
+  it("a correction on an actual span that trued up estimates leaves the estimates dropped", () => {
+    const lines = [
+      line({ from: "2025-02-01", to: "2025-02-28", quantity: 10, estimated: true }),
+      line({ from: "2025-02-01", to: "2025-03-31", quantity: 30 }),
+      line({ type: "true_up", from: "2025-02-01", to: "2025-02-28", quantity: 0 }),
+      line({ from: "2025-02-01", to: "2025-03-31", quantity: 3, correction: true }),
+    ];
+    expect(one(lines, "2025-02-01", "2025-03-31")).toMatchObject({ units: 33, estimatedUnits: 0 });
+  });
 });

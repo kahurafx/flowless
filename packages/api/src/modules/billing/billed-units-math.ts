@@ -6,7 +6,8 @@
  * with a `true_up` line (tier scaling `by_period`: the actual line carries the span's whole units and the true-up line
  * credits the estimates in money only), the estimated units on the days of that true-up span are dropped, or they would
  * be counted twice. Under scaling `none` the actual line carries only the remainder and no true-up line exists, so both
- * stand. Units are rounded once per account, at the end.
+ * stand. A correction line carries a signed delta over its span: it adds to the actual units but does not count as an actual bill
+ * covering the days. Units are rounded once per account, at the end.
  */
 
 export interface BilledLine {
@@ -18,6 +19,8 @@ export interface BilledLine {
   /** Units; ignored for a true-up line. */
   quantity: number;
   estimated: boolean;
+  /** A correction line (CORR): its quantity is a signed unit delta, added to the actual units but never a bill covering the days. */
+  correction?: boolean;
 }
 
 export interface BilledUnits {
@@ -69,7 +72,7 @@ export function billedUnitsOver(lines: readonly BilledLine[], from: string, to: 
           estimatedCovered[i] = 1;
         } else {
           actual[i]! += rate;
-          actualCovered[i] = 1;
+          if (!l.correction) actualCovered[i] = 1;
         }
       }
     }

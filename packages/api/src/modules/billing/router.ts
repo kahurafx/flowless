@@ -223,7 +223,7 @@ export const billingRouter = router({
         const proposal = await proposeCorrection(procedureEnv(ctx), input);
         if (!proposal) return { documents: [], problems: [], decision: null };
         return {
-          documents: proposal.documents.map((d) => ({ period: d.period, kind: d.kind, total: d.total, relatedDocumentId: d.original?.id ?? null, originalNumber: d.original?.number ?? null, text: d.text, lines: d.lines })),
+          documents: proposal.documents.map((d) => ({ period: d.period, kind: d.kind, total: d.total, unitsDelta: d.unitsDelta, relatedDocumentId: d.original?.id ?? null, originalNumber: d.original?.number ?? null, text: d.text, lines: d.lines })),
           problems: proposal.problems,
           decision: await decideRoute(ctx.tx, proposal, input.evidence),
         };

@@ -30,6 +30,10 @@ import { dimensionsOf, organizationCurrency, presentPosted, pricing, storedDocum
  * against what the span was billed). One document per affected period, because a corrected
  * reading also moves the span of the readings after it. Nothing posted is updated.
  *
+ * Units: the line also carries the signed unit delta in `quantity` (and `calculation.units`), the corrected span's units minus
+ * the units billed in it, so Billing's `billedUnitsByAccount` (NRW) follows a corrected reading. A credit note carries a
+ * negative quantity, a debit note a positive one. The span is the line's `service_from`..`service_to`, the span of the reading.
+ *
  * Who may post: within the grace window (default: the invoice's due date) a user with
  * `billing:run` posts it directly; after it, an approved K-05 request (`billing.correction`,
  * `billing:approve`). A large deviation also needs evidence (a file id or a note). The rule is
@@ -49,6 +53,8 @@ export interface ProposedDocument {
   period: string;
   kind: "credit_note" | "debit_note";
   total: bigint;
+  /** The signed unit delta the correction carries on its line: the corrected span's units minus the units billed in it (B-14, R-01). */
+  unitsDelta: number;
   /** The original invoice of that period, if it was billed. */
   original: { id: string; number: string; issuedOn: string; dueOn: string | null; total: bigint; invoiceTypeId: string } | null;
   lines: DraftLine[];
@@ -153,6 +159,7 @@ export async function proposeCorrection(env: Reader, input: { accountId: string;
     const doc = result.outcome.doc;
     const original = await originalInvoice(tx, input.accountId, r.period);
     const total = doc.total;
+    const unitsDelta = doc.lines[0]?.units ?? 0;
     const kind = total < 0n ? "credit_note" : "debit_note";
     const base = linesFromEngineDoc(doc);
     const from = base[0]?.serviceFrom ?? monthStart(r.period);
@@ -164,7 +171,7 @@ export async function proposeCorrection(env: Reader, input: { accountId: string;
       direction: kind === "credit_note" ? "a credit" : "an extra charge",
       from,
       to,
-      units: String(doc.lines[0]?.units ?? 0),
+      units: String(r.units ?? 0),
     });
     const prevReading = readings.find((x) => periodIndex(x.period) === lp);
     const lines: DraftLine[] = base.map((l) => ({
@@ -172,7 +179,7 @@ export async function proposeCorrection(env: Reader, input: { accountId: string;
       description: text,
       calculation: {
         ...(l.calculation ?? {}),
-        working: { period: r.period, dial: r.dial ?? null, previousPeriod: prevReading?.period ?? null, previousDial: prevReading?.dial ?? null, units: r.units ?? null, billedBefore: billedBefore.toString(), repriced: (billedBefore + total).toString(), difference: total.toString() },
+        working: { period: r.period, dial: r.dial ?? null, previousPeriod: prevReading?.period ?? null, previousDial: prevReading?.dial ?? null, units: r.units ?? null, unitsDelta, billedBefore: billedBefore.toString(), repriced: (billedBefore + total).toString(), difference: total.toString() },
         originalDocumentId: original?.id ?? null,
         originalNumber: original?.number ?? null,
       },
@@ -181,6 +188,7 @@ export async function proposeCorrection(env: Reader, input: { accountId: string;
       period: r.period,
       kind,
       total,
+      unitsDelta,
       original: original ? { id: original.id, number: original.number, issuedOn: original.issuedOn, dueOn: original.dueOn, total: original.total, invoiceTypeId: original.invoiceTypeId } : null,
       lines,
       text,

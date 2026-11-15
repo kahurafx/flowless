@@ -96,7 +96,7 @@ export function linesFromEngineDoc(doc: Doc): DraftLine[] {
     return {
       lineType: LINE_TYPE[l.code],
       description: l.description,
-      quantity: l.units > 0 ? String(l.units) : null,
+      quantity: l.units !== 0 ? String(l.units) : null, // signed: a correction line carries its unit delta
       amount: l.amount,
       serviceFrom: monthStart(l.serviceFrom),
       serviceTo: monthEnd(l.serviceTo),
