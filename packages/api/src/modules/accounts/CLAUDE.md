@@ -137,3 +137,6 @@ B-12: a second port, `registerServiceJobApplier(handler, { requires })`, lets Bi
 
 ## Write-off acceptor and placements (Phase 10 N7)
 `registerWriteOffAcceptor(handler, { requires })` (`sources.ts`): another module's write-off approval for the account may stand for the C-11 write-off `terminate` cites (`prepareTerminate` asks it when the approval is not of kind `accounts.write_off`; Collections registers it). `accountPlacements(tx, accountIds)` (`placements-read.ts`) returns each account's Tariffs category and the zone of its oldest live service point, for Collections' debtor ageing.
+
+## DMA membership for NRW (Phase 11, R-01)
+`dma-membership.ts` publishes `dmaMembership(tx, { dmaIds? })`: every service point with a DMA, with its account id and number, the account's Tariffs category id, connection status, commercial and service status and `billsConsumption` (C-04). It reads the service point's CURRENT `dma_id`: there is no as-of history, so a relocation inside a window is a known inaccuracy (the account counts wholly in its new DMA). Whether a point is metered is Metering's fact (`installedMeters`), not Accounts', so NRW joins it. No scope is applied (an organization-wide aggregate input). Test: `test/dma-membership.test.ts`.

@@ -78,6 +78,8 @@ export { recordWriteOffDecision, writeOffApproval } from "./approvals";
 export { WRITE_OFF_KIND } from "./termination";
 // D-05: zone and category of accounts, for debtor ageing.
 export { accountPlacements, type AccountPlacement } from "./placements-read";
+// Phase 11 NRW (R-01): the service points and accounts in each DMA as they are now (no as-of history).
+export { dmaMembership, type DmaServicePoint } from "./dma-membership";
 
 // The application workflow (C-05): the pure stage machine, the survey approval and the Work Orders hand-off.
 export { ADVANCE_ACTIONS, activeStages, applicationConfigSchema, isFinalStage, nextStage, planAdvance, planEnd, type AdvanceAction, type ApplicationConfig } from "./application-stages";
