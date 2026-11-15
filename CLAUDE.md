@@ -70,6 +70,7 @@ Both apps pin versions newer than typical training data, and each has an `AGENTS
 - Behavior is configuration per organization, never per-tenant code.
 - Every background job failure becomes a visible exception with owner and age. No silent failures.
 - Add or update tests with every change. packages/billing-engine must keep its invariant and property tests green.
+- Consult the advisor before locking a plan, after the same error occurs twice, and before calling a task done.
 - Small commits, conventional messages, no unrelated refactors.
 - A phase is done only when its acceptance checks pass. Tests are off in CI for now, so run `pnpm test` locally before calling a step done. Do not start the next phase on red tests.
 - Process (the owner's standing rules): never `git push`; work on local branches, fast-forward into local `main`. Propose a task list, then one agent per step in a git worktree; the lead verifies and merges each step and re-runs lint, types and all tests on `main`. Agents commit small and use a scratch database, never the shared dev database. See `docs/build-plan.md` → "Status and how to resume".
