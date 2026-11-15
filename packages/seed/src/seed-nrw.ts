@@ -1,6 +1,6 @@
 // Dev data for non-revenue water (Phase 11, R-01, R-02), for MAJISAFI. Written through the real API as the owner. It needs
 // Metering (NRW requires it); Accounts is always licensed with it, Billing and Tariffs make the balance computable. Contents:
-//  - settings: `nrw.assumedConsumption` (the `kiosk` category, 120 units a month), `nrw.coverage` (0.6), `nrw.lossAssumptions`
+//  - settings: `nrw.assumedConsumption` (the `kiosk` category, 120 units a month), `nrw.coverage` (0.6, assumed above 0.5 of the volume is too much), `nrw.lossAssumptions`
 //    (meter under-registration 2%, data handling 1%) and `nrw.schedule` (monthly, day 2, the owner is the exception owner);
 //  - DMA-KW1 (Kahawa West): an inlet and an outlet bulk meter (the outlet feeds DMA-G1), each on its own supply-point account,
 //    with actual readings on the last day of each of the last three months, so the last two calendar months are computable;
@@ -10,7 +10,7 @@
 //    Moraa); Daniel Kiplagat's kiosk is flat rate and unmetered, so its consumption is the category assumption;
 //  - an illegal-consumption revenue case with 18 assessed units on Francis Maina (disconnected, so no bill counts it), dated into
 //    last month through the admin connection (a case opened today is outside last month's window);
-//  - balances: DMA-KW1 for last month (`ok`, with the loss components), for the month before (no bills there: `low_coverage`),
+//  - balances: DMA-KW1 for last month (`ok`, coverage 75% = actual bills 67% plus the assumed kiosk, with the loss components), for the month before (no bills there, only the kiosk assumed: `low_coverage`, flagged `assumption_heavy`),
 //    and DMA-G1 for last month (`incomplete`).
 // Keys for "already there": fixed ids (`5eed1200-...`) for meters, readings and the case, the supply-point customers' names, and
 // the balance's own inputs hash (the same inputs are the same run). A second run on the same day changes nothing.
@@ -75,7 +75,7 @@ export async function seedNrwData(cx: NrwSeedContext): Promise<NrwSeedOutcome> {
 
   /* ---------- settings ---------- */
   await setting("nrw.assumedConsumption", { unitsPerMonth: { kiosk: 120 } });
-  await setting("nrw.coverage", { minimumShare: 0.6 });
+  await setting("nrw.coverage", { minimumShare: 0.6, assumptionHeavyShare: 0.5 });
   await setting("nrw.lossAssumptions", { meterUnderRegistrationPercent: 2, dataHandlingErrorPercent: 1 });
   await setting("nrw.schedule", { mode: "monthly", dayOfMonth: 2, ...(cx.ownerUserId ? { ownerUserId: cx.ownerUserId } : {}) });
   await setting("metering.bulk_schedules", { schedules: [{ dmaId: g1, everyDays: 30, startDate: third.from }] });
