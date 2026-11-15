@@ -65,6 +65,7 @@ import {
   ListChecksIcon,
   HandshakeIcon,
   PowerOffIcon,
+  FileCheckIcon,
   type LucideIcon,
 } from "lucide-react";
 
@@ -144,6 +145,7 @@ const NAV: readonly NavItem[] = [
   { href: "/collections/commitments", label: "Commitments", icon: HandshakeIcon, module: "collections", permission: "collections:read" },
   { href: "/collections/disconnection", label: "Disconnection list", icon: PowerOffIcon, module: "collections", permission: "collections:read" },
   { href: "/collections/requests", label: "Disconnection requests", icon: ArrowRightLeftIcon, module: "collections", permission: "collections:read" },
+  { href: "/collections/final-bills", label: "Final bill review", icon: FileCheckIcon, module: "collections", permission: "collections:read" },
   // The Customer portal group (Phase 9): branding and claim codes, and the complaint desk.
   { href: "/portal-admin", label: "Customer portal", icon: GlobeIcon, module: "portal", permission: "portal:manage" },
   { href: "/complaints", label: "Complaints", icon: MessageCircleWarningIcon, module: "portal", permission: "portal:manage" },

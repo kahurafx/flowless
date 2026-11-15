@@ -14,6 +14,7 @@ export const POLICY_KEYS = {
   billingPolicy: "billing.policy",
   billingCycle: "billing.cycle",
   billingReview: "billing.review",
+  billingFinalBill: "billing.finalBill",
   billingCorrections: "billing.corrections",
   revenueProtection: "billing.revenue_protection",
   meteringValidation: "metering.validation",
@@ -42,7 +43,7 @@ export const POLICY_KEYS = {
   collectionsImported: "collections.includeImportedArrears",
 } as const;
 export const POLICY_KEY_LIST: readonly string[] = Object.values(POLICY_KEYS);
-export const BILLING_KEYS = [POLICY_KEYS.billingPolicy, POLICY_KEYS.billingCycle, POLICY_KEYS.billingReview, POLICY_KEYS.billingCorrections, POLICY_KEYS.revenueProtection] as const;
+export const BILLING_KEYS = [POLICY_KEYS.billingPolicy, POLICY_KEYS.billingCycle, POLICY_KEYS.billingReview, POLICY_KEYS.billingFinalBill, POLICY_KEYS.billingCorrections, POLICY_KEYS.revenueProtection] as const;
 export const METERING_KEYS = [POLICY_KEYS.meteringValidation, POLICY_KEYS.meteringOutcomes, POLICY_KEYS.meteringMisses, POLICY_KEYS.meteringZero, POLICY_KEYS.meteringBulk] as const;
 
 export const PAYMENTS_KEYS = [POLICY_KEYS.paymentsReceipts, POLICY_KEYS.paymentsPolling, POLICY_KEYS.paymentsStatementFormat, POLICY_KEYS.paymentsReconciliation] as const;
@@ -140,6 +141,15 @@ export const POLICY_SPECS: Record<string, PolicySpec> = {
       { path: "individualAbove", label: "Only an approver decides above", kind: "money", hint: "Cannot be below the bulk threshold." },
       { path: "sampleRate", label: "Share of clean bills spot-checked", kind: "number", min: 0, max: 1, hint: "0.05 is one in twenty." },
       { path: "sampleMinimum", label: "At least this many spot-checked", kind: "int", min: 0, max: 1000 },
+    ],
+  },
+  [POLICY_KEYS.billingFinalBill]: {
+    key: POLICY_KEYS.billingFinalBill,
+    title: "Final bill timing",
+    description:
+      "When the final bill of a field disconnection is made (B-12). Immediate bills the closing reading as soon as the crew records it. Review records the disconnection at once but leaves the final bill in the pending list, so the office checks the month's disconnections at the start of the next billing cycle and issues or skips each one. The supply is never held back either way. A final bill that cannot be made at once (reading refused, bill held, no dial) waits in the list in both modes.",
+    fields: [
+      { path: "timing", label: "Make the final bill", kind: "select", options: opts({ immediate: "Immediately, when the disconnection is recorded", review: "After the office reviews it (pending list)" }) },
     ],
   },
   [POLICY_KEYS.billingCorrections]: {

@@ -6,6 +6,7 @@ const DEFAULTS: Record<string, unknown> = {
   [POLICY_KEYS.billingPolicy]: { tierScaling: "by_period", estimateAverageOf: 3, estimateFallbackUnits: null, outlierCeilingUnitsPerMonth: 300, meterDigits: 4, estimateMethod: "median", estimateTrim: 0.2, estimateFixedMinimum: null, noneAction: "hold", outlierFactor: 3, usageInvoiceTypeCode: "usage" },
   [POLICY_KEYS.billingCycle]: { trigger: "batch", frequency: "monthly" },
   [POLICY_KEYS.billingReview]: { bulkApproveBelow: "1000000", individualAbove: "5000000", sampleRate: 0.05, sampleMinimum: 3 },
+  [POLICY_KEYS.billingFinalBill]: { timing: "immediate" },
   [POLICY_KEYS.billingCorrections]: { graceWindow: { basis: "invoice_due_date", days: 30 }, largeDeviation: { percent: 50, amount: "0" }, creditTemplate: "c {amount}", debitTemplate: "d {amount}" },
   [POLICY_KEYS.revenueProtection]: { backBillMaxMonths: 12, backBillRequiresApproval: true },
   [POLICY_KEYS.meteringValidation]: { highFactor: 3, lowFactor: 0, historyIntervals: 3, maxUnitsPerDay: null, rolloverMaxFraction: 0.5 },
@@ -39,6 +40,14 @@ describe("policy settings forms", () => {
       expect(result).toEqual({ ok: true, value });
     });
   }
+
+  it("the final bill timing is a choice between immediate and review", () => {
+    const spec = POLICY_SPECS[POLICY_KEYS.billingFinalBill]!;
+    expect(spec.fields.map((f) => f.path)).toEqual(["timing"]);
+    expect(spec.fields[0]!.options!.map((o) => o.value)).toEqual(["immediate", "review"]);
+    const form = valueToForm(spec, { timing: "review" }, "KES");
+    expect(valueFromForm(spec, form, "KES")).toEqual({ ok: true, value: { timing: "review" } });
+  });
 
   it("shows minor units as money and stores digits", () => {
     const spec = POLICY_SPECS[POLICY_KEYS.billingReview]!;
