@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { areasById } from "../../kernel/areas";
 import { loadScope } from "../../kernel/scope";
+import { isUniqueViolation } from "../../kernel/pg-errors";
 import { workOrderCreated } from "./events";
 import { notifyAssignee } from "./lifecycle";
 import { effectivePolicy, kindPolicySetting } from "./policy";
@@ -174,7 +175,8 @@ export function bulkProcedures(p: ReturnType<typeof workOrderProcedures>) {
 
         const make = async (job: { id: string; title: string; parentId: string | null; assigneeId: string | null; extra: Record<string, unknown> }) => {
           const code = await nextCode(ctx);
-          const [row] = await ctx.tx
+          // An id that exists in another organization is invisible to the check above and collides here.
+          const inserted = await ctx.tx
             .insert(workOrder)
             .values({
               id: job.id,
@@ -192,7 +194,12 @@ export function bulkProcedures(p: ReturnType<typeof workOrderProcedures>) {
               dueAt,
               createdByUserId: ctx.session.user.id,
             })
-            .returning();
+            .returning()
+            .catch((error: unknown) => {
+              if (isUniqueViolation(error)) throw new TRPCError({ code: "CONFLICT", message: "That id is already in use" });
+              throw error;
+            });
+          const row = inserted[0];
           const payload = { kind: kind.key, assigneeId: job.assigneeId, crewId: null, selfRaised: false, parentId: job.parentId, bulk: true, areaId: dma.id, ...job.extra };
           const eventId = newId();
           await recordEvent(ctx, { id: eventId, workOrderId: job.id, type: "create", outcome: "applied", payload, when: new Date() });

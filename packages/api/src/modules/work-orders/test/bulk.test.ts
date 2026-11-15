@@ -143,6 +143,9 @@ describe("createBulk", () => {
       const area = await h2.createArea({ level: "dma", code: c(), name: "B DMA", parentId: s.id });
       const made = await wo(ownerB).createBulk({ id: randomUUID(), kind: "capture_nodes", areaId: area.id, title: "GIS only" });
       expect(made.partIds).toHaveLength(1);
+      // An id that belongs to another organization is in use, not an internal error.
+      await expectCode(bulk({ id: made.id }), "CONFLICT");
+      await expectCode(bulk({ id: made.partIds[0]! }), "CONFLICT");
     } finally {
       await setEntitlements(t.app, tenants.b.id, []);
     }
