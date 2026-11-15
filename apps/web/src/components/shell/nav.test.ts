@@ -32,6 +32,22 @@ describe("navigation for Work Orders and GIS (W-01, K-04)", () => {
     expect(hrefs(["work-orders"], ["gis:read", "gis:post"])).not.toContain("/map");
   });
 
+  it("gates the asset register and DMAs by GIS and gis:read, and Tiers by gis:configure (K-03, K-04)", () => {
+    expect(hrefs(["gis"], ["gis:read"])).toEqual(expect.arrayContaining(["/map/assets", "/map/dmas"]));
+    expect(hrefs(["gis"], ["gis:read"])).not.toContain("/map/tiers");
+    expect(hrefs(["gis"], ["gis:read", "gis:configure"])).toContain("/map/tiers");
+    expect(hrefs(["gis"], ["gis:configure"])).not.toContain("/map/assets");
+    for (const href of ["/map/assets", "/map/dmas", "/map/tiers"]) expect(hrefs(["work-orders"], ["gis:read", "gis:configure"])).not.toContain(href);
+  });
+
+  it("marks the most specific GIS page as current", () => {
+    const items = navFor(["gis"], ["gis:read", "gis:post", "gis:configure"]);
+    expect(currentHref("/map/assets/abc", items)).toBe("/map/assets");
+    expect(currentHref("/map/dmas/abc", items)).toBe("/map/dmas");
+    expect(currentHref("/map/tiers", items)).toBe("/map/tiers");
+    expect(currentHref("/map", items)).toBe("/map");
+  });
+
   it("shows the Accounts group only with the module and accounts:read", () => {
     const group = ["/accounts", "/accounts/customers", "/accounts/applications", "/accounts/data-quality"];
     expect(hrefs(["accounts"], ["accounts:read"])).toEqual(expect.arrayContaining(group));

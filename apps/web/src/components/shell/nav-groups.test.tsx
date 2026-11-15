@@ -13,7 +13,7 @@ describe("every item has a group (wayfinding)", () => {
   it("names a known group, and a section only inside Settings", () => {
     const all = navFor(MODULE_KEYS, ["accounts:read"]); // shape check below uses the full list
     const items = itemsFor("owner");
-    expect(items).toHaveLength(78);
+    expect(items).toHaveLength(81);
     const ids = new Set(NAV_GROUPS.map((g) => g.id));
     for (const item of items) {
       expect(ids.has(item.group), item.href).toBe(true);
@@ -34,15 +34,15 @@ describe("every item has a group (wayfinding)", () => {
 describe("groupedNav per default role, every module licensed (K-03, K-04, NF-32)", () => {
   // role -> [visible items, groups that render, of which drill-down]
   const table: Record<string, [number, number, number]> = {
-    owner: [78, 16, 12],
-    admin: [78, 16, 12],
-    manager: [64, 15, 11],
+    owner: [81, 16, 12],
+    admin: [81, 16, 12],
+    manager: [67, 15, 11],
     accountant: [43, 13, 8],
     clerk: [34, 11, 7],
     cashier: [15, 7, 3],
-    supervisor: [28, 9, 5],
-    gis_engineer: [22, 8, 4],
-    technician: [24, 7, 5],
+    supervisor: [30, 9, 5],
+    gis_engineer: [25, 8, 4],
+    technician: [26, 7, 5],
     collector: [22, 7, 5],
     member: [9, 5, 2],
   };
