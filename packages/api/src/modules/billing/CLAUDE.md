@@ -115,6 +115,8 @@ The status table decides (C-04): DISCONNECTED (consumption not billed), DORMANT 
 - Corrections need Metering licensed; revenue-case `penalty_applied` records the decision but posts no penalty.
 - Reconnection history: after reconnect the next bill still spans from the last routine reading with a true-up (the final reading is not a routine baseline in `analyseReadings`).
 
+`cycleInvoiceFacts` (`cycle-invoices.ts`, read by Communications' bill campaigns) also returns `invoice.invoiceTypeId` (additive; Communications resolves the code through Tariffs).
+
 ## Statements, simulation and reports (P5-6: B-17, T-06, X-01, X-03)
 Files: `reads.ts` (statement), `simulation.ts` + `simulation-core.ts`, `reports.ts`; the engine is in `kernel/report-*.ts` (see `packages/api/CLAUDE.md`).
 

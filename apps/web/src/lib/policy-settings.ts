@@ -471,6 +471,24 @@ export function valueToForm(spec: PolicySpec, value: unknown, currency: string):
 
 /** The value to store from the form's text, or what is wrong. `base` carries stored fields the form does not edit. */
 export function valueFromForm(spec: PolicySpec, form: Record<string, string>, currency: string, base: unknown = {}): FormResult<unknown> {
+  const result = valueFromFormAll(spec, form, currency, base);
+  if (result.ok && spec.key === POLICY_KEYS.communicationsTriggers) dropUnconfiguredInvoiceTypes(result.value, base);
+  return result;
+}
+
+/**
+ * N-01: a type the organization never configured and whose choice is still the default is not stored, so an unrelated
+ * save does not pin it (and a later change of the default still applies). Choices already stored are kept.
+ */
+function dropUnconfiguredInvoiceTypes(value: unknown, base: unknown) {
+  const chosen = getPath(value, "billReady.invoiceTypes");
+  if (!isObject(chosen)) return;
+  const before = getPath(base, "billReady.invoiceTypes");
+  const had = isObject(before) ? before : {};
+  for (const [code, on] of Object.entries(chosen)) if (!(code in had) && on === billReadySendsFor({}, code)) delete chosen[code];
+}
+
+function valueFromFormAll(spec: PolicySpec, form: Record<string, string>, currency: string, base: unknown = {}): FormResult<unknown> {
   const problems: string[] = [];
   const out: Record<string, unknown> = structuredClone(isObject(base) ? base : {});
   for (const f of spec.fields) {

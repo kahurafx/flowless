@@ -298,10 +298,9 @@ export async function campaignView(tx: Transaction, input: z.infer<typeof campai
       else if (msg.status === "queued" && holds.has(holdKey("provider"))) unreached.push({ ...base, reason: "provider_unavailable", detail: "Held: no SMS provider is set up", messageId: msg.id });
       continue;
     }
-    // An invoice type switched off for bill messages is not an expected message: skipped, not unreached.
+    // An invoice type switched off for bill messages gets no message by design: counted as skipped (`expected` stays the prepared member count), not unreached.
     if (audience.kind === "bill_ready" && ref && !typeOn(invoices.get(m.accountId)?.invoice?.invoiceTypeId ?? null)) {
       counts.skippedInvoiceType += 1;
-      counts.expected -= 1;
       continue;
     }
     const fb = ref ? fallbacks.get(ref) : undefined;

@@ -93,6 +93,9 @@ describe("policy settings forms", () => {
     const base = { ...(stored as object), billReady: { enabled: true, invoiceTypes: { legacy_type: false } } };
     const result = valueFromForm(spec, { ...form, "billReady.invoiceTypes.materials": "true", "billReady.invoiceTypes.usage": "false" }, "KES", base);
     expect(result).toMatchObject({ ok: true, value: { billReady: { enabled: true, invoiceTypes: { legacy_type: false, materials: true, usage: false } } } });
+    // An unrelated save (no invoice type touched) stores no choice for a type that is still on its default.
+    const untouched = valueFromForm(spec, { ...form, optOutKeywords: "stop" }, "KES", stored);
+    expect(untouched).toMatchObject({ ok: true, value: { billReady: { enabled: true, invoiceTypes: {} } } });
     // Without invoice types (no Tariffs) the spec and value are unchanged.
     expect(triggersSpecFor(POLICY_SPECS[POLICY_KEYS.communicationsTriggers]!, [])).toBe(POLICY_SPECS[POLICY_KEYS.communicationsTriggers]);
   });

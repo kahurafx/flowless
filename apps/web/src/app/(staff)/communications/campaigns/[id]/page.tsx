@@ -42,6 +42,7 @@ async function Campaign({ params, searchParams }: { params: PageProps<"/communic
     ["Delivered", d.counts.delivered],
     ["Failed", d.counts.failed],
     ["Without a message on its way", d.counts.unreached],
+    ...(d.counts.skippedInvoiceType > 0 ? ([["Skipped: invoice type not messaged", d.counts.skippedInvoiceType]] as [string, number][]) : []),
   ];
   const reasons = Object.entries(d.byReason);
   const pageNo = d.offset / d.limit + 1;
@@ -110,7 +111,7 @@ async function Campaign({ params, searchParams }: { params: PageProps<"/communic
               {d.unreached.length === 0 ? (
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={4} className="h-24 text-center text-muted-foreground">
-                    Every expected account has a message on its way.
+                    Every expected account has a message on its way, or its invoice type is switched off for bill messages (see the skipped count).
                   </TableCell>
                 </TableRow>
               ) : (

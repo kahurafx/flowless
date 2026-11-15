@@ -282,7 +282,7 @@ describe("bill campaign (N-03)", () => {
     await run();
     let v = await view(created.id);
     expect(v.campaign.status).toBe("completed");
-    expect(v.counts).toMatchObject({ expected: 2, generated: 2, skippedInvoiceType: 1, unreached: 0 });
+    expect(v.counts).toMatchObject({ expected: 3, generated: 2, skippedInvoiceType: 1, unreached: 0 });
     expect(v.unreached).toEqual([]);
     expect(await messagesFor([monthly.invoiceId!, penalty.invoiceId!])).toHaveLength(2);
     expect(await messagesFor([materials.invoiceId!])).toHaveLength(0);
