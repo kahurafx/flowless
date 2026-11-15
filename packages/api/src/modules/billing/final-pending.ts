@@ -214,7 +214,7 @@ export async function issuePending(env: UserActionEnv, input: z.infer<typeof iss
     const closed = await closePending(env, item, "issued", { detail: `Final bill ${done.bill.document.number} issued`, documentId: done.bill.document.id });
     return { replayed: done.bill.replayed, item: closed, documentId: done.bill.document.id };
   }
-  const closed = await closePending(env, item, "skipped", { detail: "Closed with no bill: the account has no earlier reading on the meter read at the disconnection, so the final dial only set the baseline" });
+  const closed = await closePending(env, item, "skipped", { detail: "Closed with no bill: the account has no earlier or initial reading on the meter read at the disconnection, so the final dial only set the baseline" });
   return { replayed: false, item: closed, documentId: null };
 }
 

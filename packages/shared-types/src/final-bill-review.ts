@@ -56,8 +56,8 @@ export interface FinalBillReviewFacts {
   /** An open meter-consistency exception at the service point (meter still installed, or records disagree). */
   meterConsistencyOpen: boolean;
   /**
-   * Billing can read the account's reading history (Metering is licensed and a customer meter is installed at the
-   * service point). Without it, issuing from the list can only set a baseline and closes the item with no bill.
+   * Billing can read the account's reading history (Metering is licensed, a customer meter was installed at the
+   * service point, and it has an earlier reading or at least its initial one). Without it, issuing from the list can only set a baseline and closes the item with no bill.
    */
   historyAvailable: boolean;
 }
