@@ -1,6 +1,6 @@
 "use client";
 
-import { affectedConnections, dmaMembership, tracePipeIds, traceDirectional, traceIsolation } from "@flowless/network";
+import { affectedConnections, dmaMembership, traceDirectional, traceIsolation } from "@flowless/network";
 import type { NodeType } from "@flowless/shared-types";
 import { CheckIcon, InfoIcon, LayersIcon, MapIcon, RouteIcon, Undo2Icon, XIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -14,12 +14,14 @@ import { updateDma, updateNode } from "./actions";
 import { AssetPanel, type Selection } from "./asset-panel";
 import { AssetPopup } from "./asset-popup";
 import { BranchPill } from "./branch-pill";
+import { DeletedPopup } from "./deleted-popup";
 import { NewNodeDialog, NewPipeDialog, type PipeDraft } from "./create-dialogs";
 import { DmaPanel, NewDmaDialog, type DrawPurpose } from "./dma-panel";
 import { FloatingPanel } from "./floating-panel";
 import type { LatLng } from "./geojson";
 import { LayersPanel } from "./layers-panel";
-import { NODE_TYPES, type Tool, type TraceMode } from "./map-config";
+import { NODE_TYPES, type ColorMode, type DeletedView, type Tool, type TraceMode } from "./map-config";
+import { assignSubnetworks, deletedInDma, dmaOnly, restoreAvailability, showsLive, toDeletedAssets, tracesAvailable, withDmaParam, type DeletedAsset, type FoundAsset } from "./map-modes";
 import { MapToolbar } from "./map-toolbar";
 import { assetActions, assetFacts, toolStates } from "./map-view";
 import { TracePanel, type TraceResult } from "./trace-panel";
@@ -55,6 +57,9 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
   const [isolatedDmaId, setIsolatedDmaId] = useState<string | null>(data.initialDmaId);
   const [traceMode, setTraceMode] = useState<TraceMode | null>(null);
   const [trace, setTrace] = useState<TraceStart | null>(null);
+  const [colorMode, setColorMode] = useState<ColorMode>("condition");
+  const [deletedView, setDeletedView] = useState<DeletedView>("hide");
+  const [deletedPopup, setDeletedPopup] = useState<{ asset: DeletedAsset; key: string } | null>(null);
 
   // Drawing and placing.
   const [newNodeAt, setNewNodeAt] = useState<LatLng | null>(null);
@@ -96,10 +101,25 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
     () => (selectedDma?.inletMeterId ? dmaMembership({ inletMeterId: selectedDma.inletMeterId, ring: selectedDma.ring, boundaryValveIds: selectedDma.boundaryValveIds }, nodes, pipes) : null),
     [selectedDma, nodes, pipes],
   );
+  // "Showing only a DMA": the server's own dmaMembership, through dmaOnly (nodes, pipes, structures, connections).
   const isolated = useMemo(
-    () => (membership && isolatedDmaId && isolatedDmaId === selectedDmaId ? { dmaId: isolatedDmaId, nodeIds: membership.memberIds, pipeIds: tracePipeIds(membership.memberIds, pipes) } : null),
-    [membership, isolatedDmaId, selectedDmaId, pipes],
+    () => (selectedDma && isolatedDmaId && isolatedDmaId === selectedDmaId ? dmaOnly(selectedDma, nodes, pipes, connections) : null),
+    [selectedDma, isolatedDmaId, selectedDmaId, nodes, pipes, connections],
   );
+  // Keep the address in step with the pill: `?dma=` while one DMA is on its own, gone when everything shows
+  // (also drops a `?dma=` that names no DMA here).
+  useEffect(() => {
+    const next = withDmaParam(window.location.search, isolatedDmaId);
+    if (next !== window.location.search) window.history.replaceState(window.history.state, "", `${window.location.pathname}${next}${window.location.hash}`);
+  }, [isolatedDmaId]);
+
+  const deletedAll = useMemo(() => toDeletedAssets(data.deleted), [data.deleted]);
+  const deletedShown = useMemo(() => (isolated && selectedDma ? deletedInDma(deletedAll, selectedDma.ring) : deletedAll), [deletedAll, isolated, selectedDma]);
+  const subnetworkView = useMemo(() => {
+    const a = assignSubnetworks(data.subnetworks, nodes, pipes);
+    return { entries: a.entries, tags: { nodes: a.nodes, pipes: a.pipes, dashed: new Set(a.entries.filter((e) => e.dashed).map((e) => e.id)) } };
+  }, [data.subnetworks, nodes, pipes]);
+  const restore = restoreAvailability({ branch, canDelete: can.remove, canPost: can.post });
 
   const drawing: MapState["drawing"] = dmaDraw
     ? { kind: "dma", points: dmaDraw.points }
@@ -128,6 +148,10 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
     showStructures,
     showConnections: showConnections || traceMode === "isolation",
     isolated,
+    colorMode,
+    subnetworks: subnetworkView,
+    deletedView,
+    deleted: deletedShown,
     selectedDmaId,
     trace: traceResult ? { mode: traceResult.mode, nodes: traceResult.affected, startNodeId: trace?.startNodeId, failedPipeId: trace?.failedPipeId } : null,
     emphasis: traceResult
@@ -172,9 +196,30 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
   const formatDate = (d: Date | null) => (d ? formatWhen(d, data.locale, data.timeZone, "date") : "Never");
   const assets = { nodes, pipes, structures, connections };
 
+  // Set once the map exists (below): the click handler is created before the map is.
+  const flyRef = useRef<(at: LatLng) => void>(() => {});
+  const flyTo = (at: LatLng) => flyRef.current(at);
+
+  /** A deleted asset's popup (from the map or the list in Layers): what it was, when, and Restore where allowed. */
+  const openDeleted = (asset: DeletedAsset) => {
+    setSelection(null);
+    setPopup(null);
+    setPanel("details", false);
+    setDeletedPopup({ asset, key: `deleted:${asset.kind}:${asset.id}:${Date.now()}` });
+    flyTo(asset.at);
+  };
+
   const onClick = (click: MapClick) => {
+    if (click.feature?.kind === "deleted") {
+      const asset = deletedAll.find((d) => d.id === click.feature!.id);
+      // Only while just looking: a tool or a trace in progress treats it as empty ground.
+      if (asset && tool === "select" && !dmaDraw && !traceMode) openDeleted(asset);
+      return;
+    }
+    setDeletedPopup(null);
     // A DMA's shaded area is only something to click while selecting; when placing or drawing it is empty ground.
     const f = click.feature?.kind === "dma" && tool !== "select" ? null : click.feature;
+    if (f?.kind === "deleted") return;
     if (dmaDraw) {
       setDmaDraw({ ...dmaDraw, points: [...dmaDraw.points, click.point] });
       return;
@@ -233,6 +278,14 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
   };
 
   const { mapRef, ready } = useNetworkMap(container, state, onClick, data.center);
+  useEffect(() => {
+    flyRef.current = (at) => {
+      const map = mapRef.current;
+      if (!map) return;
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      map.flyTo({ center: [at.lng, at.lat], zoom: Math.max(map.getZoom(), 17), duration: still ? 0 : 700 });
+    };
+  }, [mapRef]);
 
   // The popup shows only for something on this branch; if an edit removed it, it goes away.
   const popupFacts = popup ? assetFacts(popup, assets, formatDate) : null;
@@ -240,6 +293,37 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
     setPopup(null);
     if (!open.details) setSelection(null);
   });
+  // A deleted asset that has just been restored is no longer in the list: its popup goes with it.
+  const deletedNow = deletedPopup ? (deletedAll.find((d) => d.kind === deletedPopup.asset.kind && d.id === deletedPopup.asset.id) ?? null) : null;
+  const deletedElement = useAssetPopup(mapRef, ready, deletedPopup && deletedNow ? { ...deletedPopup.asset.at, key: deletedPopup.key } : null, () => setDeletedPopup(null));
+
+  const changeDeletedView = (view: DeletedView) => {
+    setDeletedView(view);
+    setDeletedPopup(null);
+    if (view === "only") {
+      // Deleted assets are no part of traces or editing: leave both.
+      chooseTool("select");
+      clearTrace();
+      setSelection(null);
+      setPopup(null);
+      setPanel("details", false);
+    }
+  };
+
+  /** "Find asset": fly to it and open its popup, the keyboard route to what a click would open. */
+  const findAsset = (a: FoundAsset) => {
+    if (deletedView === "only") setDeletedView("show");
+    setDeletedPopup(null);
+    // An asset outside the one DMA on its own would stay hidden: show everything.
+    const member = isolated && (a.kind === "node" ? isolated.nodeIds.includes(a.id) : a.kind === "structure" ? isolated.structureIds.includes(a.id) : isolated.connectionIds.includes(a.id));
+    if (isolated && !member) setIsolatedDmaId(null);
+    chooseTool("select");
+    setSelection({ kind: a.kind, id: a.id });
+    setPopup({ kind: a.kind, id: a.id, lat: a.at.lat, lng: a.at.lng, key: `find:${a.kind}:${a.id}:${Date.now()}` });
+    flyTo(a.at);
+    if (compactScreen()) setPanel("layers", false);
+  };
+
   const popupNode = popup?.kind === "node" ? (nodeById.get(popup.id) ?? null) : null;
   const closeDetails = () => {
     setPanel("details", false);
@@ -278,6 +362,7 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
     setTrace(null);
   };
   const selectTraceMode = (mode: TraceMode) => {
+    if (!tracesAvailable(deletedView)) return;
     setPopup(null);
     setTraceMode(traceMode === mode ? null : mode);
     setTrace(null);
@@ -299,7 +384,7 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
           : null;
 
   const selectedNodeId = selection?.kind === "node" ? selection.id : null;
-  const states = toolStates({ writable, why, selectedNodeId });
+  const states = toolStates({ writable: writable && showsLive(deletedView), why: showsLive(deletedView) ? why : "Editing is off while only deleted assets are shown.", selectedNodeId });
   const onChooseTool = (next: Tool) => {
     if (next === "move-node") {
       if (!selectedNodeId) return;
@@ -336,6 +421,16 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
                 showConnections={showConnections}
                 onShowConnections={setShowConnections}
                 forceConnections={traceMode === "isolation"}
+                colorMode={colorMode}
+                onColorMode={setColorMode}
+                subnetworkEntries={subnetworkView.entries}
+                deletedView={deletedView}
+                onDeletedView={changeDeletedView}
+                deleted={deletedShown}
+                onOpenDeleted={openDeleted}
+                findData={{ nodes, structures, connections }}
+                onFind={findAsset}
+                formatDate={(d) => formatWhen(d, data.locale, data.timeZone, "date")}
               />
             </FloatingPanel>
             <FloatingPanel title="DMAs" icon={<MapIcon />} open={open.dmas} onOpenChange={(v) => setPanel("dmas", v)}>
@@ -414,6 +509,11 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
 
           <div className="flex max-h-[calc(100%-6.5rem)] min-h-0 min-w-0 flex-col items-end gap-2">
             <FloatingPanel title="Trace" icon={<RouteIcon />} open={open.trace} onOpenChange={(v) => setPanel("trace", v)}>
+              {!tracesAvailable(deletedView) && (
+                <p className="mb-3 text-sm text-muted-foreground" role="status">
+                  Traces are off while only deleted assets are shown. Choose Hide or Show under Deleted assets in Layers.
+                </p>
+              )}
               <TracePanel
                 mode={traceMode}
                 result={traceResult}
@@ -487,6 +587,19 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
             }}
           />,
           popupElement,
+        )}
+
+      {deletedElement &&
+        deletedNow &&
+        createPortal(
+          <DeletedPopup
+            asset={deletedNow}
+            when={formatWhen(deletedNow.deletedAt, data.locale, data.timeZone, "short")}
+            restore={restore}
+            onRestored={() => setDeletedPopup(null)}
+            onEscape={() => setDeletedPopup(null)}
+          />,
+          deletedElement,
         )}
 
       <NewNodeDialog branch={branch} at={newNodeAt} onClose={() => setNewNodeAt(null)} />

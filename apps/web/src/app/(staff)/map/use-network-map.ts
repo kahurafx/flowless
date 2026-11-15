@@ -16,6 +16,7 @@ import type { NodeType } from "@flowless/shared-types";
 import {
   boundsOf,
   connectionsGeoJSON,
+  deletedGeoJSON,
   dmasGeoJSON,
   draftFillGeoJSON,
   draftLineGeoJSON,
@@ -27,18 +28,20 @@ import {
   traceGeoJSON,
   type Collection,
   type LatLng,
+  type SubnetworkTags,
   type TraceView,
 } from "./geojson";
 import { BASEMAP_CONFIG, FALLBACK_PAINT, styleFor, transformRequestFor } from "./basemap";
-import { CONNECTION_HEX, NODE_STROKE, WARNING_HEX } from "./map-config";
-import { restoreLayers } from "./map-layers";
+import { CONNECTION_HEX, NODE_STROKE, WARNING_HEX, type ColorMode, type DeletedView } from "./map-config";
+import { conditionColor, restoreLayers } from "./map-layers";
+import { showsDeleted, showsLive, subnetworkColorExpr, type DeletedAsset, type SubnetworkEntry } from "./map-modes";
 import type { ConnectionDto, DmaDto, NodeDto, PipeDto, StructureDto } from "@/data/gis";
 
 // The worker ships as a file next to the page (next.config.ts copies it to /public/maplibre), because
 // bundling it breaks under Turbopack.
 setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
 
-export type FeatureKind = "node" | "pipe" | "structure" | "connection" | "dma";
+export type FeatureKind = "node" | "pipe" | "structure" | "connection" | "dma" | "deleted";
 export interface MapClick {
   feature: { kind: FeatureKind; id: string } | null;
   point: LatLng;
@@ -50,6 +53,8 @@ const CLICK_LAYERS: [string, FeatureKind][] = [
   ["structures-circle", "structure"],
   ["connections-circle", "connection"],
   ["pipes-line", "pipe"],
+  ["deleted-circle", "deleted"],
+  ["deleted-line", "deleted"],
   ["dmas-fill", "dma"],
 ];
 
@@ -64,7 +69,13 @@ export interface MapState {
   showStructures: boolean;
   showConnections: boolean;
   /** One DMA shown on its own: the nodes and pipes that belong to it. Null shows everything. */
-  isolated: { dmaId: string; nodeIds: readonly string[]; pipeIds: readonly string[] } | null;
+  isolated: { dmaId: string; nodeIds: readonly string[]; pipeIds: readonly string[]; structureIds: readonly string[]; connectionIds: readonly string[] } | null;
+  colorMode: ColorMode;
+  /** Membership and legend entries for the subnetwork colour mode. */
+  subnetworks: { tags: SubnetworkTags; entries: readonly SubnetworkEntry[] };
+  deletedView: DeletedView;
+  /** Deleted assets to draw (already limited to the isolated DMA, if any). */
+  deleted: readonly DeletedAsset[];
   selectedDmaId: string | null;
   trace: TraceView | null;
   /** Nodes to emphasise (a trace or a DMA's members) and nodes to flag (valves to close, strays). */
@@ -193,33 +204,52 @@ export function useNetworkMap(container: RefObject<HTMLDivElement | null>, state
     map.setStyle(styleFor(BASEMAP_CONFIG, dark, fallbackRef.current), { diff: false });
   }, [dark]);
 
-  const { nodes, pipes, structures, connections, dmas } = state;
+  const { nodes, pipes, structures, connections, dmas, subnetworks, deleted } = state;
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    setData(map, "nodes", nodesGeoJSON(nodes));
-    setData(map, "pipes", pipesGeoJSON(pipes));
+    setData(map, "nodes", nodesGeoJSON(nodes, subnetworks.tags));
+    setData(map, "pipes", pipesGeoJSON(pipes, subnetworks.tags));
     setData(map, "structures", structuresGeoJSON(structures));
     setData(map, "connections", connectionsGeoJSON(connections));
     setData(map, "dmas", dmasGeoJSON(dmas));
-  }, [nodes, pipes, structures, connections, dmas, ready]);
+  }, [nodes, pipes, structures, connections, dmas, subnetworks, ready]);
 
-  const { visibleTypes, isolated, showStructures, showConnections, selectedDmaId } = state;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
+    setData(map, "deleted", deletedGeoJSON(deleted));
+  }, [deleted, ready]);
+
+  const { visibleTypes, isolated, showStructures, showConnections, selectedDmaId, colorMode, deletedView } = state;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const live = showsLive(deletedView);
+    const vis = (on: boolean) => (on ? "visible" : "none");
+    const idIn = (ids: readonly string[]): FilterSpecification => ["in", ["get", "id"], ["literal", [...ids]]];
     map.setFilter("nodes-circle", nodeFilter(visibleTypes, isolated?.nodeIds ?? null));
-    map.setFilter("pipes-line", isolated ? ["in", ["get", "id"], ["literal", [...isolated.pipeIds]]] : null);
+    map.setFilter("pipes-line", isolated ? idIn(isolated.pipeIds) : null);
+    map.setFilter("structures-circle", isolated ? idIn(isolated.structureIds) : null);
+    map.setFilter("connections-circle", isolated ? idIn(isolated.connectionIds) : null);
     const dmaFilter: FilterSpecification | null = isolated ? ["==", ["get", "id"], isolated.dmaId] : null;
     map.setFilter("dmas-fill", dmaFilter);
     map.setFilter("dmas-line", dmaFilter);
-    map.setLayoutProperty("structures-circle", "visibility", showStructures ? "visible" : "none");
-    map.setLayoutProperty("connections-circle", "visibility", showConnections ? "visible" : "none");
+    // Only-deleted hides the live network (and so its click targets); deleted assets are their own source.
+    map.setLayoutProperty("nodes-circle", "visibility", vis(live));
+    map.setLayoutProperty("pipes-line", "visibility", vis(live));
+    map.setLayoutProperty("structures-circle", "visibility", vis(live && showStructures));
+    map.setLayoutProperty("connections-circle", "visibility", vis(live && showConnections));
+    map.setLayoutProperty("deleted-line", "visibility", vis(showsDeleted(deletedView)));
+    map.setLayoutProperty("deleted-circle", "visibility", vis(showsDeleted(deletedView)));
+    map.setLayoutProperty("pipes-subnet-dash", "visibility", vis(live && colorMode === "subnetwork"));
+    map.setPaintProperty("pipes-line", "line-color", colorMode === "subnetwork" ? subnetworkColorExpr(subnetworks.entries) : conditionColor);
+    map.setPaintProperty("nodes-circle", "circle-color", colorMode === "subnetwork" ? subnetworkColorExpr(subnetworks.entries) : conditionColor);
     const sel = selectedDmaId ?? SELECTED_NONE;
     map.setPaintProperty("dmas-fill", "fill-opacity", ["case", ["==", ["get", "id"], sel], 0.22, 0.08]);
     map.setPaintProperty("dmas-line", "line-width", ["case", ["==", ["get", "id"], sel], 3, 1.2]);
-  }, [visibleTypes, isolated, showStructures, showConnections, selectedDmaId, ready]);
+  }, [visibleTypes, isolated, showStructures, showConnections, selectedDmaId, colorMode, deletedView, subnetworks, ready]);
 
   const { trace, emphasis, affectedConnectionIds } = state;
   useEffect(() => {

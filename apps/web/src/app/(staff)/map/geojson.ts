@@ -28,11 +28,27 @@ const lngLat = (p: LatLng): Position => [p.lng, p.lat];
 const point = (p: LatLng, properties: Record<string, unknown>): Feature => ({ type: "Feature", geometry: { type: "Point", coordinates: lngLat(p) }, properties });
 const line = (path: readonly LatLng[], properties: Record<string, unknown>): Feature => ({ type: "Feature", geometry: { type: "LineString", coordinates: path.map(lngLat) }, properties });
 
-export const nodesGeoJSON = (nodes: readonly NodeDto[]): Collection =>
-  collection(nodes.map((n) => point(n.location, { id: n.id, name: n.name, type: n.type, condition: n.condition, isOpen: n.isOpen })));
+/** What subnetwork each node and pipe belongs to (and which are drawn dashed), for the subnetwork colour mode. */
+export interface SubnetworkTags {
+  nodes: ReadonlyMap<string, string>;
+  pipes: ReadonlyMap<string, string>;
+  dashed: ReadonlySet<string>;
+}
 
-export const pipesGeoJSON = (pipes: readonly PipeDto[]): Collection =>
-  collection(pipes.map((p) => line(p.path, { id: p.id, material: p.material, diameterMm: p.diameterMm, condition: p.condition, lengthM: p.lengthM })));
+export const nodesGeoJSON = (nodes: readonly NodeDto[], tags?: SubnetworkTags): Collection =>
+  collection(nodes.map((n) => point(n.location, { id: n.id, name: n.name, type: n.type, condition: n.condition, isOpen: n.isOpen, subnetworkId: tags?.nodes.get(n.id) ?? "" })));
+
+export const pipesGeoJSON = (pipes: readonly PipeDto[], tags?: SubnetworkTags): Collection =>
+  collection(
+    pipes.map((p) => {
+      const sub = tags?.pipes.get(p.id) ?? "";
+      return line(p.path, { id: p.id, material: p.material, diameterMm: p.diameterMm, condition: p.condition, lengthM: p.lengthM, subnetworkId: sub, dashed: tags?.dashed.has(sub) ?? false });
+    }),
+  );
+
+/** Deleted assets as their own source: lines for pipes, points for the rest. Never mixed into the live sources. */
+export const deletedGeoJSON = (deleted: readonly { kind: string; id: string; title: string; at: LatLng; path: readonly LatLng[] | null }[]): Collection =>
+  collection(deleted.map((d) => (d.path ? line(d.path, { id: d.id, kind: d.kind, title: d.title }) : point(d.at, { id: d.id, kind: d.kind, title: d.title }))));
 
 export const structuresGeoJSON = (structures: readonly StructureDto[]): Collection =>
   collection(structures.map((s) => point(s.location, { id: s.id, name: s.name, type: s.type, condition: s.condition })));

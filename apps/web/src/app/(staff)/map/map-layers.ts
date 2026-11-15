@@ -1,7 +1,7 @@
 import type { DataDrivenPropertyValueSpecification, LayerSpecification } from "maplibre-gl";
 import type { NodeType } from "@flowless/shared-types";
 import { EMPTY } from "./geojson";
-import { CONDITION_HEX, CONNECTION_HEX, DRAFT_HEX, NODE_RADIUS, NODE_STROKE, NODE_TYPES, SELECTED_HEX, STRUCTURE_HEX, TRACE_ORIGIN } from "./map-config";
+import { CONDITION_HEX, CONNECTION_HEX, DELETED_HEX, DRAFT_HEX, NODE_RADIUS, NODE_STROKE, NODE_TYPES, SELECTED_HEX, STRUCTURE_HEX, TRACE_ORIGIN } from "./map-config";
 
 /*
  * Every custom source and layer the network map adds on top of the basemap, in one ordered list.
@@ -10,9 +10,9 @@ import { CONDITION_HEX, CONNECTION_HEX, DRAFT_HEX, NODE_RADIUS, NODE_STROKE, NOD
  */
 
 /** Sources, in the order they are added. */
-export const SOURCE_IDS = ["dmas", "draft-fill", "draft-line", "draft-points", "pipes", "trace", "structures", "connections", "nodes", "selected"] as const;
+export const SOURCE_IDS = ["dmas", "draft-fill", "draft-line", "draft-points", "pipes", "deleted", "trace", "structures", "connections", "nodes", "selected"] as const;
 
-const conditionColor = ["match", ["get", "condition"], ...Object.entries(CONDITION_HEX).flatMap(([k, v]) => (k === "unknown" ? [] : [k, v])), CONDITION_HEX.unknown] as unknown as DataDrivenPropertyValueSpecification<string>;
+export const conditionColor = ["match", ["get", "condition"], ...Object.entries(CONDITION_HEX).flatMap(([k, v]) => (k === "unknown" ? [] : [k, v])), CONDITION_HEX.unknown] as unknown as DataDrivenPropertyValueSpecification<string>;
 const radius = (extra: number, fallback: number) =>
   ["match", ["get", "type"], ...NODE_TYPES.flatMap((t: NodeType) => [t, NODE_RADIUS[t] + extra]), fallback] as unknown as DataDrivenPropertyValueSpecification<number>;
 
@@ -30,6 +30,23 @@ export const LAYER_SPECS: readonly LayerSpecification[] = [
     paint: { "line-width": ["interpolate", ["linear"], ["get", "diameterMm"], 100, 2.5, 400, 5.5], "line-color": conditionColor },
   },
   {
+    // Subnetwork mode only (hidden otherwise): a white dash over every second subnetwork's pipes, so colour is not the only cue.
+    id: "pipes-subnet-dash",
+    type: "line",
+    source: "pipes",
+    filter: ["==", ["get", "dashed"], true],
+    layout: { visibility: "none", "line-cap": "butt" },
+    paint: { "line-color": "#ffffff", "line-width": 1.5, "line-dasharray": [2, 3] },
+  },
+  {
+    id: "deleted-line",
+    type: "line",
+    source: "deleted",
+    filter: ["==", ["geometry-type"], "LineString"],
+    layout: { visibility: "none", "line-cap": "butt" },
+    paint: { "line-color": DELETED_HEX, "line-width": 3, "line-dasharray": [1.5, 1.5] },
+  },
+  {
     id: "trace-pipes",
     type: "line",
     source: "trace",
@@ -45,6 +62,14 @@ export const LAYER_SPECS: readonly LayerSpecification[] = [
     source: "connections",
     layout: { visibility: "none" },
     paint: { "circle-radius": 3.5, "circle-color": CONNECTION_HEX.normal, "circle-stroke-color": NODE_STROKE, "circle-stroke-width": 1 },
+  },
+  {
+    id: "deleted-circle",
+    type: "circle",
+    source: "deleted",
+    filter: ["==", ["geometry-type"], "Point"],
+    layout: { visibility: "none" },
+    paint: { "circle-radius": 6, "circle-color": "#ffffff", "circle-opacity": 0.6, "circle-stroke-color": DELETED_HEX, "circle-stroke-width": 2.5 },
   },
   {
     id: "nodes-circle",

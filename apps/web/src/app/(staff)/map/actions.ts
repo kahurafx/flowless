@@ -112,3 +112,18 @@ export async function conditionHistory(assetId: string) {
 export async function valveHistory(valveId: string) {
   return runAction((api) => api.gis.logs.valveHistory({ valveId, limit: 5 }), { refresh: false });
 }
+
+/**
+ * Undo a delete on the live network (`gis:delete`; main takes edits from members who may post). Restoring
+ * is always on main, whichever branch the map is showing, so the UI offers it only on main.
+ */
+export async function restoreAsset(input: { kind: "node" | "pipe" | "structure" | "connection"; id: string }) {
+  return runAction(async (api) => {
+    const { id } = input;
+    if (input.kind === "node") await api.gis.nodes.restore({ id });
+    else if (input.kind === "pipe") await api.gis.pipes.restore({ id });
+    else if (input.kind === "structure") await api.gis.structures.restore({ id });
+    else await api.gis.connections.restore({ id });
+    return { ok: true as const };
+  });
+}
