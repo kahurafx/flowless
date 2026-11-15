@@ -377,7 +377,7 @@ describe("filters, paging, licences and scope", () => {
     expect(documentId).not.toBeNull();
     const lines = (await env.admin.billing.documents.get({ id: documentId! })).lines;
     expect(lines[0]).toMatchObject({ chargeType: "usage", calculation: { units: 18, finalDial: 118 } });
-    const estimateAmount = estimated.document.lines.filter((l: { chargeType: string }) => l.chargeType === "usage").reduce((s: bigint, l: { amount: bigint }) => s + l.amount, 0n);
+    const estimateAmount = (estimated.document.lines as unknown as { chargeType: string; amount: bigint }[]).filter((l) => l.chargeType === "usage").reduce((s, l) => s + l.amount, 0n);
     expect(lines.some((l) => l.amount === -estimateAmount)).toBe(true);
   });
 
