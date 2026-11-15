@@ -75,7 +75,7 @@ export async function bulkInflow(tx: Transaction, f: { dmaId: string; from: stri
     const [after] = await readingsFor(tx, { ...base, from: end, order: "asc", limit: 1 });
     const series = [...(anchor ? [anchor] : []), ...inside, ...(after ? [after] : [])];
     const r = inflowOver(series.map((x) => toInput(x, timeZone)), f.from, f.to);
-    out.push({ meterId: m.id, serial: m.serial, kind: m.kind, direction: m.direction ?? "inlet", volume: r.volume, windowDays: r.windowDays, coveredDays: r.coveredDays, spanFrom: r.spanFrom, spanTo: r.spanTo, flags: r.flags });
+    out.push({ meterId: m.id, serial: m.serial, kind: m.kind === "master" ? "master" : "bulk", direction: m.direction ?? "inlet", volume: r.volume, windowDays: r.windowDays, coveredDays: r.coveredDays, spanFrom: r.spanFrom, spanTo: r.spanTo, flags: r.flags });
   }
   const sum = (d: MeterDirection) => Math.round(out.filter((m) => m.direction === d).reduce((s, m) => s + m.volume, 0) * 1000) / 1000;
   return {
