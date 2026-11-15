@@ -68,11 +68,16 @@ describe("nrw.balance_run (R-01)", () => {
     await expect(asA((tx) => tx.delete(balanceRun).where(sql`id = ${row!.id}`))).rejects.toMatchObject(pgError(/permission denied/));
   });
 
-  it("holds one run per DMA, window and inputs, and another once the inputs differ", async () => {
+  it("holds several runs for one DMA and window, even with the same inputs hash (the computation dedupes against the newest run, so a change and its undoing both stay in the history)", async () => {
     const dma = await newDma(tenants.a.id);
-    await asA((tx) => tx.insert(balanceRun).values(run(tenants.a.id, dma, { inputsHash: "h1" })));
-    await expect(asA((tx) => tx.insert(balanceRun).values(run(tenants.a.id, dma, { inputsHash: "h1" })))).rejects.toMatchObject(pgError(/balance_run_inputs_unique|duplicate key/));
-    await asA((tx) => tx.insert(balanceRun).values(run(tenants.a.id, dma, { inputsHash: "h2" })));
+    for (const h of ["h1", "h2", "h1"]) await asA((tx) => tx.insert(balanceRun).values(run(tenants.a.id, dma, { inputsHash: h })));
+    expect(await asA((tx) => tx.select().from(balanceRun).where(sql`dma_id = ${dma}`))).toHaveLength(3);
+  });
+
+  it("keeps an actual share between 0 and 1", async () => {
+    const dma = await newDma(tenants.a.id);
+    await asA((tx) => tx.insert(balanceRun).values(run(tenants.a.id, dma, { actualShare: "0.5000" })));
+    await expect(asA((tx) => tx.insert(balanceRun).values(run(tenants.a.id, dma, { inputsHash: "x", actualShare: "1.5000" })))).rejects.toMatchObject(pgError(/balance_run_actual_share_valid|check/));
   });
 
   it("refuses a DMA that is not the organization's, a bad window, a percent without a volume and a share above one", async () => {

@@ -21,7 +21,10 @@ export const balanceComputed = defineEvent(
     billedAuthorisedTotal: z.string(),
     nrwVolume: z.string().nullable(),
     nrwPercent: z.string().nullable(),
+    /** From engine 3: accounts with an actual bill spanning the window or an assumed figure. Before: the actual-only share. */
     coverageShare: z.string().nullable(),
+    /** From engine 3: the share with an actual bill spanning the window. */
+    actualShare: z.string().nullable().default(null),
     flags: z.array(z.string()),
   }),
 );

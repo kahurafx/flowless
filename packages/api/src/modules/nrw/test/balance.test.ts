@@ -68,10 +68,15 @@ describe("water balance of a DMA (R-01)", () => {
       accountsTotal: 6,
       accountsWithActualSpan: 3,
       accountsAssumed: 2,
-      coverageShare: "0.5000",
+      // Coverage counts the two assumed accounts; the estimated-only one still lowers it. The actual-only share is the second figure.
+      coverageShare: "0.8333",
+      actualShare: "0.5000",
+      engineVersion: 3,
+      coverageCountsAssumed: true,
       status: "ok",
       replayed: false,
     });
+    expect(b.flags).not.toContain("assumption_heavy"); // 60 of 610 authorised
     expect(b.flags).toEqual(expect.arrayContaining(["estimated_billing", "assumed_consumption"]));
     const detail = await env.admin.nrw.balance.get({ id: b.id });
     expect(detail.inputs).toMatchObject({ billingLicensed: true, assumedByCategory: [{ code: "kiosk", accounts: 2, unitsPerMonth: 30, milli: 60_000 }] });
@@ -110,11 +115,37 @@ describe("water balance of a DMA (R-01)", () => {
     expect(rows.map((r) => r.action)).toEqual(["nrw.balance_compute"]);
   });
 
+  it("newest wins: a change and its undoing append two more runs, and the latest is the undone one, not the first", async () => {
+    const x = await fullDma();
+    await setting("nrw.coverage", { minimumShare: 0.5 });
+    const first = await onlyRun(x.dma);
+    await setting("nrw.coverage", { minimumShare: 0.6 });
+    const second = await onlyRun(x.dma);
+    expect(second.id).not.toBe(first.id);
+    await setting("nrw.coverage", { minimumShare: 0.5 });
+    const third = await onlyRun(x.dma);
+    expect(third).toMatchObject({ replayed: false });
+    expect(new Set([first.id, second.id, third.id]).size).toBe(3);
+    // Computing again with nothing changed adds nothing, and the list shows the newest.
+    expect((await onlyRun(x.dma)).id).toBe(third.id);
+    const rows = await env.t.admin.execute<{ n: string }>(sql`select count(*)::text n from nrw.balance_run where dma_id = ${x.dma} and window_from = ${FEB.from}`);
+    expect(Number([...rows][0]!.n)).toBe(3);
+    expect((await env.admin.nrw.balance.list({})).find((b) => b.dmaId === x.dma)?.id).toBe(third.id);
+  });
+
+  it("flags assumption_heavy above the configured share of billed authorised volume, and only then", async () => {
+    const x = await fullDma();
+    await setting("nrw.coverage", { minimumShare: 0.5, assumptionHeavyShare: 0.05 });
+    expect((await onlyRun(x.dma)).flags).toContain("assumption_heavy"); // 60 of 610 is about 9.8 percent
+    await setting("nrw.coverage", { minimumShare: 0.5, assumptionHeavyShare: 0.1 });
+    expect((await onlyRun(x.dma)).flags).not.toContain("assumption_heavy");
+  });
+
   it("flags low coverage and still shows the percent, and raises then resolves its exception", async () => {
     const x = await fullDma();
     await setting("nrw.coverage", { minimumShare: 0.9 });
     const b = await onlyRun(x.dma);
-    expect(b).toMatchObject({ status: "low_coverage", coverageShare: "0.5000" });
+    expect(b).toMatchObject({ status: "low_coverage", coverageShare: "0.8333", actualShare: "0.5000" });
     expect(b.nrwPercent).not.toBeNull();
     expect(b.flags).toContain("low_coverage");
     const raised = (await openExceptions("NRW_LOW_COVERAGE")).filter((e) => e.title.includes("Kahawa"));

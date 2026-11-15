@@ -1,6 +1,6 @@
 import { balanceRun, lossComponent } from "@flowless/db/schema/nrw";
 import { scopeCovers, todayIn, type NrwTrigger, type Scope } from "@flowless/shared-types";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import type { ActionEnv } from "../../kernel/action-env";
 import { areasById } from "../../kernel/areas";
@@ -170,7 +170,7 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
         : 0;
     }
 
-    const input: EngineInput = { window, bulkMeters, billingLicensed, accounts, assumedPerMonth, unknownAssumedCodes, minimumShare: coverage.minimumShare };
+    const input: EngineInput = { window, bulkMeters, billingLicensed, accounts, assumedPerMonth, unknownAssumedCodes, minimumShare: coverage.minimumShare, assumptionHeavyShare: coverage.assumptionHeavyShare };
     const figures = computeBalance(input);
     const lossInput: LossInput = {
       nrwVolume: figures.nrwVolume,
@@ -191,6 +191,7 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
       engineVersion: ENGINE_VERSION,
       bulkMeters: flow.meters.map((m) => ({ meterId: m.meterId, serial: m.serial, direction: m.direction, installed: m.installed, volume: m.volume, coveredDays: m.coveredDays, spanFrom: m.spanFrom, spanTo: m.spanTo, flags: m.flags })),
       minimumShare: coverage.minimumShare,
+      assumptionHeavyShare: coverage.assumptionHeavyShare,
       billingLicensed,
       tariffsLicensed,
       assumedByCategory: figures.assumedByCategory,
@@ -204,6 +205,8 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
       dmaId,
       windowFrom: window.from,
       windowTo: window.to,
+      // clock_timestamp, not the transaction's now(): "newest" is the order the runs were written in, even across overlapping transactions.
+      computedAt: sql`clock_timestamp()`,
       computedByUserId: env.actor.userId,
       trigger: req.trigger,
       inputsHash,
@@ -218,6 +221,7 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
       nrwVolume: figures.nrwVolume === null ? null : formatMilli(figures.nrwVolume),
       nrwPercent: figures.nrwPercentScaled === null ? null : formatScaled4(figures.nrwPercentScaled),
       coverageShare: figures.coverageScaled === null ? null : formatScaled4(figures.coverageScaled),
+      actualShare: figures.actualShareScaled === null ? null : formatScaled4(figures.actualShareScaled),
       accountsTotal: figures.accountsTotal,
       accountsWithActualSpan: figures.accountsWithActualSpan,
       accountsAssumed: figures.accountsAssumed,
@@ -225,7 +229,16 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
       flags,
       inputs,
     };
-    const [inserted] = await tx.insert(balanceRun).values(values).onConflictDoNothing().returning();
+    // Newest wins: a run is appended only when the inputs differ from the newest run of this DMA and window, so correcting a bill and
+    // then undoing it reads as three runs (not as the first one again). The lock makes two computations of one window take turns.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`nrw.balance:${organizationId}:${dmaId}:${window.from}:${window.to}`}, 0))`);
+    const [newest] = await tx
+      .select()
+      .from(balanceRun)
+      .where(and(eq(balanceRun.dmaId, dmaId), eq(balanceRun.windowFrom, window.from), eq(balanceRun.windowTo, window.to)))
+      .orderBy(desc(balanceRun.computedAt), desc(balanceRun.id))
+      .limit(1);
+    const [inserted] = newest && newest.inputsHash === inputsHash ? [] : await tx.insert(balanceRun).values(values).returning();
     if (inserted) {
       await tx.insert(lossComponent).values(
         losses.components.map((c) => ({ organizationId, balanceRunId: inserted.id, code: c.code, category: c.category, volume: c.volume === null ? null : formatMilli(c.volume), status: c.status, source: c.source, detail: c.detail })),
@@ -248,17 +261,12 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
         nrwVolume: inserted.nrwVolume,
         nrwPercent: inserted.nrwPercent,
         coverageShare: inserted.coverageShare,
+        actualShare: inserted.actualShare,
         flags,
       });
       balances.push({ run: inserted, replayed: false });
     } else {
-      const [existing] = await tx
-        .select()
-        .from(balanceRun)
-        .where(and(eq(balanceRun.dmaId, dmaId), eq(balanceRun.windowFrom, window.from), eq(balanceRun.windowTo, window.to), eq(balanceRun.inputsHash, inputsHash)))
-        .orderBy(desc(balanceRun.computedAt))
-        .limit(1);
-      balances.push({ run: existing!, replayed: true });
+      balances.push({ run: newest!, replayed: true });
     }
   }
   return { window, balances };

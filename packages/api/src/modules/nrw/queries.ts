@@ -47,12 +47,21 @@ export interface PresentedBalance {
   billedAuthorisedTotal: string;
   nrwVolume: string | null;
   nrwPercent: string | null;
+  /** Accounts with an actual bill spanning the window or an assumed figure over all accounts (engine 3 on); on a run of engine 1 or 2, the actual-only share. See `coverageCountsAssumed`. */
   coverageShare: string | null;
+  /** The share with an ACTUAL bill spanning the window: stored from engine 3, the old coverage share before it. */
+  actualShare: string | null;
+  engineVersion: number;
+  /** True from engine 3: the coverage counts assumed accounts too (an older run's coverage was the actual-only share). */
+  coverageCountsAssumed: boolean;
   accountsTotal: number;
   accountsWithActualSpan: number;
   accountsAssumed: number;
   flags: string[];
 }
+
+/** The first engine version whose coverage counts assumed accounts as covered (and writes `actual_share` and the `assumption_heavy` flag). */
+export const COVERAGE_ASSUMED_ENGINE = 3;
 
 export function present(row: BalanceRunRow, dmaName: string): PresentedBalance {
   return {
@@ -74,6 +83,9 @@ export function present(row: BalanceRunRow, dmaName: string): PresentedBalance {
     nrwVolume: row.nrwVolume,
     nrwPercent: row.nrwPercent,
     coverageShare: row.coverageShare,
+    actualShare: row.actualShare ?? (row.engineVersion < COVERAGE_ASSUMED_ENGINE ? row.coverageShare : null),
+    engineVersion: row.engineVersion,
+    coverageCountsAssumed: row.engineVersion >= COVERAGE_ASSUMED_ENGINE,
     accountsTotal: row.accountsTotal,
     accountsWithActualSpan: row.accountsWithActualSpan,
     accountsAssumed: row.accountsAssumed,

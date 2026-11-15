@@ -715,6 +715,13 @@
       "when": 1794731398040,
       "tag": "0101_nrw_loss_component_access",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1794739634880,
+      "tag": "0102_nrw_coverage",
+      "breakpoints": true
     }
   ]
 }

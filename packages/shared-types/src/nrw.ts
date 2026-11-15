@@ -22,6 +22,7 @@ export const NRW_BALANCE_FLAGS = [
   "billing_unlicensed",
   "estimated_billing",
   "assumed_consumption",
+  "assumption_heavy",
   "category_without_assumption",
   "unknown_assumed_category",
   "multi_dma_account",

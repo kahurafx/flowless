@@ -7,7 +7,7 @@ const meter = (over: Partial<EngineBulkMeter> = {}): EngineBulkMeter => ({ meter
 const billed = (actual: number, over: Partial<NonNullable<EngineAccount["billed"]>> = {}) => ({ actualUnits: actual, estimatedUnits: 0, actualSpansWindow: true, actualDays: 31, estimatedDays: 0, ...over });
 let n = 0;
 const account = (over: Partial<EngineAccount> = {}): EngineAccount => ({ accountId: `a${++n}`, categoryCode: "dom", metered: true, pointsInDma: 1, pointsTotal: 1, billed: billed(10), ...over });
-const input = (over: Partial<EngineInput> = {}): EngineInput => ({ window: win, bulkMeters: [meter()], billingLicensed: true, accounts: [], assumedPerMonth: {}, unknownAssumedCodes: [], minimumShare: 0.8, ...over });
+const input = (over: Partial<EngineInput> = {}): EngineInput => ({ window: win, bulkMeters: [meter()], billingLicensed: true, accounts: [], assumedPerMonth: {}, unknownAssumedCodes: [], minimumShare: 0.8, assumptionHeavyShare: 0.5, ...over });
 
 describe("number helpers", () => {
   it("formats milli volumes and scaled ratios", () => {
@@ -48,6 +48,42 @@ describe("computeBalance (R-01)", () => {
     expect(r).toMatchObject({ accountsAssumed: 1, billedAuthorisedTotal: 931_000, status: "ok" });
     expect(r.flags).toContain("assumed_consumption");
     expect(r.assumedByCategory).toEqual([{ code: "flat", accounts: 1, unitsPerMonth: 31, milli: 31_000 }]);
+  });
+
+  it("counts an assumed account as covered, and keeps the actual-only share as a second figure", () => {
+    const flat = (n: number) => Array.from({ length: n }, () => account({ metered: false, billed: null, categoryCode: "flat" }));
+    // 2 billed actual + 8 flat-rate: the actual-only share is 20 percent, the coverage 100 percent.
+    const r = computeBalance(input({ bulkMeters: [meter({ volume: 5000 })], accounts: [account({ billed: billed(100) }), account({ billed: billed(100) }), ...flat(8)], assumedPerMonth: { flat: 10 } }));
+    expect(r).toMatchObject({ accountsTotal: 10, accountsWithActualSpan: 2, accountsAssumed: 8, coverageScaled: 10_000, actualShareScaled: 2_000, status: "ok" });
+    expect(r.flags).not.toContain("low_coverage");
+  });
+
+  it("an estimated-only, unbilled metered or uncategorised account still lowers coverage", () => {
+    const estimatedOnly = account({ metered: true, billed: { actualUnits: 0, estimatedUnits: 7, actualSpansWindow: false, actualDays: 0, estimatedDays: 31 } });
+    const unbilledMetered = account({ metered: true, billed: null });
+    const uncategorised = account({ metered: false, billed: null, categoryCode: null });
+    const assumed = account({ metered: false, billed: null, categoryCode: "flat" });
+    const r = computeBalance(input({ accounts: [account(), assumed, estimatedOnly, unbilledMetered, uncategorised], assumedPerMonth: { flat: 10 } }));
+    expect(r.coverageScaled).toBe(4_000); // the billed one and the assumed one, of five
+    expect(r.actualShareScaled).toBe(2_000);
+    expect(r.status).toBe("low_coverage");
+    expect(r.flags).toEqual(expect.arrayContaining(["low_coverage", "metered_account_unbilled", "category_without_assumption"]));
+  });
+
+  it("flags assumption_heavy when assumed consumption is strictly more than the threshold share of the billed authorised volume", () => {
+    const flat = account({ metered: false, billed: null, categoryCode: "flat" });
+    const volume = (assumedPerMonth: number, heavy = 0.5) => computeBalance(input({ accounts: [account({ billed: billed(31) }), flat], assumedPerMonth: { flat: assumedPerMonth }, assumptionHeavyShare: heavy }));
+    expect(volume(31).flags).not.toContain("assumption_heavy"); // exactly half is not more than half
+    expect(volume(32).flags).toContain("assumption_heavy");
+    expect(volume(31, 0.4).flags).toContain("assumption_heavy");
+    expect(volume(0).flags).not.toContain("assumption_heavy");
+  });
+
+  it("with nothing authorised the threshold applies to the accounts instead", () => {
+    const flat = account({ metered: false, billed: null, categoryCode: "flat" });
+    const r = computeBalance(input({ accounts: [flat], assumedPerMonth: { flat: 0 }, assumptionHeavyShare: 0.5 }));
+    expect(r.billedAuthorisedTotal).toBe(0);
+    expect(r.flags).toContain("assumption_heavy");
   });
 
   it("never assumes when an actual or estimated bill exists, nor for a metered account", () => {

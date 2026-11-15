@@ -56,6 +56,8 @@ export const balanceRun = nrw.table(
     nrwPercent: numeric("nrw_percent", { precision: 20, scale: 4 }),
     /** Share (0 to 1, four decimals) of the DMA's accounts with an actual bill spanning the whole window. */
     coverageShare: numeric("coverage_share", { precision: 7, scale: 4 }),
+    /** Engine 3 on: the share of accounts with an ACTUAL bill spanning the window (`coverage_share` also counts assumed ones). Null on runs of engine 1 and 2, where `coverage_share` is that share. */
+    actualShare: numeric("actual_share", { precision: 7, scale: 4 }),
     accountsTotal: integer("accounts_total").notNull(),
     accountsWithActualSpan: integer("accounts_with_actual_span").notNull(),
     accountsAssumed: integer("accounts_assumed").notNull(),
@@ -65,7 +67,7 @@ export const balanceRun = nrw.table(
   },
   (t) => [
     unique("balance_run_organization_id_id_unique").on(t.organizationId, t.id),
-    unique("balance_run_inputs_unique").on(t.organizationId, t.dmaId, t.windowFrom, t.windowTo, t.inputsHash),
+    index("balance_run_window_idx").on(t.organizationId, t.dmaId, t.windowFrom, t.windowTo, t.computedAt),
     foreignKey({ name: "balance_run_dma_fk", columns: [t.organizationId, t.dmaId], foreignColumns: [area.organizationId, area.id] }),
     index("balance_run_dma_idx").on(t.organizationId, t.dmaId, t.windowTo, t.computedAt),
     check("balance_run_status_valid", oneOf(t.status, NRW_BALANCE_STATUSES)),
@@ -74,6 +76,7 @@ export const balanceRun = nrw.table(
     check("balance_run_volumes_valid", sql`${t.systemInputInlet} >= 0 and ${t.systemInputOutlet} >= 0 and ${t.billedMeteredActual} >= 0 and ${t.billedEstimated} >= 0 and ${t.billedAssumed} >= 0`),
     check("balance_run_percent_needs_volume", sql`${t.nrwPercent} is null or ${t.nrwVolume} is not null`),
     check("balance_run_coverage_valid", sql`${t.coverageShare} is null or ${t.coverageShare} between 0 and 1`),
+    check("balance_run_actual_share_valid", sql`${t.actualShare} is null or ${t.actualShare} between 0 and 1`),
     tenantPolicy(t.organizationId),
   ],
 );

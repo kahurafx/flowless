@@ -41,7 +41,10 @@ export const balanceByDma = defineListReport({
     { key: "authorised", label: "Authorised consumption (m3)", type: "decimal", expr: sql`b.billed_authorised_total::text` },
     { key: "nrwVolume", label: "NRW volume (m3)", type: "decimal", expr: sql`b.nrw_volume::text` },
     { key: "nrwPercent", label: "NRW (% of net input)", type: "percent", expr: sql`b.nrw_percent::text` },
-    { key: "coverage", label: "Billing coverage (%)", type: "percent", expr: sql`round(b.coverage_share * 100, 1)::text` },
+    // Engine 3 on: coverage counts accounts with an actual bill spanning the window or an assumed figure. A run of engine 1 or 2 measured the
+    // actual-only share as its coverage: it shows there under "Actual-bill share" and has no coverage figure.
+    { key: "coverage", label: "Coverage: actual bill or assumed (%)", type: "percent", expr: sql`case when b.engine_version >= 3 then round(b.coverage_share * 100, 1)::text end` },
+    { key: "actualShare", label: "Actual-bill share (%)", type: "percent", expr: sql`round(coalesce(b.actual_share, case when b.engine_version < 3 then b.coverage_share end) * 100, 1)::text` },
     { key: "unauthorised", label: "Unauthorised consumption (m3)", type: "decimal", expr: component("unauthorised_consumption") },
     { key: "meterInaccuracy", label: "Meter inaccuracy (m3)", type: "decimal", expr: component("meter_inaccuracy") },
     { key: "dataHandling", label: "Data handling errors (m3)", type: "decimal", expr: component("data_handling") },

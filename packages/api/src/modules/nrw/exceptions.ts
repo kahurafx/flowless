@@ -90,7 +90,7 @@ export async function syncNrwExceptions(env: ActionEnv, today: string): Promise<
         key: lowCoverageKey(l.dmaId),
         type: "NRW_LOW_COVERAGE",
         title: `Low billing coverage: ${nameOf(l.dmaId)}`,
-        detail: `Only ${Math.round(Number(l.coverageShare ?? 0) * 100)} percent of the accounts in ${nameOf(l.dmaId)} have an actual bill covering ${window}, so its non-revenue water figure is unreliable. Read and bill the missing accounts.`,
+        detail: `Only ${Math.round(Number(l.coverageShare ?? 0) * 100)} percent of the accounts in ${nameOf(l.dmaId)} have an actual bill covering ${window} or an assumed consumption figure, so its non-revenue water figure is unreliable. Read and bill the missing accounts, or set an assumed consumption for their category.`,
         subject: { kind: "dma", ref: nameOf(l.dmaId) },
         areaId: l.dmaId,
       });

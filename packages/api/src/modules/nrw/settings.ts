@@ -24,9 +24,14 @@ export const nrwAssumedConsumptionSetting = defineSetting({
   default: { unitsPerMonth: {} },
 });
 
-/** R-01: the share of a DMA's accounts that must have an actual bill spanning the whole window before its balance is trusted (an estimated or assumed account does not count). */
+/**
+ * R-01: the share of a DMA's accounts that must be covered before its balance is trusted: an actual bill spanning the whole window or an
+ * assumed-consumption figure (an estimated-only, unbilled metered or uncategorised account is not covered). `assumptionHeavyShare` is
+ * the share of billed authorised volume that may be assumed before the balance is flagged `assumption_heavy`.
+ */
 export const nrwCoverageSchema = z.object({
   minimumShare: z.number().min(0).max(1).default(0.8),
+  assumptionHeavyShare: z.number().min(0).max(1).default(0.5),
 });
 export type NrwCoverage = z.infer<typeof nrwCoverageSchema>;
 
@@ -34,9 +39,9 @@ export const nrwCoverageSetting = defineSetting({
   key: "nrw.coverage",
   module: "nrw",
   label: "Coverage",
-  description: "The least share of a DMA's accounts that must have an actual bill covering every day of the window before its water balance is trusted. Below it the balance is still shown, flagged as low coverage.",
+  description: "The least share of a DMA's accounts that must have an actual bill covering every day of the window, or an assumed-consumption figure, before its water balance is trusted; below it the balance is still shown, flagged as low coverage. A balance whose assumed consumption is more than the given share of its billed authorised volume is flagged as assumption heavy.",
   schema: nrwCoverageSchema,
-  default: { minimumShare: 0.8 },
+  default: { minimumShare: 0.8, assumptionHeavyShare: 0.5 },
 });
 
 /**

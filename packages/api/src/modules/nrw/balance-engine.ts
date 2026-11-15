@@ -13,7 +13,12 @@ import type { NrwBalanceFlag, NrwBalanceStatus } from "@flowless/shared-types";
  * integers (four decimals), rounded half away from zero with BigInt, so no float touches a volume.
  */
 
-export const ENGINE_VERSION = 2;
+/**
+ * 3: coverage counts accounts with an actual bill spanning the window AND accounts with an assumed-consumption figure; the actual-only
+ * share is kept as `actualShare`, and `assumption_heavy` is flagged when assumed consumption is more than `assumptionHeavyShare` of the
+ * billed authorised volume (of the accounts, when nothing is authorised). Runs of engine 1 and 2 measured coverage as the actual-only share.
+ */
+export const ENGINE_VERSION = 3;
 
 export const toMilli = (units: number) => Math.round(units * 1000);
 
@@ -112,7 +117,10 @@ export interface EngineInput {
   assumedPerMonth: Readonly<Record<string, number>>;
   /** Codes of `assumedPerMonth` that are not a tariff category (the organization typed or renamed one). */
   unknownAssumedCodes: readonly string[];
+  /** The least coverage (accounts with an actual bill spanning the window or an assumed figure, over all) the balance is trusted at. */
   minimumShare: number;
+  /** Assumed consumption above this share of the billed authorised volume flags `assumption_heavy`. */
+  assumptionHeavyShare: number;
 }
 
 export interface CategoryAssumed {
@@ -135,8 +143,10 @@ export interface BalanceFigures {
   nrwVolume: number | null;
   /** Percent of net input x 10^4, null when not computable. */
   nrwPercentScaled: number | null;
-  /** Share x 10^4, null when the DMA has no accounts. */
+  /** Accounts with an actual bill spanning the window or an assumed figure, over all accounts, x 10^4; null when the DMA has no accounts. */
   coverageScaled: number | null;
+  /** Accounts with an actual bill spanning the window, over all accounts, x 10^4; null when the DMA has no accounts. */
+  actualShareScaled: number | null;
   accountsTotal: number;
   accountsWithActualSpan: number;
   accountsAssumed: number;
@@ -227,8 +237,14 @@ export function computeBalance(input: EngineInput): BalanceFigures {
 
   const total = input.accounts.length;
   if (total === 0) flags.add("no_accounts");
-  const coverageScaled = total > 0 ? scaledRatio(withSpan, total, 10_000) : null;
+  // Coverage (owner decision): an account is covered by an actual bill spanning the window or by an assumed figure. An estimated-only,
+  // partly billed, unbilled metered or uncategorised account is not, and still lowers it.
+  const coverageScaled = total > 0 ? scaledRatio(withSpan + assumedAccounts, total, 10_000) : null;
+  const actualShareScaled = total > 0 ? scaledRatio(withSpan, total, 10_000) : null;
   const authorised = actual + estimated + assumed;
+  // Strictly more than the threshold, in integers: the assumed share of the authorised volume, or of the accounts when nothing is authorised.
+  const heavy = authorised > 0 ? scaledRatio(assumed, authorised, 10_000) : total > 0 ? scaledRatio(assumedAccounts, total, 10_000) : 0;
+  if (assumedAccounts > 0 && heavy > Math.round(input.assumptionHeavyShare * 10_000)) flags.add("assumption_heavy");
 
   const base = {
     systemInputInlet: inlet,
@@ -239,6 +255,7 @@ export function computeBalance(input: EngineInput): BalanceFigures {
     billedAssumed: assumed,
     billedAuthorisedTotal: authorised,
     coverageScaled,
+    actualShareScaled,
     accountsTotal: total,
     accountsWithActualSpan: withSpan,
     accountsAssumed: assumedAccounts,
