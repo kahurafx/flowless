@@ -11,6 +11,8 @@ import { getApi, requireModule, type Session } from "./session";
  * DMAs come from the kernel hierarchy, so a DMA with no balance yet can be listed as "not computed".
  */
 
+const NRW_EXCEPTION_TYPES = ["NRW_BULK_READING_MISSING", "NRW_NEGATIVE_BALANCE", "NRW_NO_BULK_METER", "NRW_LOW_COVERAGE", "NRW_NEGATIVE_REAL_LOSS"] as const;
+
 export const requireNrw = () => requireModule("nrw", "nrw:read");
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,6 +23,7 @@ function frame(session: Session) {
     locale: session.organization.settings.locale,
     timeZone: session.organization.settings.timeZone,
     canRun: holds(session, "nrw:run"),
+    canReport: holds(session, "reports:read"),
     now: new Date(),
   };
 }
@@ -72,11 +75,17 @@ export async function getDmaPage(dmaId: string) {
   const area = hierarchy.areas.find((a) => a.id === dmaId);
   const scope = session.access.scope;
   if (!area || area.level !== "dma" || (scope.kind === "limited" && !scope.areaIds.includes(dmaId))) notFound();
-  const history = await api.nrw.balance.history({ dmaId, limit: 24 });
-  const latest = history[0] ? await api.nrw.balance.get({ id: history[0].id }) : null;
+  // The same "latest" as the overview and the report: newest window, then newest computation (not the history's first row).
+  const [history, [newest]] = await Promise.all([api.nrw.balance.history({ dmaId, limit: 24 }), api.nrw.balance.list({ dmaId })]);
+  const latest = newest ? await api.nrw.balance.get({ id: newest.id }) : null;
   // The queue needs `exceptions:read`, which a member with only `nrw:read` may not hold.
   const exceptionsReadable = holds(session, "exceptions:read");
-  const [exceptions, people] = await Promise.all([exceptionsReadable ? api.exceptions.list({ view: "active" }) : Promise.resolve(null), exceptionsReadable ? listPeople() : Promise.resolve([])]);
+  // One read per NRW type: the queue's single list is capped (oldest first), so a backlog of other exceptions could hide these.
+  const [byType, people] = await Promise.all([
+    exceptionsReadable ? Promise.all(NRW_EXCEPTION_TYPES.map((type) => api.exceptions.list({ view: "active", type, limit: 500 }))) : Promise.resolve(null),
+    exceptionsReadable ? listPeople() : Promise.resolve([]),
+  ]);
+  const exceptions = byType ? byType.flat().sort((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime()) : null;
   return {
     dma: { id: area.id, name: area.name, code: area.code, archived: area.archivedAt !== null },
     latest,

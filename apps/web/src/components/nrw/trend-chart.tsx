@@ -1,4 +1,4 @@
-import { statusLabel, trendBounds, trendSummary, type TrendPoint } from "@/lib/nrw-view";
+import { formatNrwPercent, statusLabel, trendBounds, trendSummary, type TrendPoint } from "@/lib/nrw-view";
 
 /*
  * NRW as a percent of net input, one point per window, oldest to newest (R-01). Hand-drawn SVG on the theme's chart tokens, so it
@@ -48,7 +48,7 @@ export function TrendChart({ points, locale }: { points: readonly TrendPoint[]; 
           if (p.percent === null) return null;
           const cx = x(i);
           const cy = y(p.percent);
-          const label = `${date.format(new Date(`${p.windowTo}T00:00:00Z`))}: ${p.percent.toFixed(1)}%, ${statusLabel(p.status).toLowerCase()}`;
+          const label = `${date.format(new Date(`${p.windowTo}T00:00:00Z`))}: ${formatNrwPercent(String(p.percent), p.status, locale)}, ${statusLabel(p.status).toLowerCase()}`;
           if (p.status === "negative") return <rect key={i} x={cx - 4.5} y={cy - 4.5} width={9} height={9} fill="var(--destructive)"><title>{label}</title></rect>;
           if (p.status === "low_coverage") return <circle key={i} cx={cx} cy={cy} r={4.5} fill="var(--card)" stroke="var(--chart-3)" strokeWidth={2}><title>{label}</title></circle>;
           return <circle key={i} cx={cx} cy={cy} r={4.5} fill="var(--chart-1)"><title>{label}</title></circle>;

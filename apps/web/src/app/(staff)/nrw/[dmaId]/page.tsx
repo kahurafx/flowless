@@ -67,7 +67,7 @@ async function Dma({ params }: { params: PageProps<"/nrw/[dmaId]">["params"] }) 
             "No balance has been computed for this DMA yet."
           )
         }
-        actions={d.canRun && !d.dma.archived ? <RunNowButton dmaId={d.dma.id} variant={b ? "outline" : "default"} /> : undefined}
+        actions={d.canRun && !d.dma.archived ? <RunNowButton dmaId={d.dma.id} dmaName={d.dma.name} variant={b ? "outline" : "default"} /> : undefined}
       />
       {b ? <Latest d={d} b={b} /> : <p className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">Nothing to show until a balance is computed. It needs an installed inlet meter with readings and a billing run for the window.</p>}
       <History d={d} />

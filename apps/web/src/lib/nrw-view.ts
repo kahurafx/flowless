@@ -1,4 +1,4 @@
-import type { NrwBalanceFlag, NrwBalanceStatus, NrwLossCode, NrwLossStatus } from "@flowless/shared-types";
+import type { NrwBalanceFlag, NrwBalanceStatus, NrwLossCode, NrwLossComponentView, NrwLossStatus, NrwTrendInput } from "@flowless/shared-types";
 
 /*
  * Non-revenue water screens (R-01, R-02): labels, plain-language reasons and number formatting. Pure.
@@ -119,14 +119,7 @@ const milli = (v: string): bigint => {
 };
 const fromMilli = (m: bigint) => `${m < 0n ? "-" : ""}${(m < 0n ? -m : m) / 1000n}.${String((m < 0n ? -m : m) % 1000n).padStart(3, "0")}`;
 
-export interface ComponentView {
-  code: string;
-  category: string;
-  volume: string | null;
-  status: string;
-  source: string;
-  detail: unknown;
-}
+export type ComponentView = NrwLossComponentView;
 
 /** The apparent total counts only the available components; those with no data are listed apart, never counted as 0. Null when there is nothing to total. */
 export function componentTotals(components: readonly ComponentView[]): { apparent: string | null; real: string | null; apparentUnavailable: string[] } {
@@ -141,12 +134,7 @@ export function componentTotals(components: readonly ComponentView[]): { apparen
 
 /* ---------- the trend ---------- */
 
-export interface TrendInput {
-  windowFrom: string;
-  windowTo: string;
-  nrwPercent: string | null;
-  status: string;
-}
+export type TrendInput = NrwTrendInput;
 export interface TrendPoint {
   windowFrom: string;
   windowTo: string;
@@ -177,9 +165,9 @@ export function trendSummary(points: readonly TrendPoint[], locale: string): str
   if (plotted.length === 0) return "No window has an NRW figure yet.";
   const first = plotted[0]!;
   const last = plotted[plotted.length - 1]!;
-  const f = (n: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n);
+  const f = (p: TrendPoint) => formatNrwPercent(String(p.percent), p.status, locale);
   const gaps = points.length - plotted.length;
-  return `NRW as a percent of net input over ${points.length} windows: ${f(first.percent!)}% in the first, ${f(last.percent!)}% in the latest.${gaps ? ` ${gaps} window${gaps === 1 ? " has" : "s have"} no figure.` : ""}`;
+  return `NRW as a percent of net input over ${points.length} windows: ${f(first)} in the first, ${f(last)} in the latest.${gaps ? ` ${gaps} window${gaps === 1 ? " has" : "s have"} no figure.` : ""}`;
 }
 
 /* ---------- running a balance ---------- */

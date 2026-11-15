@@ -23,12 +23,6 @@ export default function NrwPage({ searchParams }: PageProps<"/nrw">) {
       <PageHeader
         title="Non-revenue water"
         description="Water that entered each DMA and was not billed, from the bulk meters and the bills of the window. Each balance is a saved snapshot of what was known when it was computed. A figure that rests on missing or thin data says so and is never shown as exact."
-        actions={
-          <Button variant="outline" render={<Link href="/reports?report=nrw.balance_by_dma" />}>
-            <DownloadIcon />
-            Report and download
-          </Button>
-        }
       />
       <Suspense fallback={<Skeleton className="h-96" />}>
         <Overview searchParams={searchParams} />
@@ -43,6 +37,14 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/nrw">["sea
   const filtered = d.status !== null || d.window !== null;
   return (
     <div className="grid gap-4">
+      {d.canReport && (
+        <div className="flex justify-end">
+          <Button variant="outline" render={<Link href="/reports?report=nrw.balance_by_dma" />}>
+            <DownloadIcon />
+            Report and download
+          </Button>
+        </div>
+      )}
       <ListFilters
         filters={[
           { param: "status", label: "All statuses", options: NRW_BALANCE_STATUSES.map((s) => ({ value: s, label: statusLabel(s) })) },
@@ -107,7 +109,7 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/nrw">["sea
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{runAge(b.computedAt, d.now).label}</TableCell>
                     {d.canRun && (
                       <TableCell>
-                        <RunNowButton dmaId={b.dmaId} />
+                        <RunNowButton dmaId={b.dmaId} dmaName={b.dmaName} />
                       </TableCell>
                     )}
                   </TableRow>
@@ -128,7 +130,7 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/nrw">["sea
                 <TableCell className="text-sm text-muted-foreground">Never</TableCell>
                 {d.canRun && (
                   <TableCell>
-                    <RunNowButton dmaId={a.id} />
+                    <RunNowButton dmaId={a.id} dmaName={a.name} />
                   </TableCell>
                 )}
               </TableRow>

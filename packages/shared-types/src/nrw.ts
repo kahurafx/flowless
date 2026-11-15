@@ -48,3 +48,21 @@ export type NrwLossCode = (typeof NRW_LOSS_CODES)[number];
 /** `measured`: counted from records; `estimated`: derived from records with a stated method; `assumed`: the organization's own percentage; `unavailable`: no data. */
 export const NRW_LOSS_STATUSES = ["measured", "estimated", "assumed", "unavailable"] as const;
 export type NrwLossStatus = (typeof NRW_LOSS_STATUSES)[number];
+
+/** A loss component as the screens and `nrw.balance.get` carry it; `volume` is an exact decimal string, null exactly when `status` is `unavailable`. */
+export interface NrwLossComponentView {
+  code: string;
+  category: string;
+  volume: string | null;
+  status: string;
+  source: string;
+  detail: unknown;
+}
+
+/** What the trend needs of a balance in the history. */
+export interface NrwTrendInput {
+  windowFrom: string;
+  windowTo: string;
+  nrwPercent: string | null;
+  status: string;
+}

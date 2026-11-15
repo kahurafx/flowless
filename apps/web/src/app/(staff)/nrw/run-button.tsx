@@ -7,13 +7,14 @@ import { Button } from "@/components/ui/button";
 import { computeBalanceAction } from "./actions";
 
 /** Computes this DMA's balance now (needs `nrw:run`; the page only shows it to members who hold it). */
-export function RunNowButton({ dmaId, label = "Run now", variant = "outline" }: { dmaId: string; label?: string; variant?: "outline" | "default" | "ghost" }) {
+export function RunNowButton({ dmaId, dmaName, label = "Run now", variant = "outline" }: { dmaId: string; dmaName: string; label?: string; variant?: "outline" | "default" | "ghost" }) {
   const [pending, start] = useTransition();
   return (
     <Button
       type="button"
       variant={variant}
       disabled={pending}
+      aria-label={`${label} for ${dmaName}`}
       onClick={() =>
         start(async () => {
           const result = await computeBalanceAction(dmaId);

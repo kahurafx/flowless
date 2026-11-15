@@ -94,6 +94,10 @@ describe("trend", () => {
     expect(trendSummary(trendPoints(history), "en")).toContain("1 window has no figure");
     expect(trendSummary([], "en")).toBe("No window has an NRW figure yet.");
   });
+  it("does not make a low-coverage window look precise", () => {
+    const low = trendPoints([{ windowFrom: "2025-02-01", windowTo: "2025-02-28", nrwPercent: "12.3456", status: "low_coverage" }, { windowFrom: "2025-01-01", windowTo: "2025-01-31", nrwPercent: "10.2000", status: "ok" }]);
+    expect(trendSummary(low, "en")).toContain("10.2% in the first, about 12% in the latest");
+  });
 });
 
 describe("inputs and detail", () => {
