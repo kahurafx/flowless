@@ -89,14 +89,14 @@ These rules turn the CLAUDE.md rules into code. Each one is enforced by a check,
 
 ## Status and how to resume
 
-**Last updated:** end of NRW step 5 (seed data, acceptance tests and these notes). Phases 0 to 10 are done and verified, and NRW (the first half of Phase 11) is built: `pnpm lint`, `pnpm check-types` and a full `pnpm test --force` pass (3,061 tests plus 2 skipped benchmarks: api 1,913, web 449, shared-types 202, db 167, billing-engine 115, mobile 102, network 47, eslint-config 45, auth 21). Migrations run 0000 to 0101 (Phase 10 is 0082 to 0094, the pending final bill 0095 and 0096, NRW 0097 to 0101). The next work is **Finance and GL (the second half of Phase 11)**, which waits for the owner's chart-of-accounts research: do not start it without the owner's go-ahead. A dev database seeded before NRW must be migrated first (`pnpm db:migrate`); the NRW follow-ups and owner items are in the Phase 11 section below.
+**Last updated:** end of the post-NRW fixes (coverage counts assumed accounts, corrections carry unit deltas into billed units and NRW, final-bill standing only for active months). Phases 0 to 10 are done and verified, and NRW (the first half of Phase 11) is built and corrected: `pnpm lint`, `pnpm check-types` and a full `pnpm test --force` pass (3,095 tests plus 2 skipped benchmarks: api 1,936, web 450, shared-types 202, db 168, billing-engine 124, mobile 102, network 47, eslint-config 45, auth 21). Migrations run 0000 to 0102 (Phase 10 is 0082 to 0094, the pending final bill 0095 and 0096, NRW 0097 to 0101, the NRW coverage and newest-run change 0102). **Finance and GL (the second half of Phase 11) is DEFERRED by the owner**, who is waiting for chart-of-accounts research: do not start it. **The next work is a system testing round** to confirm everything works as the requirements say, **then UI/UX changes the owner will specify.** A dev database seeded before NRW must be migrated first (`pnpm db:migrate`); the post-NRW fixes, follow-ups and owner items are in the Phase 11 section below. Open items from earlier notes that these fixes closed (the NRW coverage definition, the final-bill standing question, corrections being ignored by billed units) are removed.
 
 | Phase | State |
 | --- | --- |
 | 0 Foundations, 1 Kernel, 2 Work Orders core and GIS, 3 Foundation domain, 4 Billing engine and sub-ledger, 5 Metering, readings and billing runs, 6 Payments (and K-11), 7 Communications, 8 Import and migration, 9 Technician app and customer portal | Done (acceptance notes are in their sections below) |
 | 10 Collections and Inventory | Done (acceptance table in its section below) |
 | 11 NRW (first half) | Built, with seed and acceptance (table in its section below); not browser-checked |
-| 11 Finance and GL (second half) | Not started: waits for the owner's chart-of-accounts research |
+| 11 Finance and GL (second half) | Deferred by the owner (chart-of-accounts research); not started |
 
 **Start of a new session**
 
@@ -643,23 +643,28 @@ Not proven in this repository: the web screens in a real browser (see the manual
 
 Not proven in this repository: the `/nrw`, `/nrw/[dmaId]` and `/settings/nrw` screens and the assessed-units fields in a real browser.
 
+**Post-NRW fixes (owner decisions, built after step 5; migration `0102`):**
+
+- **Coverage counts assumed accounts.** Engine 3: coverage = accounts with an actual bill spanning the window OR an assumed figure, over all accounts; `actual_share` (new column) keeps the actual-only share; the flag `assumption_heavy` fires when assumed volume is strictly more than `nrw.coverage.assumptionHeavyShare` (default 0.5) of the billed authorised volume (of the accounts when nothing is authorised). An estimated-only, unbilled metered or uncategorised account still lowers coverage; `unknown_assumed_category` is still flagged. Runs of engine 1 and 2 keep their meaning (their `coverage_share` is shown as the actual-only share). `/nrw`, `/nrw/[dmaId]`, `/settings/nrw`, the report and the exception text follow.
+- **Corrections reach billed units and NRW (B-14, R-01).** The engine's `CORR` line carries the signed unit delta (new span units minus the units billed in the span, estimates dropped where a true-up exists); the document line `quantity` stores it (negative on a credit note); `billedUnitsByAccount` counts credit and debit correction notes as stored. Money behaviour, I-1 to I-4 and append-only are unchanged (a correction still adds a document; nothing posted is updated). NRW: the monthly schedule now re-evaluates the latest window daily; a run is appended only when the inputs differ from the NEWEST run (migration 0102 dropped the unique per hash, so a correction and its undoing read as three runs); `billing.document_issued` (a note against an invoice, a re-bill) and `billing.document_reversed` queue a recompute of the computed windows they overlap (`nrw.recompute_on_document_issued` / `_reversed`, job key per event). Known gap: a correction whose money difference is zero (a zero-rate band) posts nothing, and one posted before this change counts as 0 units.
+- **Final-bill standing only for active months (B-12, C-04).** Accounts publishes `billingMonthsOf`, derived from `account_command` and the C-04 status rules; the final bill (atomic and pending) gives no standing line to a gap month in which the account was never in a billing status (before activation, dormant, disconnected, terminated); the final month always bills in full. The regular cycle bill's gap loop is unchanged (open: it can still add standing for undocumented months after a reconnection).
+- `no_action` handling is unchanged, awaiting the owner's decision.
+
 **Known NRW follow-ups** (details in `modules/nrw/CLAUDE.md`):
 
-- Coverage counts actual bills only, so a DMA of mostly flat-rate accounts is `low_coverage` however well it is assumed; the owner may want assumed accounts to count.
 - Relocation has no as-of DMA history: an account that moved inside a window counts wholly in its new DMA.
 - Leak and burst jobs are found only when they are placed on the DMA's own area (they are context in `real_losses.detail`, never subtracted).
 - `unbilled_metered` (held bills, unbilled readings) is always unavailable until Billing publishes a read of them.
 - Scheduled delivery of reports (X-03) is not built; `Run now` on `/nrw` uses the default window.
-- Step 0a (the standing-charge question for final bills) is still open.
 - The under-registration percent is applied at face value (billed x p/100), not the IWA form (billed x p/(100-p)); a stored 0 in a setting version scheduled for the future still means an explicit zero.
 - No browser pass of the NRW screens.
 
 **Open items for the owner after NRW (not code):**
 
 - **Manual browser pass:** `/nrw` (filters, a DMA with no balance, Run now), `/nrw/[dmaId]` (the balance, loss components with their status and source, bulk meters, the trend chart and table, history, exceptions), `/settings/nrw` (assumed consumption with the category picker, coverage, loss assumptions, schedule and owner), and the "Assessed units" field in the open-case and evidence dialogs on a revenue case. Use the seeded DMA Kahawa West 1 and DMA Githurai 1.
-- Run `pnpm db:migrate` and `pnpm db:seed` on the shared dev database (migrations 0092 to 0101; 0095 onward is new since Phase 10: the pending final bill and NRW; MAJISAFI now needs the `nrw` licence, which the seed sets).
-- Decide the coverage definition (above), the IWA form of the under-registration percent, and who owns `NRW_*` exceptions by default (today the member in `nrw.schedule`, else the team queue).
-- Finance and GL (the second half of Phase 11) waits for your chart-of-accounts research; do not start it before.
+- Run `pnpm db:migrate` and `pnpm db:seed` on the shared dev database (migrations 0092 to 0102; 0095 onward is new since Phase 10: the pending final bill, NRW and the post-NRW coverage change; MAJISAFI now needs the `nrw` licence, which the seed sets).
+- Decide the IWA form of the under-registration percent, what `no_action` on a revenue case should mean for NRW (unchanged, awaiting you), and who owns `NRW_*` exceptions by default (today the member in `nrw.schedule`, else the team queue).
+- Finance and GL (the second half of Phase 11) is DEFERRED by the owner until the chart-of-accounts research is done; do not start it.
 
 **Done when:**
 
