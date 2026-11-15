@@ -33,6 +33,13 @@ export interface WorkKindDef {
   readonly evidence?: { photos?: number; gps?: boolean };
   /** Published on the outbox when a job of this kind completes (W-03), with its capture. */
   readonly completionEvent?: EventDef<unknown>;
+  /**
+   * A bulk kind (W-01): raised for a whole DMA by `workOrders.createBulk`, one parent job split into parts for field
+   * staff, never by plain `create`. `hint` is what the screen tells the supervisor. `roster` marks a kind whose parts
+   * carry a list of things to visit; the module that owns that list must publish it through a port (none yet), so
+   * `createBulk` refuses such a kind until one is registered.
+   */
+  readonly bulk?: { readonly hint: string; readonly roster?: "customers" };
   readonly defaultPriority?: WorkPriority;
   readonly slaHours?: number;
 }

@@ -24,7 +24,7 @@ describe("GIS work kinds", () => {
       .map((k) => k.key)
       .sort();
     assert.deepEqual(offered, GIS_WORK_KINDS.map((k) => k.key).sort());
-    assert.equal(GIS_WORK_KINDS.length, 11);
+    assert.equal(GIS_WORK_KINDS.length, 14);
     assert.deepEqual(registry.availableKinds(["work-orders"], "full"), [], "Work Orders alone has no GIS kinds");
   });
 

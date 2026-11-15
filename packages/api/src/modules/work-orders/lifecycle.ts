@@ -74,7 +74,7 @@ async function assertCrew(ctx: WoCtx, crewId: string | null | undefined) {
 }
 
 /** Tells a member a job is now theirs (K-07). Not when they gave it to themselves. */
-async function notifyAssignee(ctx: WoCtx, order: Pick<OrderRow, "id" | "code" | "title">, userId: string | null, eventId: string) {
+export async function notifyAssignee(ctx: WoCtx, order: Pick<OrderRow, "id" | "code" | "title">, userId: string | null, eventId: string) {
   if (!userId || userId === ctx.session.user.id) return;
   await ctx.notify({
     to: { userId },
@@ -123,6 +123,9 @@ export function lifecycleProcedures(p: ReturnType<typeof workOrderProcedures>) {
         const kind = ctx.work.getWorkKind(input.kind);
         if (!kind || !ctx.work.availableKinds(ctx.licensed, ctx.level).some((k) => k.key === kind.key)) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "That kind of job isn't available for this organization" });
+        }
+        if (kind.bulk) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Raise this kind from Bulk job: it needs a DMA and field staff to split the work between" });
         }
         const policy = effectivePolicy(kind, await ctx.config(kindPolicySetting));
         const priority = input.priority ?? (ctx.abilities.assign ? (kind.defaultPriority ?? "normal") : "normal");

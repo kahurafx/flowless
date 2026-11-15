@@ -27,7 +27,10 @@ export function readProcedures(p: ReturnType<typeof workOrderProcedures>) {
           /** The capture form as JSON Schema (input side), so a client can draw it; null when the kind has none. */
           captureSchema: k.capture ? (z.toJSONSchema(k.capture, { io: "input", unrepresentable: "any" }) as Record<string, unknown>) : null,
           defaultPriority: k.defaultPriority ?? "normal",
-          canRaise: ctx.abilities.assign || (ctx.abilities.execute && k.selfRaise === true),
+          // A bulk kind has its own way in (`createBulk`): a plain job of that kind would have no DMA split.
+          canRaise: !k.bulk && (ctx.abilities.assign || (ctx.abilities.execute && k.selfRaise === true)),
+          bulk: k.bulk ? { hint: k.bulk.hint, roster: k.bulk.roster ?? null } : null,
+          canBulk: k.bulk !== undefined && k.bulk.roster === undefined && ctx.abilities.assign,
         };
       });
     }),
