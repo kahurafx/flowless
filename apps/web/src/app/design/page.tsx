@@ -26,7 +26,7 @@ export default function TokenPreview() {
         <p className="label-caps text-muted-foreground">Design tokens</p>
         <h1 className="text-4xl font-semibold">Flowless</h1>
         <p className="max-w-prose text-muted-foreground">
-          Water blue and amber, light-first with a slate dark theme. Inter for text, Geist Mono for codes.
+          Brand blue and amber on neutral greys, light-first with a dark theme. Poppins for text, Geist Mono for codes and figures.
         </p>
       </header>
 

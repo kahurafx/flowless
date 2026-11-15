@@ -5,9 +5,9 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-inter);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-inter);
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-heading: var(--font-sans);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -68,101 +68,102 @@
 }
 
 /*
- * Palette: ui-ux-pro-max "Data-Dense Dashboard" (water blue + amber), light-first, with
- * a slate-950 dark theme. Every text/background pair is >= 4.5:1 and input borders >= 3:1
- * in both themes (NF-42). Brand amber (--highlight) is a fill colour; --warning is its
- * text-safe shade.
+ * Palette: Majimap's brand blue (#2563eb family) on neutral greys, light-first. Every
+ * text/background pair is >= 4.5:1 and input borders >= 3:1 in both themes (NF-42);
+ * src/lib/tokens-contrast.test.ts reads this file and asserts the pairs. Majimap's
+ * --input/--border (~1.3:1) and --warning (~3.9:1) are deliberately not adopted.
+ * Brand amber (--highlight) is a fill colour; --warning is its text-safe shade.
  */
 :root {
-  --background: oklch(0.984 0.003 247.9); /* #F8FAFC */
-  --foreground: oklch(0.208 0.04 265.8); /* #0F172A */
+  --background: oklch(0.985 0 0);
+  --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.208 0.04 265.8);
+  --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.208 0.04 265.8);
-  --primary: oklch(0.424 0.181 265.6); /* #1E40AF */
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.546 0.245 262.881); /* brand-600 #2563EB */
   --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.948 0.012 259.8); /* #E9EEF6 */
-  --secondary-foreground: oklch(0.379 0.138 265.5); /* #1E3A8A */
-  --muted: oklch(0.96 0.008 253.9); /* #EEF2F7 */
-  --muted-foreground: oklch(0.446 0.037 257.3); /* #475569 */
-  --accent: oklch(0.945 0.019 263); /* #E6EDFA, hover/selected surface */
-  --accent-foreground: oklch(0.379 0.138 265.5);
-  --destructive: oklch(0.577 0.215 27.3); /* #DC2626 */
-  --border: oklch(0.913 0.018 258.4); /* #DBE3EF */
-  --input: oklch(0.656 0.037 257.9); /* #8392A8 */
-  --ring: oklch(0.424 0.181 265.6);
+  --secondary: oklch(0.955 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.96 0 0);
+  --muted-foreground: oklch(0.45 0 0);
+  --accent: oklch(0.96 0.014 258); /* hover/selected surface, faint brand tint */
+  --accent-foreground: oklch(0.32 0.1 265);
+  --destructive: oklch(0.55 0.215 27.3); /* ~#D01F1F */
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.62 0 0);
+  --ring: oklch(0.546 0.245 262.881);
   --success: oklch(0.527 0.137 150.1); /* #15803D */
   --warning: oklch(0.555 0.146 49); /* #B45309 */
   --info: oklch(0.546 0.215 262.9); /* #2563EB */
   --highlight: oklch(0.666 0.157 58.3); /* #D97706 */
-  --highlight-foreground: oklch(0.208 0.04 265.8);
-  --chart-1: oklch(0.424 0.181 265.6); /* #1E40AF */
-  --chart-2: oklch(0.623 0.188 259.8); /* #3B82F6 */
+  --highlight-foreground: oklch(0.145 0 0);
+  --chart-1: oklch(0.546 0.245 262.881); /* brand blue */
+  --chart-2: oklch(0.707 0.165 254.624);
   --chart-3: oklch(0.666 0.157 58.3); /* #D97706 */
   --chart-4: oklch(0.511 0.086 186.4); /* #0F766E */
   --chart-5: oklch(0.541 0.247 293); /* #7C3AED */
-  --radius: 0.625rem;
-  --sidebar: oklch(0.968 0.007 247.9); /* #F1F5F9: heavier material than content */
-  --sidebar-foreground: oklch(0.208 0.04 265.8);
-  --sidebar-primary: oklch(0.424 0.181 265.6);
+  --radius: 0.45rem;
+  --sidebar: oklch(0.97 0 0); /* heavier material than content */
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.546 0.245 262.881);
   --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.945 0.019 263);
-  --sidebar-accent-foreground: oklch(0.379 0.138 265.5);
-  --sidebar-border: oklch(0.913 0.018 258.4);
-  --sidebar-ring: oklch(0.424 0.181 265.6);
+  --sidebar-accent: oklch(0.932 0.032 255.585);
+  --sidebar-accent-foreground: oklch(0.32 0.1 265);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.546 0.245 262.881);
   color-scheme: light;
 }
 
 .dark {
-  --background: oklch(0.129 0.041 264.7); /* #020617 */
-  --foreground: oklch(0.984 0.003 247.9);
-  --card: oklch(0.188 0.035 272.6); /* #0E1223 */
-  --card-foreground: oklch(0.984 0.003 247.9);
-  --popover: oklch(0.223 0.044 269.2); /* #131A30: raised above card */
-  --popover-foreground: oklch(0.984 0.003 247.9);
-  --primary: oklch(0.714 0.143 254.6); /* #60A5FA */
-  --primary-foreground: oklch(0.129 0.041 264.7);
-  --secondary: oklch(0.256 0.043 268.1);
-  --secondary-foreground: oklch(0.932 0.032 255.6);
-  --muted: oklch(0.24 0.033 273.5);
-  --muted-foreground: oklch(0.711 0.035 256.8); /* #94A3B8 */
-  --accent: oklch(0.277 0.053 266.2);
-  --accent-foreground: oklch(0.932 0.032 255.6);
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.235 0 0); /* raised above card */
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.707 0.165 254.624); /* lighter so text-primary reads on dark */
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.285 0.04 262);
+  --accent-foreground: oklch(0.932 0.032 255.585);
   --destructive: oklch(0.711 0.166 22.2); /* #F87171 */
-  --border: oklch(0.285 0.042 262.8);
-  --input: oklch(0.525 0.046 260); /* #5B6B85 */
-  --ring: oklch(0.809 0.096 251.8);
+  --border: oklch(1 0 0 / 14%);
+  --input: oklch(0.58 0 0);
+  --ring: oklch(0.707 0.165 254.624);
   --success: oklch(0.8 0.182 151.7);
   --warning: oklch(0.837 0.164 84.4);
-  --info: oklch(0.714 0.143 254.6);
+  --info: oklch(0.707 0.165 254.624);
   --highlight: oklch(0.769 0.165 70.1); /* #F59E0B */
-  --highlight-foreground: oklch(0.129 0.041 264.7);
-  --chart-1: oklch(0.714 0.143 254.6);
-  --chart-2: oklch(0.809 0.096 251.8);
+  --highlight-foreground: oklch(0.145 0 0);
+  --chart-1: oklch(0.707 0.165 254.624);
+  --chart-2: oklch(0.809 0.105 251.813);
   --chart-3: oklch(0.769 0.165 70.1);
   --chart-4: oklch(0.785 0.133 181.9); /* #2DD4BF */
   --chart-5: oklch(0.709 0.159 293.5);
-  --sidebar: oklch(0.159 0.035 268.4); /* #070C1C */
-  --sidebar-foreground: oklch(0.984 0.003 247.9);
-  --sidebar-primary: oklch(0.714 0.143 254.6);
-  --sidebar-primary-foreground: oklch(0.129 0.041 264.7);
-  --sidebar-accent: oklch(0.277 0.053 266.2);
-  --sidebar-accent-foreground: oklch(0.932 0.032 255.6);
-  --sidebar-border: oklch(0.285 0.042 262.8);
-  --sidebar-ring: oklch(0.809 0.096 251.8);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.707 0.165 254.624);
+  --sidebar-primary-foreground: oklch(0.205 0 0);
+  --sidebar-accent: oklch(0.282 0.091 267.935);
+  --sidebar-accent-foreground: oklch(0.882 0.059 254.128);
+  --sidebar-border: oklch(1 0 0 / 14%);
+  --sidebar-ring: oklch(0.707 0.165 254.624);
   color-scheme: dark;
 }
 
 /* prefers-contrast: more → solid, defined edges (apple-design §14). */
 @media (prefers-contrast: more) {
   :root {
-    --border: oklch(0.656 0.037 257.9);
-    --muted-foreground: oklch(0.372 0.039 257.3);
+    --border: oklch(0.62 0 0);
+    --muted-foreground: oklch(0.36 0 0);
   }
   .dark {
-    --border: oklch(0.525 0.046 260);
-    --muted-foreground: oklch(0.869 0.02 252.9);
+    --border: oklch(0.58 0 0);
+    --muted-foreground: oklch(0.86 0 0);
   }
 }
 
@@ -192,10 +193,33 @@
   }
 }
 
-/* Money, readings and counts line up in columns (B-18, NF-40). */
+/*
+ * Money, readings and counts line up in columns (B-18, NF-40). Poppins digits are
+ * proportional and it has no tnum feature, so figures switch to Geist Mono (fixed-width
+ * digits); tabular-nums stays as a belt for any fallback face.
+ */
 @utility tabular {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
+}
+
+/* Majimap's data face: mono with aligned digits. Same rendering as .tabular. */
+@utility font-data {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Floating map chrome (cards over the map canvas); solid when transparency is reduced. */
+@utility floating-card {
+  background-color: color-mix(in oklch, var(--card) 95%, transparent);
+  border: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  backdrop-filter: blur(8px);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--card);
+    backdrop-filter: none;
+  }
 }
 
 /* Small caps-style labels over data: slightly positive tracking for legibility. */
@@ -214,6 +238,76 @@
     background-color: var(--background);
     backdrop-filter: none;
   }
+}
+
+/*
+ * MapLibre's stylesheet loads after this one, so its popup rules win a tie.
+ * Everything here is prefixed with .maplibregl-popup to beat them regardless of load order.
+ */
+.maplibregl-popup .maplibregl-popup-content {
+  padding: 0;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 8px 24px -6px rgb(0 0 0 / 0.25), 0 2px 6px -2px rgb(0 0 0 / 0.15);
+  overflow: hidden;
+}
+
+.maplibregl-popup .maplibregl-popup-close-button {
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  display: flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  font-size: 18px;
+  line-height: 1;
+  transition: background-color 120ms ease-out, color 120ms ease-out, transform 100ms ease-out;
+}
+
+.maplibregl-popup .maplibregl-popup-close-button:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.maplibregl-popup .maplibregl-popup-close-button:active {
+  transform: scale(0.94);
+}
+
+.maplibregl-popup .maplibregl-popup-close-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* The tip's coloured edge depends on which side of the popup it's on. */
+.maplibregl-popup[class*="-anchor-bottom"] .maplibregl-popup-tip { border-top-color: var(--popover); }
+.maplibregl-popup[class*="-anchor-top"] .maplibregl-popup-tip { border-bottom-color: var(--popover); }
+.maplibregl-popup-anchor-left.maplibregl-popup .maplibregl-popup-tip { border-right-color: var(--popover); }
+.maplibregl-popup-anchor-right.maplibregl-popup .maplibregl-popup-tip { border-left-color: var(--popover); }
+
+@media (prefers-reduced-motion: reduce) {
+  .maplibregl-popup .maplibregl-popup-close-button { transition: none; }
+  .maplibregl-popup .maplibregl-popup-close-button:active { transform: none; }
+}
+
+/* Custom marker animations */
+@keyframes pulse-ring {
+  0% { transform: scale(0.8); opacity: 0.5; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+.marker-pulse::after {
+  content: '';
+  position: absolute;
+  top: -4px; left: -4px; right: -4px; bottom: -4px;
+  border-radius: 50%;
+  border: 2px solid;
+  border-color: inherit;
+  animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
