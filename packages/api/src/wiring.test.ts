@@ -114,6 +114,7 @@ describe("wiring", () => {
   it("registers Collections' settings and daily job", () => {
     expect(settings.map((s) => s.key)).toEqual(expect.arrayContaining(["collections.rules", "collections.commitments", "collections.includeImportedArrears", "collections.reconnection", "collections.writeOff", "collections.ageing", "collections.disputes"]));
     expect(jobs.map((j) => j.type)).toContain("collections.evaluate");
+    expect(jobs.map((j) => j.type)).toContain("nrw.compute");
   });
 
   it("registers Inventory's valuation setting", () => {
@@ -123,7 +124,7 @@ describe("wiring", () => {
   });
 
   it("registers NRW's four settings", () => {
-    expect(settings.map((s) => s.key)).toEqual(expect.arrayContaining(["nrw.assumedConsumption", "nrw.coverage", "nrw.lossAssumptions", "nrw.windows"]));
+    expect(settings.map((s) => s.key)).toEqual(expect.arrayContaining(["nrw.assumedConsumption", "nrw.coverage", "nrw.lossAssumptions", "nrw.windows", "nrw.schedule"]));
   });
 
   it("registers Migration's pipeline: the three jobs and the batch upload subject, and a loader registry that refuses doubles", () => {

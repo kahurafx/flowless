@@ -23,6 +23,7 @@ export { scheduleReconciliation } from "./modules/payments";
 export { stageBatch } from "./modules/migration";
 export { sweepLowStock, sweepMeterConsistency } from "./modules/inventory";
 export { scheduleCollections } from "./modules/collections";
+export { scheduleNrw } from "./modules/nrw";
 export { receiveCallback, sweepProviderPolling, type CallbackInput, type CallbackResponse } from "./modules/payments";
 export { receiveCallback as receiveSmsCallback, sweepMessageDelivery } from "./modules/communications";
 export { createMemoryStorage, createS3Storage, storageFromEnv, type Storage } from "./kernel/storage";

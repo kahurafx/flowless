@@ -24,7 +24,7 @@ export const nrwAssumedConsumptionSetting = defineSetting({
   default: { unitsPerMonth: {} },
 });
 
-/** R-01: the share of a DMA's accounts (and of the window) that must have billed or assumed consumption before its balance is trusted. */
+/** R-01: the share of a DMA's accounts that must have an actual bill spanning the whole window before its balance is trusted (an estimated or assumed account does not count). */
 export const nrwCoverageSchema = z.object({
   minimumShare: z.number().min(0).max(1).default(0.8),
 });
@@ -34,7 +34,7 @@ export const nrwCoverageSetting = defineSetting({
   key: "nrw.coverage",
   module: "nrw",
   label: "Coverage",
-  description: "The least share of a DMA's accounts that must have consumption for the window before its water balance is shown as complete.",
+  description: "The least share of a DMA's accounts that must have an actual bill covering every day of the window before its water balance is trusted. Below it the balance is still shown, flagged as low coverage.",
   schema: nrwCoverageSchema,
   default: { minimumShare: 0.8 },
 });
@@ -72,4 +72,26 @@ export const nrwWindowsSetting = defineSetting({
   description: "The default length in days of the window a water balance covers. Empty: the previous calendar month.",
   schema: nrwWindowsSchema,
   default: { defaultDays: null },
+});
+
+/**
+ * When the worker computes balances (R-01): `monthly` computes the previous window once, from `dayOfMonth`; `on_new_readings` re-evaluates
+ * every day and a new balance is stored only when the inputs changed (a new bulk reading, bill or setting), so each reading cycle gives
+ * one; `off` computes nothing by itself (a person can still run it). The exception checks (overdue bulk reading, no bulk meter) run
+ * every day whatever the mode.
+ */
+export const NRW_SCHEDULE_MODES = ["off", "monthly", "on_new_readings"] as const;
+export const nrwScheduleSchema = z.object({
+  mode: z.enum(NRW_SCHEDULE_MODES).default("monthly"),
+  dayOfMonth: z.number().int().min(1).max(28).default(2),
+});
+export type NrwSchedule = z.infer<typeof nrwScheduleSchema>;
+
+export const nrwScheduleSetting = defineSetting({
+  key: "nrw.schedule",
+  module: "nrw",
+  label: "Balance schedule",
+  description: "When water balances are computed by themselves: monthly, or after new readings and bills arrive.",
+  schema: nrwScheduleSchema,
+  default: { mode: "monthly", dayOfMonth: 2 },
 });

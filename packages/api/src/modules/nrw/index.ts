@@ -1,11 +1,18 @@
 import type { KernelRegistrar } from "../../kernel/registrar";
-import { nrwAssumedConsumptionSetting, nrwCoverageSetting, nrwLossAssumptionsSetting, nrwWindowsSetting } from "./settings";
+import { computeJob } from "./jobs";
+import { nrwAssumedConsumptionSetting, nrwCoverageSetting, nrwLossAssumptionsSetting, nrwScheduleSetting, nrwWindowsSetting } from "./settings";
 
 /*
- * The NRW module's published interface (NF-30). Step 1 of Phase 11 holds only its settings; the water balance, its router and
- * its reports come in later steps. The module reads other modules only through their `index.ts` (Metering's `bulkInflow`,
- * Accounts' `dmaMembership`, Billing's `billedUnitsByAccount`).
+ * The NRW module's published interface (NF-30). The module reads other modules only through their `index.ts` (Metering's
+ * `bulkInflow`, `dmasWithBulkMeters`, `installedMeters`, `supplyMeterPoints` and `bulkSchedule`; Accounts' `dmaMembership`;
+ * Billing's `billedUnitsByAccount`; Tariffs' category reads) and names DMAs through the kernel's areas, never GIS tables.
  */
+export { nrwRouter } from "./router";
+export { computeBalances, defaultWindow, type BalanceRunRow, type ComputedBalance } from "./balance";
+export { computeBalance, ENGINE_VERSION, formatMilli, formatScaled4, type BalanceFigures, type EngineInput } from "./balance-engine";
+export { balanceComputed } from "./events";
+export { computeJob, scheduleNrw } from "./jobs";
+export { syncNrwExceptions } from "./exceptions";
 export {
   nrwAssumedConsumptionSchema,
   nrwAssumedConsumptionSetting,
@@ -13,18 +20,23 @@ export {
   nrwCoverageSetting,
   nrwLossAssumptionsSchema,
   nrwLossAssumptionsSetting,
+  nrwScheduleSchema,
+  nrwScheduleSetting,
   nrwWindowsSchema,
   nrwWindowsSetting,
   type NrwAssumedConsumption,
   type NrwCoverage,
   type NrwLossAssumptions,
+  type NrwSchedule,
   type NrwWindows,
 } from "./settings";
 
-/** Adds NRW's settings to the kernel's registry; called in `wiring.ts`. */
+/** Adds NRW's settings and its daily job to the kernel's registries; called in `wiring.ts`. */
 export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(nrwAssumedConsumptionSetting);
   kernel.setting(nrwCoverageSetting);
   kernel.setting(nrwLossAssumptionsSetting);
   kernel.setting(nrwWindowsSetting);
+  kernel.setting(nrwScheduleSetting);
+  kernel.job(computeJob);
 }

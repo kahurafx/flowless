@@ -18,6 +18,7 @@ import { meteringRouter } from "./modules/metering";
 import { paymentsRouter } from "./modules/payments";
 import { communicationsRouter } from "./modules/communications";
 import { createCollectionsRouter } from "./modules/collections";
+import { nrwRouter } from "./modules/nrw";
 import { inventoryRouter } from "./modules/inventory";
 import { migrationRouter } from "./modules/migration";
 import { portalRouter } from "./modules/portal";
@@ -59,6 +60,7 @@ export const appRouter = router({
   portal: portalRouter,
   inventory: inventoryRouter,
   collections: createCollectionsRouter(work),
+  nrw: nrwRouter,
 });
 
 export type AppRouter = typeof appRouter;
