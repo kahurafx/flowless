@@ -35,7 +35,7 @@ async function Items({ searchParams }: { searchParams: PageProps<"/inventory">["
         description="Consumables, fittings, tools and meter models. Quantities are worked out from the movement log every time; nothing here edits a balance. Stock at or below an item's reorder level raises a low-stock exception."
         actions={
           <>
-            <Button variant="outline" render={<Link href="/exceptions?type=LOW_STOCK" />}>
+            <Button variant="outline" render={<Link href="/exceptions/queue?type=LOW_STOCK" />}>
               Low-stock exceptions
             </Button>
             {d.can.manage && <LowStockCheckButton />}

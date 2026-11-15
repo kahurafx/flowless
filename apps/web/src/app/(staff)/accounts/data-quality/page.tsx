@@ -105,7 +105,7 @@ async function DataQuality({ searchParams }: { searchParams: PageProps<"/account
                   </div>
                 )}
                 {tile.raiseExceptions && page.canSeeExceptions && (
-                  <Link href="/exceptions?type=DATA_QUALITY" className="inline-flex items-center gap-1 px-1 text-xs text-primary hover:underline">
+                  <Link href="/exceptions/queue?type=DATA_QUALITY" className="inline-flex items-center gap-1 px-1 text-xs text-primary hover:underline">
                     Raised in the exception queue
                     <ExternalLinkIcon className="size-3" aria-hidden />
                   </Link>

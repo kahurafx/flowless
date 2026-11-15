@@ -39,7 +39,7 @@ async function Charges({ searchParams }: { searchParams: PageProps<"/inventory/c
               Inventory settings
             </Link>
             , the item is billable and the job is for a customer account. A failed charge also raises an exception in the{" "}
-            <Link href="/exceptions?type=MATERIAL_CHARGE_FAILED" className="text-primary underline">
+            <Link href="/exceptions/queue?type=MATERIAL_CHARGE_FAILED" className="text-primary underline">
               exception queue
             </Link>
             .
@@ -106,7 +106,7 @@ async function Charges({ searchParams }: { searchParams: PageProps<"/inventory/c
                     {r.reasonCode && <span className="mt-1 block text-xs text-muted-foreground">{CHARGE_REASON_LABELS[r.reasonCode]}</span>}
                     {r.detail && <span className="block text-xs text-muted-foreground">{r.detail}</span>}
                     {r.exceptionId && (
-                      <Link href="/exceptions?type=MATERIAL_CHARGE_FAILED" className="block text-xs text-primary hover:underline">
+                      <Link href="/exceptions/queue?type=MATERIAL_CHARGE_FAILED" className="block text-xs text-primary hover:underline">
                         See the exception
                       </Link>
                     )}

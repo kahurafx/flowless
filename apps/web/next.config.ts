@@ -41,6 +41,16 @@ const portalCsp = [
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // /exceptions is the summary; its old deep links (?type=, ?age=, ?owner=) land on the filtered grid.
+  // Next passes the query through to the destination.
+  async redirects() {
+    return ["type", "age", "owner", "module"].map((key) => ({
+      source: "/exceptions",
+      has: [{ type: "query" as const, key }],
+      destination: "/exceptions/queue",
+      permanent: false,
+    }));
+  },
   async headers() {
     return [
       {

@@ -53,7 +53,7 @@ async function Baseline() {
                 d.holds.map((h) => (
                   <TableRow key={h.id}>
                     <TableCell className="max-w-xl">
-                      <Link href="/exceptions?type=NO_BASELINE" className="font-medium text-primary hover:underline">
+                      <Link href="/exceptions/queue?type=NO_BASELINE" className="font-medium text-primary hover:underline">
                         {h.title}
                       </Link>
                       <span className="block text-xs text-muted-foreground">{h.detail}</span>

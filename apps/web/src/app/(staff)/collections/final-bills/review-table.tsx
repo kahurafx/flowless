@@ -297,7 +297,7 @@ function Detail({ row, frame, actor }: { row: ReviewRow; frame: Frame; actor: st
                 {row.pending.detail && <div className="text-muted-foreground">{row.pending.detail}</div>}
                 {row.pending.closedNote && <div className="text-muted-foreground">Closed: {row.pending.closedNote}</div>}
                 <div>
-                  <Link href="/exceptions?type=FINAL_BILL_PENDING" className="text-primary hover:underline">
+                  <Link href="/exceptions/queue?type=FINAL_BILL_PENDING" className="text-primary hover:underline">
                     Its entry in the exception queue
                   </Link>
                 </div>
@@ -358,7 +358,7 @@ function Detail({ row, frame, actor }: { row: ReviewRow; frame: Frame; actor: st
                 {row.meter.consistencyOpen && (
                   <li>
                     The nightly meter check has an open finding.{" "}
-                    <Link href="/exceptions?type=METER_CONSISTENCY" className="text-primary hover:underline">
+                    <Link href="/exceptions/queue?type=METER_CONSISTENCY" className="text-primary hover:underline">
                       See it
                     </Link>
                   </li>

@@ -105,7 +105,7 @@ async function Commitment({ params }: { params: PageProps<"/collections/commitme
           {c.status === "defaulted" && (
             <p className="mt-4 text-sm">
               A defaulted commitment is final; the customer can make a new one.{" "}
-              <Link href="/exceptions?type=STUCK_COMMITMENT" className="text-primary hover:underline">
+              <Link href="/exceptions/queue?type=STUCK_COMMITMENT" className="text-primary hover:underline">
                 Commitment exceptions
               </Link>
             </p>

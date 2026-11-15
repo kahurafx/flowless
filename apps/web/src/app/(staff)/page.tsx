@@ -53,9 +53,9 @@ async function Counts() {
           Summary
         </h2>
         <Stat label="Open exceptions" value={counts.total} href="/exceptions" />
-        <Stat label="Overdue" value={counts.byBucket.overdue} tone="text-age-overdue" href="/exceptions?age=overdue" />
-        <Stat label="Ageing" value={counts.byBucket.ageing} tone="text-age-ageing" href="/exceptions?age=ageing" />
-        <Stat label="Unassigned" value={counts.unowned} href="/exceptions?owner=Unassigned" />
+        <Stat label="Overdue" value={counts.byBucket.overdue} tone="text-age-overdue" href="/exceptions/queue?age=overdue" />
+        <Stat label="Ageing" value={counts.byBucket.ageing} tone="text-age-ageing" href="/exceptions/queue?age=ageing" />
+        <Stat label="Unassigned" value={counts.unowned} href="/exceptions/queue?owner=Unassigned" />
       </section>
 
       <section aria-labelledby="queues" className="flex flex-col gap-3">
@@ -73,7 +73,7 @@ async function Counts() {
               .map(([type, count]) => (
                 <li key={type}>
                   <Link
-                    href={`/exceptions?type=${type}`}
+                    href={`/exceptions/queue?type=${type}`}
                     className="group flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none active:bg-accent"
                   >
                     <span className="font-medium">{exceptionTypeLabel[type]}</span>

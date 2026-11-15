@@ -61,6 +61,8 @@ const columns = col.columns([
   col.accessor("type", { id: "type", header: "Queue", filterFn: "equalsString", cell: (info) => <span className="whitespace-nowrap text-muted-foreground">{exceptionTypeLabel[info.getValue()]}</span> }),
   // Filter-only: drives the Ages facet, hidden from the layout.
   col.accessor("ageBucket", { id: "ageBucket", enableGlobalFilter: false, filterFn: "equalsString" }),
+  // Filter-only: the raising module, for deep links from the summary.
+  col.accessor("source", { id: "source", enableGlobalFilter: false, filterFn: "equalsString" }),
 ]);
 
 const ageOptions = [
@@ -114,7 +116,7 @@ export function ExceptionsQueue({
         }}
         initialSorting={[{ id: "ageDays", desc: true }]}
         initialColumnFilters={initialFilters}
-        hiddenColumns={["ageBucket"]}
+        hiddenColumns={["ageBucket", "source"]}
         facets={[
           { columnId: "type", label: "Queues", options: types.map((t) => ({ value: t, label: exceptionTypeLabel[t as ExceptionType] })) },
           { columnId: "ageBucket", label: "Ages", options: ageOptions },

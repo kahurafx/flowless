@@ -80,7 +80,7 @@ async function Batch({ params }: { params: PageProps<"/migration/[id]">["params"
           {d.can.exceptions && (
             <>
               {" "}
-              <Link href="/exceptions?type=IMPORT_FAILURE" className="underline">
+              <Link href="/exceptions/queue?type=IMPORT_FAILURE" className="underline">
                 See the exception
               </Link>
             </>

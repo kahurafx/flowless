@@ -2,6 +2,7 @@ import { exceptionAge, type AgeBucket, type ExceptionItem, type ExceptionType } 
 import { connection } from "next/server";
 import { exceptions as demoExceptions } from "@/mocks/exceptions";
 import { getAuth } from "@/server/auth";
+import { selectWidgetGroups, summarise } from "@/lib/exceptions-summary";
 import { getApi, requirePermission } from "./session";
 
 export interface ExceptionRow extends ExceptionItem {
@@ -65,6 +66,31 @@ export async function listExceptions(): Promise<{
     rows,
     members: members.map((m) => ({ id: m.userId, name: m.user.name })).sort((a, b) => a.name.localeCompare(b.name)),
     canAct: access.permissions.includes("exceptions:resolve"),
+  };
+}
+
+/**
+ * The summary page's numbers (X-02, NF-24): the scoped aggregate from `exceptions.summary` only,
+ * so demo rows never count. Request-time, like the queue, because age depends on "now".
+ */
+export async function getExceptionSummary() {
+  const [{ user, organization, access }] = await Promise.all([requirePermission("exceptions:read"), connection()]);
+  const { api, headers } = await getApi();
+  const [aggregate, mine, { members }] = await Promise.all([
+    api.exceptions.summary(),
+    api.exceptions.list({ ownerUserId: user.id, limit: 6 }),
+    getAuth().api.listMembers({ headers, query: { organizationId: organization.id, limit: 500 } }),
+  ]);
+  const summary = summarise({ open: aggregate.open, days: aggregate.days, viewerId: user.id });
+  return {
+    summary,
+    selection: selectWidgetGroups({ permissions: access.permissions, entitlements: organization.entitlements, open: aggregate.open }),
+    names: new Map(members.map((m) => [m.userId, m.user.name])),
+    viewerName: user.name,
+    mine: mine.map((e) => {
+      const age = exceptionAge(e.raisedAt, aggregate.asOf);
+      return { id: e.id, title: e.title, type: e.type as ExceptionType, ageDays: age.days, ageBucket: age.bucket };
+    }),
   };
 }
 

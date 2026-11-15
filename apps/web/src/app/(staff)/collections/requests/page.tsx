@@ -39,7 +39,7 @@ async function Requests({ searchParams }: { searchParams: PageProps<"/collection
     <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {data.can.manage && <ReconnectDialog canRaise={data.licensed.workOrders} canRecord={data.can.changeStatus} />}
-        <Link href="/exceptions?type=DISCONNECTION_NOT_EXECUTED" className="text-sm text-primary hover:underline">
+        <Link href="/exceptions/queue?type=DISCONNECTION_NOT_EXECUTED" className="text-sm text-primary hover:underline">
           Exceptions: disconnections not carried out
         </Link>
         <Link href="/collections/disconnection" className="text-sm text-primary hover:underline">
@@ -115,7 +115,7 @@ async function Requests({ searchParams }: { searchParams: PageProps<"/collection
                       {r.closedAt && <span className="block text-xs text-muted-foreground">{formatWhen(r.closedAt, data.locale, data.timeZone, "date")}</span>}
                       {r.resultNote && <span className="block max-w-64 text-xs text-muted-foreground">{r.resultNote}</span>}
                       {(r.result === "held" || r.result === "not_executed") && (
-                        <Link href="/exceptions?type=DISCONNECTION_NOT_EXECUTED" className="block text-xs text-primary hover:underline">
+                        <Link href="/exceptions/queue?type=DISCONNECTION_NOT_EXECUTED" className="block text-xs text-primary hover:underline">
                           See the exception
                         </Link>
                       )}

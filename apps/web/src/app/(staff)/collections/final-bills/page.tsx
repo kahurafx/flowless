@@ -57,7 +57,7 @@ async function Review({ searchParams }: { searchParams: PageProps<"/collections/
         <Link href="/settings/billing" className="text-sm text-primary hover:underline">
           Final bill timing (Billing settings)
         </Link>
-        <Link href="/exceptions?type=FINAL_BILL_PENDING" className="text-sm text-primary hover:underline">
+        <Link href="/exceptions/queue?type=FINAL_BILL_PENDING" className="text-sm text-primary hover:underline">
           Pending final bills in the exception queue
         </Link>
       </div>

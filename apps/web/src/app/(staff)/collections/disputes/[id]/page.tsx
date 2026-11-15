@@ -82,7 +82,7 @@ async function Dispute({ params }: { params: PageProps<"/collections/disputes/[i
             <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span>
               The rebate is approved but the credit note could not be posted: {failure}. The case stays here and an exception is open until it posts.{" "}
-              <Link href="/exceptions?type=DISPUTE_REBATE_FAILED" className="underline">
+              <Link href="/exceptions/queue?type=DISPUTE_REBATE_FAILED" className="underline">
                 Open in the exception queue
               </Link>
             </span>

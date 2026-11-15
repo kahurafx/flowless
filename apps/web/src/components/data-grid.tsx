@@ -106,7 +106,7 @@ export function DataGrid<T extends RowData>({
   emptyMessage: string;
   onOpenRow?: (row: T) => void;
   initialSorting?: SortingState;
-  /** For deep links such as /exceptions?type=NO_BASELINE. */
+  /** For deep links such as /exceptions/queue?type=NO_BASELINE. */
   initialColumnFilters?: ColumnFiltersState;
   /** Filter-only columns: they drive facets but take no space. */
   hiddenColumns?: readonly string[];

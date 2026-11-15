@@ -1,4 +1,5 @@
 import { exception, job, outboxEvent, type Transaction } from "@flowless/db";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { DEFAULT_AGE_THRESHOLDS, EXCEPTION_TYPES, type AgeBucket, type ExceptionItem, type ExceptionType, type Scope } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
@@ -108,8 +109,8 @@ export const exceptionsRouter = router({
       .groupBy(sql`1, 2, 3, 4, 5`);
 
     const start = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate() - (SUMMARY_DAYS - 1)));
-    const dayOf = (column: typeof exception.raisedAt) => sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD')`;
-    const perDay = async (column: typeof exception.raisedAt, extra?: SQL) => {
+    const dayOf = (column: AnyPgColumn) => sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD')`;
+    const perDay = async (column: AnyPgColumn, extra?: SQL) => {
       const day = dayOf(column);
       const rows = await ctx.tx
         .select({ day, count: sql<number>`count(*)::int` })

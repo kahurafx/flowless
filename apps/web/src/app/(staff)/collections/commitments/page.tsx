@@ -42,7 +42,7 @@ async function Commitments({ searchParams }: { searchParams: PageProps<"/collect
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <CreateCommitmentDialog kinds={data.kinds.kinds} graceDays={data.kinds.graceDays} currency={data.currency} today={today} />
           <CheckCommitmentsButton />
-          <Link href="/exceptions?type=STUCK_COMMITMENT" className="text-sm text-primary hover:underline">
+          <Link href="/exceptions/queue?type=STUCK_COMMITMENT" className="text-sm text-primary hover:underline">
             Commitment exceptions
           </Link>
         </div>

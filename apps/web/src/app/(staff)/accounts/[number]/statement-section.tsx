@@ -39,7 +39,7 @@ export async function StatementSection({ account }: { account: { id: string; num
       aside={
         <div className="flex flex-wrap items-center gap-2">
           {access.canExceptions && (
-            <Link href="/exceptions?type=UNBILLED_ACCOUNT" className="text-xs text-primary hover:underline">
+            <Link href="/exceptions/queue?type=UNBILLED_ACCOUNT" className="text-xs text-primary hover:underline">
               Held bills in the exception queue
             </Link>
           )}

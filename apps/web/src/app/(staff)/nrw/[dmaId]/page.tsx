@@ -298,7 +298,7 @@ function Exceptions({ d }: { d: DmaPage }) {
             return (
               <li key={e.id} className="flex flex-wrap items-start justify-between gap-2 rounded-xl border bg-card p-4">
                 <div className="min-w-0">
-                  <Link href={`/exceptions?type=${e.type}`} className="font-medium text-primary hover:underline">
+                  <Link href={`/exceptions/queue?type=${e.type}`} className="font-medium text-primary hover:underline">
                     {e.title}
                   </Link>
                   <p className="text-xs text-muted-foreground">{exceptionTypeLabel[e.type as ExceptionType]}. {e.owner ? `Owner: ${e.owner}` : "Waiting in the team queue"}.</p>

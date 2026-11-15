@@ -47,7 +47,7 @@ async function Disconnection({ searchParams }: { searchParams: PageProps<"/colle
         <Link href="/collections/requests" className="text-sm text-primary hover:underline">
           Requests and results
         </Link>
-        <Link href="/exceptions?type=DISCONNECTION_NOT_EXECUTED" className="text-sm text-primary hover:underline">
+        <Link href="/exceptions/queue?type=DISCONNECTION_NOT_EXECUTED" className="text-sm text-primary hover:underline">
           Disconnections not carried out
         </Link>
       </div>
