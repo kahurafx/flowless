@@ -72,6 +72,21 @@ describe("corrections reach the water balance (B-14, R-01)", () => {
     expect(await runs(x.dma)).toBe(4);
   });
 
+  it("a recompute checks overdue readings as of today, so an open bulk-reading exception keeps its age", async () => {
+    const x = await dmaWithBill();
+    const current = (await env.admin.config.list()).find((c) => c.key === "metering.bulk_schedules");
+    await env.admin.config.set({ key: "metering.bulk_schedules", value: { schedules: [{ dmaId: x.dma, everyDays: 30, startDate: "2025-01-01" }] }, expectedVersion: current?.latestVersion ?? 0 });
+    await compute(x.dma); // raises NRW_BULK_READING_MISSING (the schedule is long overdue today)
+    const raised = () => env.t.admin.execute<{ status: string; raised_at: Date }>(sql`select status, raised_at from kernel.exception where type = 'NRW_BULK_READING_MISSING' and organization_id = ${env.orgA} and status in ('open', 'in_progress') order by raised_at`);
+    const before = await raised();
+    expect(before.length).toBeGreaterThan(0);
+    await env.admin.metering.readings.correct({ readingId: x.readingId, value: 125, source: "office", reason: "Misread" });
+    await env.admin.billing.corrections.post({ id: randomUUID(), accountId: x.a.accountId, period: "2025-02", evidence: { note: "Photo of the dial" } });
+    await settle();
+    const after = await raised();
+    expect(after.map((r) => String(r.raised_at))).toEqual(before.map((r) => String(r.raised_at)));
+  });
+
   it("a void and re-bill of the invoice changes the units through the same consumer", async () => {
     const x = await dmaWithBill();
     await settle();

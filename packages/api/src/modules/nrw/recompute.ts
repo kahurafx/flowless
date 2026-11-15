@@ -1,8 +1,11 @@
 import type { Transaction } from "@flowless/db";
 import { balanceRun } from "@flowless/db/schema/nrw";
+import { todayIn } from "@flowless/shared-types";
 import { and, gte, lte } from "drizzle-orm";
 import { defineConsumer } from "../../kernel/events";
+import { readSetting } from "../../kernel/config-store";
 import { enqueueJob } from "../../kernel/jobs";
+import { regionalSetting } from "../../kernel/regional";
 import { documentIssued, documentReversed } from "../billing";
 import { computeJob } from "./jobs";
 
@@ -15,18 +18,31 @@ import { computeJob } from "./jobs";
  * the same day is never swallowed. Unlicensed NRW: the consumer is skipped (NF-31); unlicensed Billing publishes nothing.
  */
 
-/** Windows with a computed run that overlap the dates, one pair per distinct window. */
-export async function computedWindowsOverlapping(tx: Transaction, from: string, to: string): Promise<{ from: string; to: string }[]> {
-  return tx
-    .selectDistinct({ from: balanceRun.windowFrom, to: balanceRun.windowTo })
+/** Windows with a computed run that overlap the dates, one entry per distinct window with the DMAs that have a run in it. */
+export async function computedWindowsOverlapping(tx: Transaction, from: string, to: string): Promise<{ from: string; to: string; dmaIds: string[] }[]> {
+  const rows = await tx
+    .selectDistinct({ dmaId: balanceRun.dmaId, from: balanceRun.windowFrom, to: balanceRun.windowTo })
     .from(balanceRun)
     .where(and(lte(balanceRun.windowFrom, to), gte(balanceRun.windowTo, from)));
+  const byWindow = new Map<string, { from: string; to: string; dmaIds: string[] }>();
+  for (const r of rows) {
+    const key = `${r.from}:${r.to}`;
+    const w = byWindow.get(key) ?? { from: r.from, to: r.to, dmaIds: [] };
+    w.dmaIds.push(r.dmaId);
+    byWindow.set(key, w);
+  }
+  return [...byWindow.values()].map((w) => ({ ...w, dmaIds: w.dmaIds.sort() }));
 }
 
 async function queueRecompute(tx: Transaction, organizationId: string, eventId: string, span: { periodFrom: string | null; periodTo: string | null }) {
   if (!span.periodFrom || !span.periodTo) return;
-  for (const w of await computedWindowsOverlapping(tx, span.periodFrom, span.periodTo)) {
-    await enqueueJob(tx, organizationId, computeJob, { day: w.to, compute: false, window: w }, { idempotencyKey: `nrw.recompute:${eventId}:${w.from}:${w.to}` });
+  const windows = await computedWindowsOverlapping(tx, span.periodFrom, span.periodTo);
+  if (windows.length === 0) return;
+  // `day` is TODAY (the job checks overdue bulk readings as of it, so an old window must not make them look resolved); the window is
+  // only the window, and only the DMAs that already have a run in it are recomputed.
+  const day = todayIn((await readSetting(tx, regionalSetting)).value.timeZone);
+  for (const w of windows) {
+    await enqueueJob(tx, organizationId, computeJob, { day, compute: false, window: w }, { idempotencyKey: `nrw.recompute:${eventId}:${w.from}:${w.to}` });
   }
 }
 

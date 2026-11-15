@@ -23,13 +23,13 @@ export const computeJob = defineJob({
   schema: z.object({
     day: z.iso.date(),
     compute: z.boolean().default(true),
-    /** Recompute exactly this window (queued when a correction lands in a window already computed); the default window otherwise. */
-    window: z.object({ from: z.iso.date(), to: z.iso.date() }).optional(),
+    /** Recompute exactly this window, for these DMAs when named (queued when a correction lands in a window already computed); the default window otherwise. `day` stays today. */
+    window: z.object({ from: z.iso.date(), to: z.iso.date(), dmaIds: z.array(z.uuid()).optional() }).optional(),
   }),
   async run(ctx, { day, compute, window }) {
     return ctx.withTenant(async (tx) => {
       const env = systemEnv(tx, ctx.organizationId);
-      const computed = window ? await computeBalances(env, { trigger: "schedule", today: day, from: window.from, to: window.to }) : compute ? await computeBalances(env, { trigger: "schedule", today: day }) : null;
+      const computed = window ? await computeBalances(env, { trigger: "schedule", today: day, from: window.from, to: window.to, ...(window.dmaIds ? { dmaIds: window.dmaIds } : {}) }) : compute ? await computeBalances(env, { trigger: "schedule", today: day }) : null;
       const exceptions = await syncNrwExceptions(env, day);
       return { window: computed?.window ?? null, stored: computed?.balances.filter((b) => !b.replayed).length ?? 0, unchanged: computed?.balances.filter((b) => b.replayed).length ?? 0, exceptions };
     });
