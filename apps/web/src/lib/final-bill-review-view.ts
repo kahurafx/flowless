@@ -34,6 +34,7 @@ export const RECOMMENDATION_TONES: Record<FinalBillRecommendation, Tone> = {
   check_meter: "warning",
   check_payment: "warning",
   check_hold: "warning",
+  needs_history: "warning",
   held_by_dispute: "destructive",
   reconnected_pending: "info",
   superseded: "secondary",
@@ -50,6 +51,7 @@ export const RECOMMENDATION_HELP: Record<FinalBillRecommendation, string> = {
   check_meter: "The meter is still installed, or the meter records disagree. Check the meter before billing.",
   check_payment: "The customer says they paid. Check the payment claim before billing.",
   check_hold: "The bill was held when it was first tried. Read the reason, fix it, then issue or skip.",
+  needs_history: "Billing finds no reading history for this account (no meter installed, or Metering is not licensed), so it cannot price a final bill here. Skip it and bill the account another way.",
   held_by_dispute: "A dispute is open on this account. Settle it first.",
   reconnected_pending: "The account was reconnected after this disconnection, but this item is from an earlier period. Issue or skip it.",
   superseded: "The account was reconnected in the same period, so the regular cycle bills the month in full.",
@@ -89,12 +91,15 @@ export function bulkTargets<T extends { recommendation: FinalBillRecommendation;
 }
 
 /** A row can be issued or skipped by hand while its queue item still waits. */
+export const canIssue = (row: { pending: { status: string } | null; recommendation: FinalBillRecommendation }): boolean =>
+  row.pending?.status === "pending" && row.recommendation !== "needs_history";
+
 export const canAct = (row: { pending: { status: string } | null }): boolean => row.pending?.status === "pending";
 
 export interface BulkItem {
   id: string;
   label: string;
-  outcome: "issued" | "replayed" | "failed";
+  outcome: "issued" | "replayed" | "not_billed" | "failed";
   message?: string | undefined;
 }
 
@@ -102,8 +107,10 @@ export function summarizeBulk(items: readonly BulkItem[]): string {
   const issued = items.filter((i) => i.outcome === "issued").length;
   const replayed = items.filter((i) => i.outcome === "replayed").length;
   const failed = items.filter((i) => i.outcome === "failed").length;
+  const notBilled = items.filter((i) => i.outcome === "not_billed").length;
   const parts = [`${issued} issued`];
   if (replayed) parts.push(`${replayed} already issued`);
+  if (notBilled) parts.push(`${notBilled} not billed (closed as skipped)`);
   if (failed) parts.push(`${failed} failed`);
   return parts.join(", ");
 }

@@ -10,6 +10,7 @@ export const FINAL_BILL_RECOMMENDATIONS = [
   "check_meter",
   "check_payment",
   "check_hold",
+  "needs_history",
   "held_by_dispute",
   "reconnected_pending",
   "superseded",
@@ -26,6 +27,7 @@ export const FINAL_BILL_RECOMMENDATION_LABELS: Record<FinalBillRecommendation, s
   check_meter: "Check the meter",
   check_payment: "Check the payment claim",
   check_hold: "Check why the bill was held",
+  needs_history: "No reading history: cannot be priced here",
   held_by_dispute: "Held by a dispute",
   reconnected_pending: "Reconnected: issue or skip",
   superseded: "Superseded by reconnection",
@@ -53,6 +55,11 @@ export interface FinalBillReviewFacts {
   reconnected: boolean;
   /** An open meter-consistency exception at the service point (meter still installed, or records disagree). */
   meterConsistencyOpen: boolean;
+  /**
+   * Billing can read the account's reading history (Metering is licensed and a customer meter is installed at the
+   * service point). Without it, issuing from the list can only set a baseline and closes the item with no bill.
+   */
+  historyAvailable: boolean;
 }
 
 /**
@@ -72,6 +79,8 @@ export function finalBillRecommendation(f: FinalBillReviewFacts): FinalBillRecom
   if (f.pendingClaim) return "check_payment";
   if (f.meterConsistencyOpen) return "check_meter";
   if (f.pendingReason === "held_bill" || f.pendingReason === "other") return "check_hold";
+  // Billing reads the history through Metering; with none, the issue would only set a baseline and close the item with no bill.
+  if (!f.historyAvailable) return "needs_history";
   return "ready";
 }
 

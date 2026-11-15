@@ -1,6 +1,6 @@
 import { FINAL_BILL_RECOMMENDATIONS } from "@flowless/shared-types";
 import { describe, expect, it } from "vitest";
-import { bulkTargets, canAct, parseDial, periodOf, previousPeriod, RECOMMENDATION_HELP, RECOMMENDATION_TONES, reasonOf, reviewHref, statusOf, summarizeBulk, waitedDays } from "./final-bill-review-view";
+import { bulkTargets, canAct, canIssue, parseDial, periodOf, previousPeriod, RECOMMENDATION_HELP, RECOMMENDATION_TONES, reasonOf, reviewHref, statusOf, summarizeBulk, waitedDays } from "./final-bill-review-view";
 
 describe("final bill review view helpers", () => {
   it("defaults to last month, across a year end", () => {
@@ -58,5 +58,13 @@ describe("final bill review view helpers", () => {
     expect(reviewHref({ period: "2026-10" })).toBe("/collections/final-bills?period=2026-10");
     expect(reviewHref({ period: "2026-10", status: "pending", reason: undefined })).toBe("/collections/final-bills?period=2026-10&status=pending");
     expect(reviewHref({})).toBe("/collections/final-bills");
+  });
+});
+
+describe("needs_history", () => {
+  it("cannot be issued from the list and is summarised as not billed", () => {
+    expect(canIssue({ pending: { status: "pending" }, recommendation: "needs_history" })).toBe(false);
+    expect(canIssue({ pending: { status: "pending" }, recommendation: "ready" })).toBe(true);
+    expect(summarizeBulk([{ id: "1", label: "a", outcome: "not_billed" }])).toBe("0 issued, 1 not billed (closed as skipped)");
   });
 });

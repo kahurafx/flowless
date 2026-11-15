@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import type { ReviewRow } from "@/data/final-bill-review";
 import { formatWhen } from "@/lib/dates";
-import { bulkTargets, canAct, RECOMMENDATION_HELP, RECOMMENDATION_TONES, REVIEW_REASON_LABELS, summarizeBulk, waitedDays, type BulkItem, type ReviewReason } from "@/lib/final-bill-review-view";
+import { bulkTargets, canAct, canIssue, RECOMMENDATION_HELP, RECOMMENDATION_TONES, REVIEW_REASON_LABELS, summarizeBulk, waitedDays, type BulkItem, type ReviewReason } from "@/lib/final-bill-review-view";
 import { bulkDoneAction, issueFinalAction, issueStoredAction, skipFinalAction } from "./actions";
 
 interface Frame {
@@ -62,6 +62,7 @@ export function ReviewTable({ rows, frame }: { rows: ReviewRow[]; frame: Frame }
         try {
           const result = await issueStoredAction({ id });
           if (result.error !== null) out.push({ id, label, outcome: "failed", message: result.error });
+          else if (!result.data.replayed && result.data.documentId === null) out.push({ id, label, outcome: "not_billed" });
           else out.push({ id, label, outcome: result.data.replayed ? "replayed" : "issued" });
         } catch {
           out.push({ id, label, outcome: "failed", message: "The request did not complete; try this one again" });
@@ -97,7 +98,7 @@ export function ReviewTable({ rows, frame }: { rows: ReviewRow[]; frame: Frame }
             <ul className="grid gap-1 text-sm">
               {results.map((i) => (
                 <li key={i.id}>
-                  <span className="font-medium">{i.label}</span>: {i.outcome === "issued" ? "final bill issued" : i.outcome === "replayed" ? "was already issued" : `not issued. ${i.message ?? ""}`}
+                  <span className="font-medium">{i.label}</span>: {i.outcome === "issued" ? "final bill issued" : i.outcome === "replayed" ? "was already issued" : i.outcome === "not_billed" ? "not billed, closed as skipped (no reading history)" : `not issued. ${i.message ?? ""}`}
                 </li>
               ))}
             </ul>
@@ -198,7 +199,7 @@ export function ReviewTable({ rows, frame }: { rows: ReviewRow[]; frame: Frame }
                       <Button variant="ghost" size="sm" onClick={() => setOpen(r.eventId)} aria-label={`Details for account ${accountLabel(r)}`}>
                         Details
                       </Button>
-                      {frame.canRun && canAct(r) && r.pending && <IssueDialog row={r} />}
+                      {frame.canRun && canIssue(r) && r.pending && <IssueDialog row={r} />}
                       {frame.canRun && canAct(r) && r.pending && <SkipDialog row={r} />}
                     </div>
                   </TableCell>
@@ -407,7 +408,13 @@ function IssueDialog({ row }: { row: ReviewRow }) {
         setDial("");
         setRollover(false);
       }}
-      onSubmit={() => issueFinalAction({ id, dial, rollover })}
+      onSubmit={async () => {
+        const result = await issueFinalAction({ id, dial, rollover });
+        if (result.error === null && !result.data.replayed && result.data.documentId === null) {
+          return { error: "No final bill was created: Billing has no reading history for this account, so the item was closed as skipped." } as const;
+        }
+        return result;
+      }}
     >
       <div className="grid gap-2">
         <Label htmlFor={`dial-${id}`}>{row.dial === null ? "Final dial" : "Corrected dial (optional)"}</Label>

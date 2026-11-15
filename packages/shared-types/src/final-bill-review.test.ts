@@ -12,11 +12,15 @@ const base: FinalBillReviewFacts = {
   pendingClaim: false,
   reconnected: false,
   meterConsistencyOpen: false,
+  historyAvailable: true,
 };
 
 describe("finalBillRecommendation", () => {
   const cases: [string, Partial<FinalBillReviewFacts>, string][] = [
     ["a clean pending item is ready", {}, "ready"],
+    ["no reading history cannot be priced from the list", { historyAvailable: false }, "needs_history"],
+    ["a hold is named before the missing history", { historyAvailable: false, pendingReason: "held_bill" }, "check_hold"],
+    ["history does not matter once billed", { historyAvailable: false, pendingStatus: "issued" }, "already_billed"],
     ["issued item", { pendingStatus: "issued" }, "already_billed"],
     ["billed immediately (no queue item)", { pendingStatus: null, pendingReason: null, billed: true }, "already_billed"],
     ["a live bill wins over everything", { billed: true, openDispute: true, reconnected: true }, "already_billed"],
@@ -43,5 +47,6 @@ describe("finalBillRecommendation", () => {
   it("only ready rows are bulk issuable", () => {
     expect(isBulkIssuable("ready")).toBe(true);
     expect(isBulkIssuable("check_hold")).toBe(false);
+    expect(isBulkIssuable("needs_history")).toBe(false);
   });
 });

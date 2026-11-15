@@ -51,6 +51,11 @@ const field = (accountId: string, over: Partial<FieldDisconnectionInput> = {}) =
   asOwner((e, v) => recordFieldDisconnection(e, v, { id: randomUUID(), accountId, dial: 120, occurredAt: new Date(), reason: "Non-payment", readings: HISTORY, ...over }));
 
 let zoneId: string;
+/** Installs a customer meter with an earlier reading, so Billing has history to price a final bill from. */
+async function install(servicePointId: string) {
+  const meter = (await env.admin.metering.meters.register({ serial: `M-${randomUUID().slice(0, 8)}`, dialDigits: 5 })).meter;
+  await env.admin.metering.installations.install({ meterId: meter.id, servicePointId, installedAt: new Date(Date.now() - 70 * 86_400_000), initialReading: { value: 100 } });
+}
 async function account(over: { zoneId?: string } = {}) {
   const customer = await env.admin.accounts.customers.create({ type: "person", name: `Holder ${randomUUID().slice(0, 6)}` });
   const a = await env.admin.accounts.create({ customerId: customer.id, categoryId: env.categoryId });
@@ -74,6 +79,7 @@ beforeEach(async () => {
 describe("what the review shows per disconnection", () => {
   it("lists a pending item as ready, with account, service point, dial and arrears", async () => {
     const a = await account();
+    await install(a.servicePointId);
     const doc = await env.bill(a.accountId, previous);
     // Back-date the bill so it is overdue today (the admin role can; the app role cannot).
     await env.t.admin.execute(sql`update billing.document set issued_on = ${addDays(today, -60)}::date, due_on = ${addDays(today, -50)}::date where id = ${doc.id}`);
@@ -252,7 +258,18 @@ describe("filters, paging, licences and scope", () => {
     const result = await review();
     expect(result.checked).toEqual({ metering: false, inventory: false, workOrders: false });
     const row = result.rows.find((r) => r.eventId === id)!;
-    expect(row).toMatchObject({ meter: null, reading: null, readingStatus: "none", dial: 120, recommendation: "ready" });
+    expect(row).toMatchObject({ meter: null, reading: null, readingStatus: "none", dial: 120, recommendation: "needs_history" });
+  });
+
+  it("a row without reading history is needs_history, and issuing it as the web does closes it with no bill", async () => {
+    const a = await account(); // no meter installed
+    const id = randomUUID();
+    await field(a.accountId, { id, readings: [] });
+    const row = (await find(id))!;
+    expect(row).toMatchObject({ historyAvailable: false, recommendation: "needs_history" });
+    const result = await env.admin.billing.finalBills.issue({ id: row.pending!.id });
+    expect("documentId" in result ? result.documentId ?? null : null).toBeNull();
+    expect((await find(id))!).toMatchObject({ pending: { status: "skipped" }, bill: null, recommendation: "skipped" });
   });
 
   it("is not found without Collections, forbidden-or-empty across tenants, and honours the account scope (K-03)", async () => {

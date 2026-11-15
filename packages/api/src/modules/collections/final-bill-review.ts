@@ -10,7 +10,7 @@ import { regionalSetting } from "../../kernel/regional";
 import { accountRefsById, serviceCommandsBetween, serviceJobCommandId, servicePointsOf, type ServiceCommandFact, type Viewer } from "../accounts";
 import { finalBillFactsForEvents, overdueArrears, reconnectionCasesFor } from "../billing";
 import { consistencyKey, installedAtServicePoints, removedAtServicePoints } from "../inventory";
-import { readingById } from "../metering";
+import { installedMeters, readingById } from "../metering";
 import { todayOf } from "./common";
 import { exclusionsFor } from "./exclusions";
 
@@ -81,6 +81,8 @@ export interface FinalBillReviewRow {
   bill: { documentId: string; number: string; total: bigint; issuedAt: Date; reversed: boolean } | null;
   flags: { openDisputes: { id: string; reference: string }[]; openDisagreement: boolean; pendingClaim: boolean };
   reconnected: { at: Date; commandId: string; foundDial: number | null; finalDial: number | null; case: { id: string; status: "open" | "resolved" } | null } | null;
+  /** Billing can read reading history for this account (Metering licensed and a meter installed); without it an issue only sets a baseline and closes the item with no bill. */
+  historyAvailable: boolean;
   /** Null while Inventory is not licensed. */
   meter: { removed: { serial: string; removedAt: Date; status: string } | null; stillInstalled: string | null; consistencyOpen: boolean } | null;
   arrears: { balance: bigint; overdue: bigint };
@@ -173,6 +175,8 @@ async function buildRows(
     ? await openExceptionsByKey(tx, servicePointIds.flatMap((sp) => [consistencyKey("disconnected_meter_installed", sp), consistencyKey("custody_mismatch", sp)]))
     : null;
 
+  const metered = ctx.checked.metering ? new Set((await installedMeters(tx, servicePointIds)).map((m) => m.servicePointId)) : new Set<string>();
+
   const out: FinalBillReviewRow[] = [];
   for (const c of commands) {
     const fact = facts.get(c.id)!;
@@ -201,6 +205,7 @@ async function buildRows(
           consistencyOpen: !!sp && (consistency.has(consistencyKey("disconnected_meter_installed", sp)) || consistency.has(consistencyKey("custody_mismatch", sp))),
         }
       : null;
+    const historyAvailable = !!sp && metered.has(sp);
     const billedLive = !!fact.bill && !fact.bill.reversed;
     const recommendation = finalBillRecommendation({
       pendingStatus: pending?.status ?? null,
@@ -213,6 +218,7 @@ async function buildRows(
       pendingClaim: flags.pendingClaim,
       reconnected: !!reconnect,
       meterConsistencyOpen: meter?.consistencyOpen ?? false,
+      historyAvailable,
     });
     const owed = arrearsBy.get(c.accountId);
     out.push({
@@ -232,6 +238,7 @@ async function buildRows(
       bill: fact.bill ? { documentId: fact.bill.documentId, number: fact.bill.number, total: fact.bill.total, issuedAt: fact.bill.issuedAt, reversed: fact.bill.reversed } : null,
       flags,
       reconnected: reconnect ? { at: reconnect.occurredAt, commandId: reconnect.id, foundDial: reconnectCase?.foundDial ?? null, finalDial: reconnectCase?.finalDial ?? null, case: reconnectCase ? { id: reconnectCase.caseId, status: reconnectCase.status } : null } : null,
+      historyAvailable,
       meter,
       arrears: { balance: owed?.balance ?? 0n, overdue: owed ? owed.nativeOverdue + owed.importedBalance : 0n },
       recommendation,
