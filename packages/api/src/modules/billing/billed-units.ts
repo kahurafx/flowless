@@ -1,5 +1,6 @@
 import type { Transaction } from "@flowless/db";
 import { sql } from "drizzle-orm";
+import { inIds } from "../../kernel/report-builder";
 import { billedUnitsOver, type BilledLine, type BilledUnits } from "./billed-units-math";
 
 /*
@@ -14,7 +15,7 @@ export type BilledUnitsByAccount = BilledUnits;
 
 export async function billedUnitsByAccount(tx: Transaction, f: { from: string; to: string; accountIds?: readonly string[] }): Promise<BilledUnitsByAccount[]> {
   if (f.accountIds && f.accountIds.length === 0) return [];
-  const only = f.accountIds ? sql`and d.account_id = any(${sql.raw("array[")}${sql.join(f.accountIds.map((i) => sql`${i}::uuid`), sql`, `)}${sql.raw("]")})` : sql``;
+  const only = f.accountIds ? sql`and ${inIds(sql`d.account_id`, f.accountIds)}` : sql``;
   const rows = await tx.execute<{ account_id: string; line_type: string; quantity: string | null; f: string; t: string; est: boolean | null }>(sql`
     select d.account_id, l.line_type, l.quantity::text as quantity,
            coalesce(l.service_from, d.period_from)::text as f, coalesce(l.service_to, d.period_to)::text as t,
@@ -22,6 +23,7 @@ export async function billedUnitsByAccount(tx: Transaction, f: { from: string; t
       from billing.document d
       join billing.document_line l on l.organization_id = d.organization_id and l.document_id = d.id
      where d.kind in ('invoice', 'credit_note') and l.line_type in ('consumption', 'true_up')
+       and coalesce(l.calculation->>'code', '') <> 'CORR'
        and not exists (select 1 from billing.document r where r.organization_id = d.organization_id and r.reverses_document_id = d.id)
        and coalesce(l.service_from, d.period_from) <= ${f.to}::date and coalesce(l.service_to, d.period_to) >= ${f.from}::date ${only}`);
   const lines: BilledLine[] = rows.map((r) => ({

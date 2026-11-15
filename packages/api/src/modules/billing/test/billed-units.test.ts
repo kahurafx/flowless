@@ -1,4 +1,5 @@
 import { withTenant } from "@flowless/db";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { billedUnitsByAccount } from "../index";
 import { setupBillingEnv, type BillingEnv } from "./test-support";
@@ -36,6 +37,11 @@ describe("billedUnitsByAccount (R-01)", () => {
     await env.admin.billing.documents.void({ idempotencyKey: env.key("void"), documentId: result.document.id, reason: "test" });
     expect(await read("2025-02-01", "2025-02-28", [account])).toEqual([]);
     expect(await read("2025-02-01", "2025-02-28", [])).toEqual([]);
+  });
+
+  it("takes a whole DMA's accounts in one call (one bound parameter, not one per account)", async () => {
+    const ids = Array.from({ length: 70_000 }, () => randomUUID());
+    expect(await read("2025-02-01", "2025-02-28", ids)).toEqual([]);
   });
 
   it("is confined to the organization", async () => {
