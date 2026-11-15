@@ -241,4 +241,40 @@ describe("exception queue", () => {
     await raise(tenants.b.id, { title: "B's own" });
     expect((await as(owner).exceptions.list()).some((e) => e.title === "B's own")).toBe(false);
   });
+
+  // The summary page's aggregate (X-02, NF-24): same permission and scope as the list, counts only.
+  it("summary counts by type, owner and age, per day, within scope, and never across tenants", async () => {
+    const technician = await addMember(t, tenants.a.id, "technician");
+    await expect(as(technician).exceptions.summary()).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    await t.admin.delete(exception);
+    const scheme = await as(owner).hierarchy.createArea({ level: "scheme", code: "SMQ", name: "Summary scheme" });
+    const other = await as(owner).hierarchy.createArea({ level: "scheme", code: "SMO", name: "Other scheme" });
+    await raise(tenants.a.id, { areaId: scheme.id, dedupeKey: "s1", ownerUserId: clerk.userId });
+    await raise(tenants.a.id, { areaId: other.id, dedupeKey: "s2", type: "JOB_FAILURE", source: "kernel" });
+    await raise(tenants.a.id, { dedupeKey: "s3" });
+    const old = await raise(tenants.a.id, { areaId: scheme.id, dedupeKey: "s4", type: "REVENUE_CASE", source: "billing" });
+    await t.admin.execute(sql`update kernel.exception set raised_at = now() - interval '9 days' where id = ${old.id}`);
+    const done = await raise(tenants.a.id, { areaId: scheme.id, dedupeKey: "s5" });
+    await as(owner).exceptions.resolve({ id: done.id, note: "Done" });
+    await raise(tenants.b.id, { title: "B's own", dedupeKey: "bs" });
+
+    const all = await as(owner).exceptions.summary();
+    const total = (rows: typeof all.open) => rows.reduce((n, r) => n + r.count, 0);
+    expect(total(all.open)).toBe(4);
+    expect(all.open.filter((r) => r.bucket === "overdue")).toEqual([expect.objectContaining({ type: "REVENUE_CASE", source: "billing", count: 1 })]);
+    expect(all.open.find((r) => r.ownerUserId === clerk.userId)).toMatchObject({ type: "UNMATCHED_PAYMENT", count: 1 });
+    expect(all.days).toHaveLength(30);
+    expect(all.days.reduce((n, d) => n + d.raised, 0)).toBe(5);
+    expect(all.days.reduce((n, d) => n + d.resolved, 0)).toBe(1);
+
+    const limited = await addMember(t, tenants.a.id, "clerk");
+    await as(owner).access.setScope({ userId: limited.userId, areaIds: [scheme.id], routeIds: [] });
+    const seen = await as(limited).exceptions.summary();
+    // Only the three placed in the scheme (one overdue, one resolved); the other area's and the organization-wide ones are out.
+    expect(total(seen.open)).toBe(2);
+    expect(seen.open.some((r) => r.type === "JOB_FAILURE")).toBe(false);
+    expect(seen.days.reduce((n, d) => n + d.raised, 0)).toBe(3);
+    expect(seen.days.reduce((n, d) => n + d.resolved, 0)).toBe(1);
+  });
 });

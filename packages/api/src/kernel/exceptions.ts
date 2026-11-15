@@ -1,7 +1,7 @@
 import { exception, job, outboxEvent, type Transaction } from "@flowless/db";
-import { EXCEPTION_TYPES, type Scope } from "@flowless/shared-types";
+import { DEFAULT_AGE_THRESHOLDS, EXCEPTION_TYPES, type AgeBucket, type ExceptionItem, type ExceptionType, type Scope } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { permittedProcedure, router } from "../trpc";
 import { isForeignKeyViolation, isUniqueViolation } from "./pg-errors";
@@ -25,6 +25,7 @@ const columns = {
   resolutionNote: exception.resolutionNote,
 };
 
+const SUMMARY_DAYS = 30;
 const RETRYABLE = new Set(["JOB_FAILURE", "EVENT_FAILURE"]);
 
 /** Limited members see exceptions placed in their areas or routes (K-03); unplaced ones are organization-wide. */
@@ -79,6 +80,51 @@ export const exceptionsRouter = router({
         .limit(input.limit);
       return rows.map((r) => ({ ...r, retryable: RETRYABLE.has(r.type) && r.status !== "resolved" }));
     }),
+
+  /**
+   * Counts for the summary page (X-02, NF-24), within the member's scope (K-03): open and
+   * in-progress exceptions grouped by type, source, status, owner and age bucket (age from
+   * `raisedAt` at request time, the default thresholds as the grid uses), plus raised and
+   * resolved per UTC day for the last 30 days. Counts only, no titles or details.
+   */
+  summary: permittedProcedure("exceptions:read").query(async ({ ctx }) => {
+    const scope = inScope(await ctx.scope());
+    const asOf = new Date();
+    const asOfSql = sql`${asOf.toISOString()}::timestamptz`;
+    const ageDays = sql`floor(extract(epoch from (${asOfSql} - ${exception.raisedAt})) / 86400)`;
+    const bucket = sql<AgeBucket>`case when ${ageDays} >= ${DEFAULT_AGE_THRESHOLDS.overdueAfterDays} then 'overdue' when ${ageDays} >= ${DEFAULT_AGE_THRESHOLDS.ageingAfterDays} then 'ageing' else 'fresh' end`;
+    const open = await ctx.tx
+      .select({
+        type: exception.type,
+        source: exception.source,
+        status: exception.status,
+        ownerUserId: exception.ownerUserId,
+        bucket,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(exception)
+      .where(and(ne(exception.status, "resolved"), scope))
+      // By position: the bucket expression carries bind parameters, which Postgres will not match twice.
+      .groupBy(sql`1, 2, 3, 4, 5`);
+
+    const start = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate() - (SUMMARY_DAYS - 1)));
+    const dayOf = (column: typeof exception.raisedAt) => sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD')`;
+    const perDay = async (column: typeof exception.raisedAt, extra?: SQL) => {
+      const day = dayOf(column);
+      const rows = await ctx.tx
+        .select({ day, count: sql<number>`count(*)::int` })
+        .from(exception)
+        .where(and(gte(column, start), extra, scope))
+        .groupBy(day);
+      return new Map(rows.map((r) => [r.day, r.count]));
+    };
+    const [raised, resolved] = await Promise.all([perDay(exception.raisedAt), perDay(exception.resolvedAt, eq(exception.status, "resolved"))]);
+    const days = Array.from({ length: SUMMARY_DAYS }, (_, i) => {
+      const day = new Date(start.getTime() + i * 86_400_000).toISOString().slice(0, 10);
+      return { day, raised: raised.get(day) ?? 0, resolved: resolved.get(day) ?? 0 };
+    });
+    return { asOf, open: open.map((r) => ({ ...r, type: r.type as ExceptionType, source: r.source as ExceptionItem["source"] })), days };
+  }),
 
   /** Hands an exception to a member (or back to the team queue with null). */
   assign: permittedProcedure("exceptions:resolve")

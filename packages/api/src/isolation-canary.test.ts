@@ -727,6 +727,7 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "audit.list": () => [undefined, { limit: 500 }],
   "audit.verify": () => [undefined],
   "exceptions.list": () => [undefined, { view: "resolved" }],
+  "exceptions.summary": () => [undefined],
   "exceptions.assign": (b) => [{ id: b.exception, ownerUserId: null }],
   "exceptions.start": (b) => [{ id: b.exception }],
   "exceptions.resolve": (b) => [{ id: b.exception, note: "Resolved by A" }],
