@@ -120,7 +120,7 @@ describe("metering outcomes, snapshots and handovers", () => {
 
   it("limits a customer meter to no DMA and keeps handovers insert-only", async () => {
     await expect(asA((tx) => tx.insert(meter).values({ organizationId: org, serial: `K-${randomUUID()}`, dialDigits: 5, status: "in_stock", dmaId: randomUUID() }))).rejects.toMatchObject(pgError(/meter_customer_has_no_dma/));
-    const [bulk] = await asA((tx) => tx.insert(meter).values({ organizationId: org, serial: `B-${randomUUID()}`, dialDigits: 6, status: "in_stock", kind: "bulk", dmaId: randomUUID() }).returning());
+    const [bulk] = await asA((tx) => tx.insert(meter).values({ organizationId: org, serial: `B-${randomUUID()}`, dialDigits: 6, status: "in_stock", kind: "bulk", direction: "inlet", dmaId: randomUUID() }).returning());
     expect(bulk!.kind).toBe("bulk");
     const [h] = await asA((tx) => tx.insert(readingHandover).values({ organizationId: org, commandId: randomUUID(), reason: "succession", fromAccountId: randomUUID(), toAccountId: randomUUID(), servicePointId: randomUUID(), meterId: bulk!.id, effectiveDate: "2026-05-01" }).returning());
     await expect(asA((tx) => tx.update(readingHandover).set({ effectiveDate: "2026-06-01" }).where(sql`id = ${h!.id}`))).rejects.toMatchObject(pgError(/permission denied/));

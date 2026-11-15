@@ -17,7 +17,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { DISAGREEMENT_ORIGINS, DISAGREEMENT_PRIORITIES, DISAGREEMENT_REASONS, DISAGREEMENT_STEP_KINDS, ELIGIBILITY_REASONS, MAX_DIAL_DIGITS, METER_KINDS, METER_STATUSES, READING_OUTCOMES, MIN_DIAL_DIGITS, READING_PURPOSES, READING_QUALITIES, READING_SOURCES, READING_STATUSES } from "@flowless/shared-types";
+import { DISAGREEMENT_ORIGINS, DISAGREEMENT_PRIORITIES, DISAGREEMENT_REASONS, DISAGREEMENT_STEP_KINDS, ELIGIBILITY_REASONS, MAX_DIAL_DIGITS, METER_DIRECTIONS, METER_KINDS, METER_STATUSES, READING_OUTCOMES, MIN_DIAL_DIGITS, READING_PURPOSES, READING_QUALITIES, READING_SOURCES, READING_STATUSES } from "@flowless/shared-types";
 import { tenantPolicy } from "../tenant";
 import { organization } from "./auth";
 
@@ -65,6 +65,8 @@ export const meter = metering.table(
     kind: text("kind", { enum: METER_KINDS }).notNull().default("customer"),
     /** M-12: the DMA a bulk meter measures (an opaque kernel area id). */
     dmaId: uuid("dma_id"),
+    /** R-01: a bulk or master meter's flow direction (`inlet` or `outlet`); null for a customer meter. Fixed at registration. */
+    direction: text("direction", { enum: METER_DIRECTIONS }),
     /** The event that put the meter in this status; set with every status change (trigger). */
     statusEventId: uuid("status_event_id"),
     note: text("note").notNull().default(""),
@@ -77,6 +79,8 @@ export const meter = metering.table(
     check("meter_status_valid", oneOf(t.status, METER_STATUSES)),
     check("meter_kind_valid", oneOf(t.kind, METER_KINDS)),
     check("meter_customer_has_no_dma", sql`${t.kind} <> 'customer' or ${t.dmaId} is null`),
+    check("meter_direction_valid", sql`${t.direction} is null or ${oneOf(t.direction, METER_DIRECTIONS)}`),
+    check("meter_direction_only_supply", sql`(${t.kind} = 'customer') = (${t.direction} is null)`),
     check("meter_serial_present", sql`length(btrim(${t.serial})) > 0`),
     check("meter_dial_digits_valid", sql`${t.dialDigits} between ${sql.raw(String(MIN_DIAL_DIGITS))} and ${sql.raw(String(MAX_DIAL_DIGITS))}`),
     index("meter_status_idx").on(t.organizationId, t.status),

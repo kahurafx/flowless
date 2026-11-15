@@ -71,6 +71,10 @@ export function consumptionBetween(previous: number, value: number, digits: numb
 export const METER_KINDS = ["customer", "bulk", "master"] as const;
 export type MeterKind = (typeof METER_KINDS)[number];
 
+/** R-01: which way a bulk or master meter's flow runs. Net input to a DMA is the inlets minus the outlets (an outlet exports to a neighbouring DMA). A customer meter has none. */
+export const METER_DIRECTIONS = ["inlet", "outlet"] as const;
+export type MeterDirection = (typeof METER_DIRECTIONS)[number];
+
 /*
  * M-06 reading outcomes and dispositions. The lists are the billing engine's (`disposition.ts`,
  * which has no dependencies and so cannot import from here); a test in packages/api keeps the

@@ -680,6 +680,13 @@
       "when": 1794524344550,
       "tag": "0096_final_bill_pending_access",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1794719970802,
+      "tag": "0097_metering_meter_direction",
+      "breakpoints": true
     }
   ]
 }
