@@ -261,6 +261,30 @@ describe("filters, paging, licences and scope", () => {
     expect(row).toMatchObject({ meter: null, reading: null, readingStatus: "none", dial: 120, recommendation: "needs_history" });
   });
 
+  it("a ready metered row issues a real final bill when issued as the web does (id only); once the meter is removed Billing has no history and the row says so", async () => {
+    for (const remove of [false, true]) {
+      const a = await account();
+      const meter = (await env.admin.metering.meters.register({ serial: `M-${randomUUID().slice(0, 8)}`, dialDigits: 5 })).meter;
+      await env.admin.metering.installations.install({ meterId: meter.id, servicePointId: a.servicePointId, installedAt: new Date(Date.now() - 70 * 86_400_000), initialReading: { value: 100 } });
+      await env.admin.metering.readings.record({ meterId: meter.id, value: 110, readAt: new Date(Date.now() - 35 * 86_400_000), source: "technician" });
+      const id = randomUUID();
+      await field(a.accountId, { id, readings: [] });
+      // Billing reads the history through the meter installed now (`currentMeterOf`); a meter taken off after the visit leaves it none.
+      if (remove) await env.admin.metering.installations.remove({ meterId: meter.id, removedAt: new Date(), reason: "Removed after disconnection", finalReading: { value: 120 } });
+      const row = (await find(id))!;
+      expect({ remove, rec: row.recommendation }).toEqual({ remove, rec: remove ? "needs_history" : "ready" });
+      const result = await env.admin.billing.finalBills.issue({ id: row.pending!.id });
+      const documentId = "documentId" in result ? (result.documentId ?? null) : null;
+      if (remove) {
+        expect(documentId).toBeNull();
+        expect((await find(id))!).toMatchObject({ pending: { status: "skipped" }, recommendation: "skipped" });
+      } else {
+        expect(documentId).not.toBeNull();
+        expect((await find(id))!).toMatchObject({ pending: { status: "issued" }, recommendation: "already_billed" });
+      }
+    }
+  });
+
   it("a row without reading history is needs_history, and issuing it as the web does closes it with no bill", async () => {
     const a = await account(); // no meter installed
     const id = randomUUID();
