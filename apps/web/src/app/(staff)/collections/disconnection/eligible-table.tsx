@@ -9,6 +9,7 @@ import { MoneyText } from "@/components/money-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
@@ -176,6 +177,8 @@ export function EligibleTable({ rows, currency, locale, canManage, canRecord, wo
 function RecordDialog({ taskId, account }: { taskId: string; account: string }) {
   const [reason, setReason] = useState("");
   const [id, setId] = useState("");
+  const [dial, setDial] = useState("");
+  const [rollover, setRollover] = useState(false);
   return (
     <ActionDialog
       label="Record disconnection"
@@ -189,12 +192,23 @@ function RecordDialog({ taskId, account }: { taskId: string; account: string }) 
       onOpen={() => {
         setId(crypto.randomUUID());
         setReason("");
+        setDial("");
+        setRollover(false);
       }}
-      onSubmit={() => recordDisconnectionAction({ taskId, reason, id })}
+      onSubmit={() => recordDisconnectionAction({ taskId, reason, id, dial, rollover })}
     >
       <div className="grid gap-2">
         <Label htmlFor={`rec-${taskId}`}>Why the office is recording it</Label>
         <Textarea id={`rec-${taskId}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor={`dial-${taskId}`}>Final dial (metered accounts)</Label>
+        <Input id={`dial-${taskId}`} value={dial} onChange={(e) => setDial(e.target.value)} inputMode="numeric" className="max-w-40" autoComplete="off" />
+        <span className="text-xs text-muted-foreground">Bills the final reading with the disconnection. Left blank, the final bill waits in the pending queue for the office.</span>
+        <div className="flex items-center gap-2">
+          <Checkbox id={`roll-${taskId}`} checked={rollover} onCheckedChange={(v) => setRollover(v === true)} disabled={dial.trim() === ""} />
+          <Label htmlFor={`roll-${taskId}`}>The dial went round (rolled over)</Label>
+        </div>
       </div>
     </ActionDialog>
   );

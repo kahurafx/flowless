@@ -15,9 +15,23 @@ export async function raiseJobsAction(input: { taskIds: string[] }) {
   return runAction((api) => api.collections.disconnection.raiseJobs({ taskIds: input.taskIds }));
 }
 
-export async function recordDisconnectionAction(input: { taskId: string; reason: string; id: string }) {
+/** A dial typed in a form: blank is "none", otherwise whole digits (B-12). */
+function dialOf(text: string): { dial?: number } | { error: string } {
+  const t = text.trim();
+  if (t === "") return {};
+  if (!/^\d{1,15}$/.test(t)) return { error: "The dial is whole digits only" };
+  return { dial: Number(t) };
+}
+
+export async function recordDisconnectionAction(input: { taskId: string; reason: string; id: string; dial: string; rollover: boolean }) {
   if (!input.reason.trim()) return { error: "Say why the office is recording it" } as const;
-  return runAction((api) => api.collections.disconnection.recordManual({ taskId: input.taskId, reason: input.reason.trim(), id: input.id }).then((r) => ({ requestId: r.requestId })));
+  const dial = dialOf(input.dial);
+  if ("error" in dial) return dial;
+  return runAction((api) =>
+    api.collections.disconnection
+      .recordManual({ taskId: input.taskId, reason: input.reason.trim(), id: input.id, ...dial, ...(dial.dial !== undefined && input.rollover ? { rollover: true } : {}) })
+      .then((r) => ({ requestId: r.requestId, finalBill: r.finalBill })),
+  );
 }
 
 /** The whole list as CSV text for the browser to save. Reading changes nothing. */
@@ -39,9 +53,11 @@ export async function raiseReconnectionAction(input: { accountNumber: string; no
 }
 
 /** The office reconnects the account itself (no visit needed). */
-export async function recordReconnectionAction(input: { accountNumber: string; reason: string; id: string }) {
+export async function recordReconnectionAction(input: { accountNumber: string; reason: string; id: string; dial: string }) {
   if (!input.reason.trim()) return { error: "Say why the office is recording it" } as const;
+  const dial = dialOf(input.dial);
+  if ("error" in dial) return dial;
   const accountId = await accountIdOf(input.accountNumber);
   if (!accountId) return { error: "No account with that number" } as const;
-  return runAction((api) => api.collections.reconnection.recordManual({ accountId, reason: input.reason.trim(), id: input.id }).then((r) => ({ requestId: r.requestId })));
+  return runAction((api) => api.collections.reconnection.recordManual({ accountId, reason: input.reason.trim(), id: input.id, ...dial }).then((r) => ({ requestId: r.requestId })));
 }
