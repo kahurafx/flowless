@@ -31,5 +31,15 @@ export const GIS_WORK_KINDS: readonly WorkKindDef[] = [
     gis: "creates",
     selfRaise: true,
   }),
+  // Bulk capture sweeps of a DMA (area jobs): a parent per DMA split into one part per technician (`workOrders.createBulk`).
+  ...(
+    [
+      ["capture_nodes", "Capture nodes", "Technicians walk the zone and capture every valve, hydrant, meter and junction."],
+      ["capture_structures", "Capture structures", "Technicians walk the zone and capture every chamber, vault and manhole."],
+      ["capture_pipes", "Capture pipes", "Technicians draw pipes between nodes that are already on the map. Post the captured nodes first."],
+    ] as const
+  ).map(([key, label, hint]) =>
+    defineWorkKind({ key, module: "gis", label, target: "area", review: "required", tier: "basic", gis: "creates", bulk: { hint } }),
+  ),
   defineWorkKind({ key: "asset_update", module: "gis", label: "Correct or replace an asset record", target: "asset", review: "required", tier: "basic", gis: "edits", selfRaise: true }),
 ];

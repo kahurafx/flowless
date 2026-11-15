@@ -800,6 +800,16 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
     { id: randomUUID(), workOrderId: b.workOrder, body: "A's note" },
     { id: b.comment, workOrderId: b.workOrder, body: "A's note" },
   ],
+  "workOrders.bulkPreview": (b) => [
+    { kind: "inspection_general", areaId: b.gis.dma.id },
+    { kind: "capture_nodes", areaId: b.gis.dma.id, assigneeIds: [b.member] },
+    { kind: "capture_nodes", areaId: b.scheme },
+  ],
+  "workOrders.createBulk": (b) => [
+    { id: randomUUID(), kind: "capture_nodes", areaId: b.gis.dma.id, title: "In B's DMA" },
+    { id: randomUUID(), kind: "capture_nodes", areaId: b.scheme, title: "In B's scheme" },
+    { id: b.workOrder, kind: "capture_nodes", areaId: b.gis.dma.id, title: "B's id" },
+  ],
   "workOrders.crews.list": () => [undefined, { includeArchived: true }],
   "workOrders.crews.create": () => [{ name: "A's crew" }],
   "workOrders.crews.rename": (b) => [{ id: b.crew, name: "Renamed by A" }],

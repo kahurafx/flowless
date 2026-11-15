@@ -1,5 +1,6 @@
 import type { WorkRegistry } from "../../kernel/work";
 import { router } from "../../trpc";
+import { bulkProcedures } from "./bulk";
 import { contentProcedures } from "./contents";
 import { crewsRouter } from "./crews";
 import { lifecycleProcedures } from "./lifecycle";
@@ -16,6 +17,7 @@ export function createWorkOrdersRouter(work: WorkRegistry) {
     ...readProcedures(p),
     ...lifecycleProcedures(p),
     ...contentProcedures(p),
+    ...bulkProcedures(p),
     crews: crewsRouter(p),
   });
 }
