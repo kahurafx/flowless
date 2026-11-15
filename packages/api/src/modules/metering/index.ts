@@ -63,6 +63,10 @@ export { meteringReports } from "./reports";
 export { installedMeters, meterBySerial, type InstalledMeter } from "./installed";
 export { changeFromJob, installFromJob, removeOnDisconnection } from "./work-jobs";
 
+// Phase 11 NRW (R-01, M-12): what a DMA's bulk meters measured in a window, inlets minus outlets; which DMAs have bulk meters.
+export { bulkInflow, dmasWithBulkMeters, type BulkInflow, type BulkMeterInflow, type DmaWithBulkMeters } from "./inflow";
+export { inflowOver, netInflow, INFLOW_FLAGS, type InflowFlag, type InflowResult } from "./inflow-math";
+
 // Phase 9 P4: customer readings and disagreements (U-01, M-03, M-11, D-02).
 export { accountsWithOpenDisagreement, disagreementOfAnyReading, customerOutcomes, type CustomerReadingOutcome } from "./disagreement";
 export { compareReadings, type Comparison, type ComparisonInput, type DisagreementConfig } from "./disagreement-math";
