@@ -355,10 +355,10 @@ export const POLICY_SPECS: Record<string, PolicySpec> = {
   [POLICY_KEYS.nrwLoss]: {
     key: POLICY_KEYS.nrwLoss,
     title: "Loss assumptions",
-    description: "Percentages assumed for apparent losses that nothing measures (R-02). Left at zero or empty, the component is shown as unavailable.",
+    description: "Percentages assumed for apparent losses that nothing measures (R-02). Left empty, a component is shown as unavailable on the water balance and never counted as zero; typing 0 states a zero.",
     fields: [
-      { path: "meterUnderRegistrationPercent", label: "Meter under-registration, percent of billed metered consumption", kind: "number", min: 0, max: 100, hint: "0: not assumed." },
-      { path: "dataHandlingErrorPercent", label: "Data-handling error, percent of billed consumption", kind: "number", min: 0, max: 100, nullable: true, hint: "Empty: not assumed." },
+      { path: "meterUnderRegistrationPercent", label: "Meter under-registration, percent of billed actual consumption", kind: "number", min: 0, max: 100, nullable: true, hint: "Empty: not set. 0: an explicit zero." },
+      { path: "dataHandlingErrorPercent", label: "Data-handling error, percent of billed authorised consumption", kind: "number", min: 0, max: 100, nullable: true, hint: "Empty: not set. 0: an explicit zero." },
     ],
   },
   [POLICY_KEYS.nrwWindows]: {
@@ -670,8 +670,19 @@ export function assumedFromForm(rows: readonly AssumedRow[]): FormResult<{ units
   return problems.length ? { ok: false, problems } : { ok: true, value: { unitsPerMonth } };
 }
 
+/** How each loss assumption stands, in words: "not set" (the component is unavailable) is never confused with a stated zero (R-02). */
+export function lossAssumptionStates(value: unknown): { label: string; set: boolean; text: string }[] {
+  const one = (label: string, path: string) => {
+    const v = getPath(value, path);
+    if (typeof v !== "number") return { label, set: false, text: "Not set: shown as unavailable on the water balance" };
+    return { label, set: true, text: v === 0 ? "0 percent: an explicit zero" : `${v} percent` };
+  };
+  return [one("Meter under-registration", "meterUnderRegistrationPercent"), one("Data-handling error", "dataHandlingErrorPercent")];
+}
+
 /** A short line for the version history. */
 export function summarizePolicy(key: string, value: unknown): string {
+  if (key === POLICY_KEYS.nrwLoss) return lossAssumptionStates(value).map((s) => `${s.label.toLowerCase()}: ${s.set ? s.text.split(":")[0] : "not set"}`).join("; ");
   if (key === POLICY_KEYS.nrwAssumed) {
     const n = assumedToForm(value).length;
     return n ? `${n} categor${n === 1 ? "y" : "ies"} assumed` : "Nothing assumed";
