@@ -15,7 +15,9 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { searchAccountsAction } from "@/app/(staff)/accounts/actions";
-import { navFor } from "./nav";
+import { NAV_GROUPS, navFor } from "./nav";
+
+const GROUP_LABEL = new Map(NAV_GROUPS.map((g) => [g.id, g.label]));
 
 /** ⌘K / Ctrl+K: jump anywhere, find an account by number or name (NF-40). */
 export function CommandPalette({
@@ -86,9 +88,10 @@ export function CommandPalette({
           <CommandEmpty>Nothing matches.</CommandEmpty>
           <CommandGroup heading="Go to">
             {navFor(entitlements, permissions).map((item) => (
-              <CommandItem key={item.href} onSelect={() => go(item.href)}>
+              <CommandItem key={item.href} value={`${item.label} ${GROUP_LABEL.get(item.group) ?? ""}`} onSelect={() => go(item.href)}>
                 <item.icon />
                 {item.label}
+                <CommandShortcut>{GROUP_LABEL.get(item.group)}</CommandShortcut>
               </CommandItem>
             ))}
           </CommandGroup>
