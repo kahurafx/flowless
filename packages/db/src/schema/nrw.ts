@@ -1,0 +1,77 @@
+import { sql } from "drizzle-orm";
+import { type AnyPgColumn, check, foreignKey, index, integer, jsonb, numeric, pgSchema, text, timestamp, unique, uuid, date } from "drizzle-orm/pg-core";
+import { NRW_BALANCE_STATUSES, NRW_TRIGGERS } from "@flowless/shared-types";
+import { tenantPolicy } from "../tenant";
+import { organization } from "./auth";
+import { area } from "./kernel";
+
+/**
+ * The NRW module (R-01): the DMA water balance.
+ *
+ * - `balance_run`: insert-only snapshot of one DMA's water balance over one window (dates inclusive, organization time zone). A
+ *   recomputation with the same inputs (`inputs_hash`) is not a new row; different inputs append another. Volumes are
+ *   `numeric(20,3)` (units, three decimals, the scale of Metering's readings); the percent and the coverage share are ratios.
+ *   `nrw_volume` and `nrw_percent` are null when the balance is `incomplete`. A negative NRW is `negative`, stored as it came out.
+ *   `flags` are reason codes (`NRW_BALANCE_FLAGS`); `inputs` keeps what the figures came from (bulk meters, settings versions,
+ *   per-category assumed units) so a figure can be explained later. The loss breakdown (R-02) will be a separate insert-only table
+ *   that points at a run.
+ * The DMA id is a kernel area id; account and user ids are opaque: NRW reads no other module's tables.
+ */
+export const nrw = pgSchema("nrw");
+
+const organizationId = () =>
+  uuid("organization_id")
+    .notNull()
+    .references(() => organization.id);
+
+const oneOf = (column: AnyPgColumn, values: readonly string[]) => sql`${column} in (${sql.raw(values.map((v) => `'${v}'`).join(", "))})`;
+const volume = (name: string) => numeric(name, { precision: 20, scale: 3 });
+
+export const balanceRun = nrw.table(
+  "balance_run",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    dmaId: uuid("dma_id").notNull(),
+    windowFrom: date("window_from", { mode: "string" }).notNull(),
+    windowTo: date("window_to", { mode: "string" }).notNull(),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Null for the scheduled job. */
+    computedByUserId: uuid("computed_by_user_id"),
+    trigger: text("trigger", { enum: NRW_TRIGGERS }).notNull(),
+    /** SHA-256 over the canonical inputs and the engine version: the same hash for the same DMA and window is the same run. */
+    inputsHash: text("inputs_hash").notNull(),
+    engineVersion: integer("engine_version").notNull(),
+    systemInputInlet: volume("system_input_inlet").notNull(),
+    systemInputOutlet: volume("system_input_outlet").notNull(),
+    netInput: volume("net_input").notNull(),
+    billedMeteredActual: volume("billed_metered_actual").notNull(),
+    billedEstimated: volume("billed_estimated").notNull(),
+    billedAssumed: volume("billed_assumed").notNull(),
+    billedAuthorisedTotal: volume("billed_authorised_total").notNull(),
+    nrwVolume: volume("nrw_volume"),
+    /** Percent of net input, four decimals (12.3456); null when it cannot be computed. */
+    nrwPercent: numeric("nrw_percent", { precision: 12, scale: 4 }),
+    /** Share (0 to 1, four decimals) of the DMA's accounts with an actual bill spanning the whole window. */
+    coverageShare: numeric("coverage_share", { precision: 7, scale: 4 }),
+    accountsTotal: integer("accounts_total").notNull(),
+    accountsWithActualSpan: integer("accounts_with_actual_span").notNull(),
+    accountsAssumed: integer("accounts_assumed").notNull(),
+    status: text("status", { enum: NRW_BALANCE_STATUSES }).notNull(),
+    flags: jsonb("flags").notNull(),
+    inputs: jsonb("inputs").notNull(),
+  },
+  (t) => [
+    unique("balance_run_organization_id_id_unique").on(t.organizationId, t.id),
+    unique("balance_run_inputs_unique").on(t.organizationId, t.dmaId, t.windowFrom, t.windowTo, t.inputsHash),
+    foreignKey({ name: "balance_run_dma_fk", columns: [t.organizationId, t.dmaId], foreignColumns: [area.organizationId, area.id] }),
+    index("balance_run_dma_idx").on(t.organizationId, t.dmaId, t.windowTo, t.computedAt),
+    check("balance_run_status_valid", oneOf(t.status, NRW_BALANCE_STATUSES)),
+    check("balance_run_trigger_valid", oneOf(t.trigger, NRW_TRIGGERS)),
+    check("balance_run_window_valid", sql`${t.windowTo} >= ${t.windowFrom}`),
+    check("balance_run_volumes_valid", sql`${t.systemInputInlet} >= 0 and ${t.systemInputOutlet} >= 0 and ${t.billedMeteredActual} >= 0 and ${t.billedEstimated} >= 0 and ${t.billedAssumed} >= 0`),
+    check("balance_run_percent_needs_volume", sql`${t.nrwPercent} is null or ${t.nrwVolume} is not null`),
+    check("balance_run_coverage_valid", sql`${t.coverageShare} is null or ${t.coverageShare} between 0 and 1`),
+    tenantPolicy(t.organizationId),
+  ],
+);

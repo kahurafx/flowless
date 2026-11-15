@@ -687,6 +687,20 @@
       "when": 1794719970802,
       "tag": "0097_metering_meter_direction",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1794727529052,
+      "tag": "0098_nrw_balance",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1794727615581,
+      "tag": "0099_nrw_access",
+      "breakpoints": true
     }
   ]
 }

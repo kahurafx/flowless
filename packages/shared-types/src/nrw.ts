@@ -1,0 +1,33 @@
+/**
+ * NRW vocabulary (R-01), shared by the API, the database check constraints and the web.
+ *
+ * A water balance is a snapshot per DMA and window. `ok`: complete and trusted; `low_coverage`: computed but fewer accounts than the
+ * organization's minimum share have an actual bill spanning the window (the percent is shown, flagged); `incomplete`: the inflow or
+ * the billing side is missing, so there is no percent; `negative`: billed consumption exceeds the net input (never clamped).
+ */
+export const NRW_BALANCE_STATUSES = ["ok", "low_coverage", "incomplete", "negative"] as const;
+export type NrwBalanceStatus = (typeof NRW_BALANCE_STATUSES)[number];
+
+/** Why a balance is not plain `ok`, or what the reader should know about it. A balance carries any number of them. */
+export const NRW_BALANCE_FLAGS = [
+  "no_bulk_meter",
+  "no_inlet",
+  "bulk_incomplete",
+  "bulk_stale",
+  "bulk_no_actual_reading",
+  "unconfirmed_drop",
+  "negative_balance",
+  "low_coverage",
+  "no_accounts",
+  "billing_unlicensed",
+  "estimated_billing",
+  "assumed_consumption",
+  "category_without_assumption",
+  "unknown_assumed_category",
+  "multi_dma_account",
+  "zero_net_input",
+] as const;
+export type NrwBalanceFlag = (typeof NRW_BALANCE_FLAGS)[number];
+
+export const NRW_TRIGGERS = ["manual", "schedule"] as const;
+export type NrwTrigger = (typeof NRW_TRIGGERS)[number];
