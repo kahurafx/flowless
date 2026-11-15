@@ -25,6 +25,7 @@ export const NRW_BALANCE_FLAGS = [
   "category_without_assumption",
   "unknown_assumed_category",
   "multi_dma_account",
+  "metered_account_unbilled",
   "zero_net_input",
 ] as const;
 export type NrwBalanceFlag = (typeof NRW_BALANCE_FLAGS)[number];
