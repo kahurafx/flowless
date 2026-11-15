@@ -12,6 +12,7 @@ import { runJobs } from "./kernel/jobs";
 import { sweepDataQuality, sweepStaleAccounts } from "./modules/accounts";
 import { sweepLowStock, sweepMeterConsistency } from "./modules/inventory";
 import { scheduleCollections } from "./modules/collections";
+import { scheduleNrw } from "./modules/nrw";
 import { sweepProviderPolling } from "./modules/payments";
 import { sweepOverdueWorkOrders } from "./modules/work-orders";
 import { newSessionToken } from "./modules/portal/secrets";
@@ -182,6 +183,7 @@ describe("module combination matrix", () => {
       await expect(sweepLowStock(t.app)).resolves.toBeTypeOf("number");
       await expect(sweepMeterConsistency(t.app)).resolves.toBeTypeOf("number");
       await expect(scheduleCollections(t.app)).resolves.toBeTypeOf("number");
+      await expect(scheduleNrw(t.app)).resolves.toBeTypeOf("number");
     });
   }
 });

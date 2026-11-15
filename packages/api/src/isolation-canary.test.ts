@@ -51,6 +51,8 @@ interface Canary {
   inventory: { item: string; store: string; holder: string; movement: string; unit: string; serial: string; serialItem: string; crew: string; consumption: string; jobId: string };
   /** Tenant B's run, task with its events, commitment with installments and events (Phase 10 N4). */
   collections: { run: string; task: string; account: string; commitment: string; request: string; writeOff: string; dispute: string };
+  /** Tenant B's DMA and its stored water balance (Phase 11 R-01). */
+  nrw: { dma: string; run: string };
   /** Tenant B's meters, installation and readings, through the Metering API (Phase 5 P5-1a). */
   metering: { meter: string; spare: string; servicePoint: string; installation: string; reading: string; flagged: string; attempt: string; snapshot: string; route: string; handover: string; disagreement: string };
 }
@@ -122,7 +124,7 @@ let bIdentifiers: Set<string>;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 /** Schemas holding tenant tables: the kernel and every module schema. */
-const TENANT_SCHEMAS = ["kernel", "gis", "work_orders", "accounts", "tariffs", "billing", "metering", "payments", "communications", "migration", "portal", "inventory", "collections"];
+const TENANT_SCHEMAS = ["kernel", "gis", "work_orders", "accounts", "tariffs", "billing", "metering", "payments", "communications", "migration", "portal", "inventory", "collections", "nrw"];
 
 async function tenantTables(): Promise<{ schema: string; table: string }[]> {
   const rows = await t.admin.execute<{ table_schema: string; table_name: string }>(sql`
@@ -227,6 +229,7 @@ async function seedB(): Promise<Canary> {
   const portal = await seedPortal(accounts.customer, billing.account, payments.allocated);
   const inventory = await seedInventory();
   const collections = await seedCollections();
+  const nrw = await seedNrw();
   const [notification] = await asB.notifications.list();
   return {
     scheme: scheme.id,
@@ -248,9 +251,19 @@ async function seedB(): Promise<Canary> {
     portal,
     inventory,
     collections,
+    nrw,
     integrations,
     ...seeded,
   };
+}
+
+/** Tenant B's DMA and one stored water balance (Phase 11 R-01). */
+async function seedNrw(): Promise<Canary["nrw"]> {
+  const org = tenants.b.id;
+  const [dma, run] = [randomUUID(), randomUUID()];
+  await t.admin.execute(sql`insert into kernel.area (id, organization_id, level, code, name) values (${dma}, ${org}, 'dma', ${`NRW-${dma.slice(0, 6)}`}, ${`${MARK} dma`})`);
+  await t.admin.execute(sql`insert into nrw.balance_run (id, organization_id, dma_id, window_from, window_to, trigger, inputs_hash, engine_version, system_input_inlet, system_input_outlet, net_input, billed_metered_actual, billed_estimated, billed_assumed, billed_authorised_total, nrw_volume, nrw_percent, coverage_share, accounts_total, accounts_with_actual_span, accounts_assumed, status, flags, inputs) values (${run}, ${org}, ${dma}, '2025-01-01', '2025-01-31', 'manual', 'canary', 1, 100, 0, 100, 60, 0, 0, 60, 40, 40, 1, 3, 3, 0, 'ok', '[]'::jsonb, ${JSON.stringify({ note: `${MARK} inputs` })}::jsonb)`);
+  return { dma, run };
 }
 
 /** Tenant B's collections rows: one of every table (Phase 10 N4). */
@@ -1140,6 +1153,10 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "communications.providers.rotateCallbackSecret": () => [{ provider: "fake", reason: "A tries" }],
   "communications.fallback.list": () => [undefined, { limit: 5 }, { route: "print", state: "all" }, { route: "portal", state: "resolved" }],
   // Phase 9 P2. Staff procedures aimed at B's ids; the customer-side ones are called here with a staff session (they must refuse it) and, as a customer, in the customer-scope canary below.
+  "nrw.balance.list": (b) => [undefined, { dmaId: b.nrw.dma }, { from: "2025-01-01", to: "2025-01-31", status: "ok" }],
+  "nrw.balance.get": (b) => [{ id: b.nrw.run }],
+  "nrw.balance.history": (b) => [{ dmaId: b.nrw.dma }],
+  "nrw.balance.compute": (b) => [{ dmaId: b.nrw.dma, from: "2025-01-01", to: "2025-01-31" }],
   "collections.tasks.list": (b) => [undefined, { accountId: b.collections.account }, { open: true, action: "collector_task", stageKey: "canary", limit: 5 }, { unassigned: true }],
   "collections.tasks.get": (b) => [{ id: b.collections.task }],
   "collections.tasks.assign": (b) => [{ id: b.collections.task, assigneeUserId: b.member }],
@@ -1395,7 +1412,7 @@ describe("isolation canary", () => {
     // Tables only the worker or Flowless fill, or that B's seed has no reason to touch.
     expect(empty.filter((table) => !["kernel.approval_decision", "kernel.consumer_receipt"].includes(table))).toEqual([]);
     // Every gis, work_orders, accounts (including the command log and the checklist) , tariffs and billing, metering, payments communications and migration table is covered ("the canary covers every table").
-    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(136);
+    expect(Object.keys(await snapshotB()).filter((table) => !table.startsWith("kernel.")).length).toBe(137);
   });
 
   it("returns no tenant B identifier from any endpoint, and changes nothing of B's", async () => {
