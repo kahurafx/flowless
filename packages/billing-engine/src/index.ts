@@ -1,4 +1,4 @@
-export { balance, billedConsumption, lastActual, liveDocs, newAccount, totalConsumption } from "./account";
+export { balance, billedConsumption, billedUnits, lastActual, liveDocs, newAccount, totalConsumption } from "./account";
 export { billReading, correctPeriod, finalBill, postPayment, reconnect, voidDocument } from "./engine";
 export type { DisconnectInput, ReadingInput, ReconnectInput } from "./engine";
 export { DEFAULT_OUTCOME_MAPPING, DISPOSITIONS, READING_OUTCOMES, dispositionFor } from "./disposition";

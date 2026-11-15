@@ -1,4 +1,4 @@
-import { balance, billedConsumption, lastActual, liveDocs } from "./account";
+import { balance, billedConsumption, billedUnits, lastActual, liveDocs } from "./account";
 import { dispositionFor, type Disposition, type OutcomeMapping, type ReadingOutcome } from "./disposition";
 import { estimateUnits, usageHistory } from "./estimate";
 import { assertWhole, sum } from "./money";
@@ -37,6 +37,11 @@ export interface DisconnectInput {
   /** The disconnection event's key: a repeat posts nothing (S-10). */
   key: string;
   rollover?: boolean;
+  /**
+   * Months of the span before the final month with no document in which the account was not in a billing status (before
+   * activation, dormant, disconnected, terminated): they get no standing line. The final month always bills in full (B-12).
+   */
+  noStandingMonths?: ReadonlySet<Period>;
 }
 
 const line = (
@@ -66,6 +71,8 @@ interface IssueOptions extends ReadingInput {
   /** Bill the standing charge only (M-06 standing only, B-05 none). */
   standingOnly?: boolean;
   fee?: bigint;
+  /** Gap months that get no standing line (see `DisconnectInput.noStandingMonths`). */
+  noStandingMonths?: ReadonlySet<Period>;
 }
 
 function issue(a: Account, tariffs: readonly TariffVersion[], period: Period, o: IssueOptions): Result {
@@ -151,6 +158,7 @@ function issue(a: Account, tariffs: readonly TariffVersion[], period: Period, o:
   // Standing charges: this month's, plus any earlier month of the span that was never billed.
   for (let i = lp + 1; i <= p; i++) {
     if (i !== p && liveDocs(a).some((d) => periodIndex(d.period) === i)) continue;
+    if (i !== p && o.noStandingMonths?.has(periodFromIndex(i))) continue;
     const ti = tariffAt(tariffs, i);
     if (!ti) return held(a, "MISSING_TARIFF", "No tariff in force for part of the span; held", period);
     lines.push(line("STANDING", "Standing charge and meter rent", ti.standing, periodFromIndex(i), periodFromIndex(i), 0, [ti.id]));
@@ -242,7 +250,9 @@ export function voidDocument(a: Account, docId: number): Result {
 
 /**
  * Re-price the actual reading of `period` after the baseline or an earlier reading changed (S-6). Posts one
- * typed CORR line for the difference against what is billed in the span; a second call finds none (B-14).
+ * typed CORR line for the difference against what is billed in the span; a second call finds none (B-14). The line also
+ * carries the signed unit delta, so the units billed in the span add up to the corrected reading's units. A correction whose
+ * money difference is zero posts nothing, so its units are not recorded (only possible when a band has a zero rate).
  */
 export function correctPeriod(a: Account, tariffs: readonly TariffVersion[], period: Period): Result {
   const p = periodIndex(period);
@@ -264,7 +274,8 @@ export function correctPeriod(a: Account, tariffs: readonly TariffVersion[], per
     id: a.seq + 1,
     period,
     type: "correction",
-    lines: [line("CORR", "Reading correction", diff, periodFromIndex(lp + 1), period, 0, c.versions)],
+    // The CORR line carries the signed unit delta (new units of the span minus the units billed in it), so billed units follow a corrected reading.
+    lines: [line("CORR", "Reading correction", diff, periodFromIndex(lp + 1), period, u - billedUnits(a, lp, p), c.versions)],
     total: diff,
     final: false,
     voided: false,
@@ -278,7 +289,7 @@ export function correctPeriod(a: Account, tariffs: readonly TariffVersion[], per
  */
 export function finalBill(a: Account, tariffs: readonly TariffVersion[], period: Period, input: DisconnectInput): Result {
   if (a.keys.includes(input.key)) return { account: a, outcome: { kind: "duplicate" } };
-  const r = issue(a, tariffs, period, { dial: input.dial, rollover: input.rollover, final: true, fee: input.fee });
+  const r = issue(a, tariffs, period, { dial: input.dial, rollover: input.rollover, final: true, fee: input.fee, ...(input.noStandingMonths ? { noStandingMonths: input.noStandingMonths } : {}) });
   if (r.outcome.kind === "held") return r;
   return { account: { ...r.account, status: "DISCONNECTED", keys: [...r.account.keys, input.key] }, outcome: r.outcome };
 }

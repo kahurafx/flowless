@@ -33,6 +33,19 @@ export function billedConsumption(a: Account, lo: number, hi: number): Line[] {
     .filter((l) => CONSUMPTION_CODES.includes(l.code));
 }
 
+/**
+ * Consumption units on live documents for periods lo < p <= hi, signed: a correction line (CORR) carries its unit delta.
+ * Under tier scaling `by_period` the actual line holds the span's whole units and a TRUEUP line credits the estimates in
+ * money only, so when the span has a TRUEUP line the estimated units are not counted again. Under scaling `none` the actual
+ * line is the remainder and the estimates stand. This is the one definition of "units billed" that the API's NRW read
+ * (`billed-units-math.ts`) follows.
+ */
+export function billedUnits(a: Account, lo: number, hi: number): number {
+  const lines = billedConsumption(a, lo, hi);
+  const trued = lines.some((l) => l.code === "TRUEUP");
+  return lines.reduce((s, l) => (l.code === "TRUEUP" || (trued && l.code === "USAGE_EST") ? s : s + l.units), 0);
+}
+
 /** All consumption charged on live documents. */
 export function totalConsumption(a: Account): bigint {
   return sum(
