@@ -88,6 +88,7 @@ export const exceptionTypeLabel: Record<ExceptionType, string> = {
   NRW_NEGATIVE_BALANCE: "Negative water balance",
   NRW_NO_BULK_METER: "DMA without a bulk meter",
   NRW_LOW_COVERAGE: "Low billing coverage",
+  NRW_NEGATIVE_REAL_LOSS: "Loss assumptions exceed NRW",
   UNMATCHED_PAYMENT: "Unmatched payment",
   UNDELIVERED_MESSAGE: "Undelivered message",
   STALE_ACTIVATION: "Stale activation",

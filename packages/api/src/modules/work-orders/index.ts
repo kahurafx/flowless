@@ -28,6 +28,8 @@ export { sweepOverdueWorkOrders } from "./sla";
 export { WORK_ORDER_KINDS, disconnectionCapture, disputeInspectionCapture, illegalConnectionCapture, meterChangeCapture, meterInstallationCapture, reconnectionCapture } from "./kinds";
 // I-05: what a job is about (its primary asset), for Inventory's material charge.
 export { jobSubject, type JobSubject } from "./job-subject";
+// R-02: jobs of given kinds in a window, as context for the NRW loss components.
+export { jobsOfKinds, type JobFact } from "./job-reads";
 export { WORK_ORDER_BRANCH_PREFIX } from "./link/branch-guard";
 export { raiseWorkOrder, type RaiseWorkOrder } from "./raise";
 export { disconnectionCompleted, reconnectionCompleted, meterChangeCompleted, meterInstallationCompleted, workOrderAssigned, workOrderCompleted, workOrderCreated, workOrderStatusChanged, type WorkOrderCompleted } from "./events";

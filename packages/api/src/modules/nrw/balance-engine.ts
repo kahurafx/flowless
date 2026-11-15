@@ -13,7 +13,7 @@ import type { NrwBalanceFlag, NrwBalanceStatus } from "@flowless/shared-types";
  * integers (four decimals), rounded half away from zero with BigInt, so no float touches a volume.
  */
 
-export const ENGINE_VERSION = 1;
+export const ENGINE_VERSION = 2;
 
 export const toMilli = (units: number) => Math.round(units * 1000);
 

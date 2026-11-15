@@ -27,8 +27,24 @@ export const NRW_BALANCE_FLAGS = [
   "multi_dma_account",
   "metered_account_unbilled",
   "zero_net_input",
+  "negative_real_loss",
 ] as const;
 export type NrwBalanceFlag = (typeof NRW_BALANCE_FLAGS)[number];
 
 export const NRW_TRIGGERS = ["manual", "schedule"] as const;
 export type NrwTrigger = (typeof NRW_TRIGGERS)[number];
+
+/**
+ * The loss breakdown under the NRW figure (R-02, IWA style). Apparent losses are what reached customers or the books without being
+ * billed (unauthorised use, meters reading low, data errors, readings never billed); real losses are the physical remainder.
+ * A component the data cannot support is `unavailable` (volume null), never 0.
+ */
+export const NRW_LOSS_CATEGORIES = ["apparent", "real"] as const;
+export type NrwLossCategory = (typeof NRW_LOSS_CATEGORIES)[number];
+
+export const NRW_LOSS_CODES = ["unauthorised_consumption", "meter_inaccuracy", "data_handling", "unbilled_metered", "real_losses"] as const;
+export type NrwLossCode = (typeof NRW_LOSS_CODES)[number];
+
+/** `measured`: counted from records; `estimated`: derived from records with a stated method; `assumed`: the organization's own percentage; `unavailable`: no data. */
+export const NRW_LOSS_STATUSES = ["measured", "estimated", "assumed", "unavailable"] as const;
+export type NrwLossStatus = (typeof NRW_LOSS_STATUSES)[number];

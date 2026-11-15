@@ -1,4 +1,4 @@
-import { balanceRun } from "@flowless/db/schema/nrw";
+import { balanceRun, lossComponent } from "@flowless/db/schema/nrw";
 import { scopeCovers, todayIn, type NrwTrigger, type Scope } from "@flowless/shared-types";
 import { and, desc, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -8,12 +8,14 @@ import { readSetting } from "../../kernel/config-store";
 import { loadEntitlements } from "../../kernel/entitlement-store";
 import { regionalSetting } from "../../kernel/regional";
 import { dmaMembership } from "../accounts";
-import { billedUnitsByAccount } from "../billing";
+import { billedUnitsByAccount, revenueCasesInWindow } from "../billing";
 import { bulkInflow, dmasWithBulkMeters, installedMeters, supplyMeterPoints } from "../metering";
 import { categoriesById, categoryIdsByCode } from "../tariffs";
+import { jobsOfKinds } from "../work-orders";
 import { computeBalance, ENGINE_VERSION, formatMilli, formatScaled4, type EngineAccount, type EngineBilled, type EngineBulkMeter, type EngineInput } from "./balance-engine";
 import { balanceComputed } from "./events";
-import { nrwAssumedConsumptionSetting, nrwCoverageSetting, nrwWindowsSetting } from "./settings";
+import { computeLosses, LOSS_ENGINE_VERSION, type LossInput } from "./loss-engine";
+import { nrwAssumedConsumptionSetting, nrwCoverageSetting, nrwLossAssumptionsSetting, nrwWindowsSetting } from "./settings";
 
 /*
  * Computing the water balance of DMAs (R-01). Gathers the three published reads, builds the pure engine's input, and appends a
@@ -64,9 +66,11 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
   const window = req.from && req.to ? { from: req.from, to: req.to } : defaultWindow(today, windows.defaultDays);
   const assumed = (await readSetting(tx, nrwAssumedConsumptionSetting)).value;
   const coverage = (await readSetting(tx, nrwCoverageSetting)).value;
+  const lossAssumptions = (await readSetting(tx, nrwLossAssumptionsSetting)).value;
   const licensed = new Set(await loadEntitlements(tx));
   const billingLicensed = licensed.has("billing");
   const tariffsLicensed = licensed.has("tariffs");
+  const workOrdersLicensed = licensed.has("work-orders");
 
   // The DMAs, and the accounts in them.
   const membership = await dmaMembership(tx);
@@ -106,6 +110,13 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
   const knownCodes = tariffsLicensed ? new Set((await categoryIdsByCode(tx, organizationId, codes)).keys()) : new Set<string>();
   const unknownAssumedCodes = codes.filter((c) => !knownCodes.has(c)).sort();
 
+  // Revenue-protection cases (R-02): every account placed in a wanted DMA, whether or not it bills consumption now (a terminated
+  // account that kept consuming is exactly such a case).
+  const dmasOfAccount = new Map<string, Set<string>>();
+  for (const m of membership) dmasOfAccount.set(m.accountId, (dmasOfAccount.get(m.accountId) ?? new Set()).add(m.dmaId));
+  const caseAccountIds = [...new Set(membership.filter((m) => wantedSet.has(m.dmaId)).map((m) => m.accountId))];
+  const allCases = billingLicensed ? await revenueCasesInWindow(tx, { from: window.from, to: window.to, timeZone, accountIds: caseAccountIds }) : null;
+
   const names = await areasById(tx, wanted);
   const balances: ComputedBalance[] = [];
   for (const dmaId of wanted) {
@@ -128,9 +139,52 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
         billed: billedBy.get(accountId) ?? null,
       }));
 
+    // Loss components (R-02): the same window, the same DMA.
+    const dmaPoints = membership.filter((m) => m.dmaId === dmaId);
+    const pointIds = new Set(dmaPoints.map((m) => m.servicePointId));
+    const dmaAccounts = new Set(dmaPoints.map((m) => m.accountId));
+    let ambiguousCases = 0;
+    const dmaCases =
+      allCases === null
+        ? null
+        : allCases
+            .filter((c) => {
+              if (c.servicePointId) return pointIds.has(c.servicePointId);
+              if (!dmaAccounts.has(c.accountId)) return false;
+              if ((dmasOfAccount.get(c.accountId)?.size ?? 1) > 1) {
+                ambiguousCases += 1; // no service point on the case and the account spans DMAs: attributing it would double count
+                return false;
+              }
+              return true;
+            })
+            .map((c) => ({ caseId: c.caseId, assessedUnits: c.assessedUnits }));
+    let leakJobs: number | null = null;
+    let inspectionFindings: number | null = null;
+    if (workOrdersLicensed) {
+      leakJobs = (await jobsOfKinds(tx, { kinds: ["leak"], from: window.from, to: window.to, timeZone, placedOn: [dmaId] })).length;
+      const points = [...pointIds].sort();
+      inspectionFindings = points.length
+        ? (await jobsOfKinds(tx, { kinds: ["illegal_connection"], from: window.from, to: window.to, timeZone, assetIds: points, completedOnly: true })).filter((j) => j.finding !== null && j.finding !== "none").length
+        : 0;
+    }
+
     const input: EngineInput = { window, bulkMeters, billingLicensed, accounts, assumedPerMonth, unknownAssumedCodes, minimumShare: coverage.minimumShare };
     const figures = computeBalance(input);
-    const inputsHash = createHash("sha256").update(JSON.stringify({ engine: ENGINE_VERSION, input })).digest("hex");
+    const lossInput: LossInput = {
+      nrwVolume: figures.nrwVolume,
+      billedMeteredActual: figures.billedMeteredActual,
+      billedAuthorisedTotal: figures.billedAuthorisedTotal,
+      billingLicensed,
+      meterUnderRegistrationPercent: lossAssumptions.meterUnderRegistrationPercent,
+      dataHandlingErrorPercent: lossAssumptions.dataHandlingErrorPercent,
+      cases: dmaCases,
+      inspectionFindings,
+      leakJobs,
+      meteredUnbilledAccounts: accounts.filter((a) => a.metered && !(a.billed && (a.billed.actualDays > 0 || a.billed.estimatedDays > 0))).length,
+    };
+    const losses = computeLosses(lossInput);
+    const flags = losses.negativeReal ? [...figures.flags, "negative_real_loss" as const].sort() : figures.flags;
+    const inputsHash = createHash("sha256").update(JSON.stringify({ engine: ENGINE_VERSION, lossEngine: LOSS_ENGINE_VERSION, input, lossInput })).digest("hex");
     const inputs = {
       engineVersion: ENGINE_VERSION,
       bulkMeters: flow.meters.map((m) => ({ meterId: m.meterId, serial: m.serial, direction: m.direction, installed: m.installed, volume: m.volume, coveredDays: m.coveredDays, spanFrom: m.spanFrom, spanTo: m.spanTo, flags: m.flags })),
@@ -140,6 +194,8 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
       assumedByCategory: figures.assumedByCategory,
       unknownAssumedCodes,
       accountsConsidered: accounts.length,
+      lossAssumptions,
+      ambiguousCases,
     };
     const values = {
       organizationId,
@@ -164,11 +220,14 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
       accountsWithActualSpan: figures.accountsWithActualSpan,
       accountsAssumed: figures.accountsAssumed,
       status: figures.status,
-      flags: figures.flags,
+      flags,
       inputs,
     };
     const [inserted] = await tx.insert(balanceRun).values(values).onConflictDoNothing().returning();
     if (inserted) {
+      await tx.insert(lossComponent).values(
+        losses.components.map((c) => ({ organizationId, balanceRunId: inserted.id, code: c.code, category: c.category, volume: c.volume === null ? null : formatMilli(c.volume), status: c.status, source: c.source, detail: c.detail })),
+      );
       await env.audit({
         action: "nrw.balance_compute",
         subjectType: "balance_run",
@@ -187,7 +246,7 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
         nrwVolume: inserted.nrwVolume,
         nrwPercent: inserted.nrwPercent,
         coverageShare: inserted.coverageShare,
-        flags: figures.flags,
+        flags,
       });
       balances.push({ run: inserted, replayed: false });
     } else {

@@ -1,4 +1,4 @@
-import { balanceRun } from "@flowless/db/schema/nrw";
+import { balanceRun, lossComponent } from "@flowless/db/schema/nrw";
 import { NRW_BALANCE_STATUSES, scopeCovers, type Scope } from "@flowless/shared-types";
 import type { Transaction } from "@flowless/db";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
@@ -81,6 +81,50 @@ export function present(row: BalanceRunRow, dmaName: string): PresentedBalance {
   };
 }
 
+/** The first engine version that writes loss components (R-02); an older run has none and says so. */
+export const FIRST_LOSS_ENGINE = 2;
+
+export interface PresentedComponent {
+  code: string;
+  category: string;
+  /** Null exactly when `status` is `unavailable`: no data is never 0. Only the real-loss remainder can be negative. */
+  volume: string | null;
+  status: string;
+  source: string;
+  detail: unknown;
+}
+
+const COMPONENT_ORDER = ["unauthorised_consumption", "meter_inaccuracy", "data_handling", "unbilled_metered", "real_losses"];
+
+export async function componentsFor(tx: Transaction, runIds: readonly string[]): Promise<Map<string, PresentedComponent[]>> {
+  const out = new Map<string, PresentedComponent[]>();
+  if (runIds.length === 0) return out;
+  const rows = await tx.select().from(lossComponent).where(inArray(lossComponent.balanceRunId, [...runIds]));
+  for (const r of rows) {
+    const list = out.get(r.balanceRunId) ?? [];
+    list.push({ code: r.code, category: r.category, volume: r.volume, status: r.status, source: r.source, detail: r.detail });
+    out.set(r.balanceRunId, list);
+  }
+  for (const list of out.values()) list.sort((a, b) => COMPONENT_ORDER.indexOf(a.code) - COMPONENT_ORDER.indexOf(b.code));
+  return out;
+}
+
+const milli = (v: string) => Math.round(Number(v) * 1000);
+const fromMilli = (m: number) => `${m < 0 ? "-" : ""}${Math.floor(Math.abs(m) / 1000)}.${String(Math.abs(m) % 1000).padStart(3, "0")}`;
+
+/** Totals of the available apparent components and the real-loss remainder; null when the run has none of that. */
+export function lossTotals(components: readonly PresentedComponent[] | undefined) {
+  if (!components || components.length === 0) return { apparentVolume: null, realVolume: null, apparentUnavailable: [] as string[] };
+  const apparent = components.filter((c) => c.category === "apparent");
+  const available = apparent.filter((c) => c.volume !== null);
+  const real = components.find((c) => c.category === "real");
+  return {
+    apparentVolume: available.length ? fromMilli(available.reduce((s, c) => s + milli(c.volume!), 0)) : null,
+    realVolume: real?.volume ?? null,
+    apparentUnavailable: apparent.filter((c) => c.volume === null).map((c) => c.code),
+  };
+}
+
 async function namesOf(tx: Transaction, rows: readonly BalanceRunRow[]) {
   const areas = await areasById(tx, rows.map((r) => r.dmaId));
   return (id: string) => areas.get(id)?.name ?? "DMA";
@@ -104,11 +148,30 @@ export async function balanceById(tx: Transaction, scope: Scope, id: string) {
   const [row] = await tx.select().from(balanceRun).where(eq(balanceRun.id, id));
   if (!row || !covers(scope, row.dmaId)) return null;
   const name = await namesOf(tx, [row]);
-  return { ...present(row, name(row.dmaId)), inputs: row.inputs as unknown, engineVersion: row.engineVersion, inputsHash: row.inputsHash, computedByUserId: row.computedByUserId };
+  const components = row.engineVersion >= FIRST_LOSS_ENGINE ? ((await componentsFor(tx, [row.id])).get(row.id) ?? []) : [];
+  return {
+    ...present(row, name(row.dmaId)),
+    inputs: row.inputs as unknown,
+    engineVersion: row.engineVersion,
+    inputsHash: row.inputsHash,
+    computedByUserId: row.computedByUserId,
+    /** False for a run of an engine before the loss breakdown existed: recompute the window to get one. */
+    componentsComputed: row.engineVersion >= FIRST_LOSS_ENGINE,
+    components,
+  };
+}
+
+/** The loss components of one stored balance (same scope rule as `balanceById`), or null. */
+export async function componentsById(tx: Transaction, scope: Scope, id: string) {
+  const [row] = await tx.select().from(balanceRun).where(eq(balanceRun.id, id));
+  if (!row || !covers(scope, row.dmaId)) return null;
+  const computed = row.engineVersion >= FIRST_LOSS_ENGINE;
+  const components = computed ? ((await componentsFor(tx, [row.id])).get(row.id) ?? []) : [];
+  return { runId: row.id, dmaId: row.dmaId, status: row.status, nrwVolume: row.nrwVolume, computed, components, ...lossTotals(components) };
 }
 
 /** A DMA's balances over time: one per window (the newest computation of it), newest window first. */
-export async function balanceHistory(tx: Transaction, scope: Scope, f: z.infer<typeof historyInput>): Promise<PresentedBalance[]> {
+export async function balanceHistory(tx: Transaction, scope: Scope, f: z.infer<typeof historyInput>) {
   if (!covers(scope, f.dmaId)) return [];
   const rows = await tx
     .selectDistinctOn([balanceRun.windowTo, balanceRun.windowFrom])
@@ -117,5 +180,6 @@ export async function balanceHistory(tx: Transaction, scope: Scope, f: z.infer<t
     .orderBy(desc(balanceRun.windowTo), desc(balanceRun.windowFrom), desc(balanceRun.computedAt))
     .limit(f.limit);
   const name = await namesOf(tx, rows);
-  return rows.map((r) => present(r, name(r.dmaId)));
+  const comps = await componentsFor(tx, rows.map((r) => r.id));
+  return rows.map((r) => ({ ...present(r, name(r.dmaId)), ...lossTotals(comps.get(r.id)) }));
 }

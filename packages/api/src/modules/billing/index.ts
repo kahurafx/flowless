@@ -43,6 +43,7 @@ export { listPending as listFinalBillsPending, pendingForEvent as finalBillPendi
 export { correctionPath, correctionSettings, graceEnd, isLargeDeviation, renderTemplate } from "./correction-policy";
 export { proposeCorrection, postCorrection } from "./corrections";
 export { openCase, revenueProtectionSetting } from "./cases";
+export { NRW_CASE_KINDS, revenueCasesInWindow, type RevenueCaseFact } from "./case-reads";
 export { correctionApproval, CORRECTION_APPROVAL_KIND } from "./approvals";
 // X-01: the registered reports, for tests.
 export { billingReports } from "./reports";

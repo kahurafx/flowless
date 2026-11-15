@@ -8,8 +8,14 @@ describe("NRW settings (R-01, R-02)", () => {
     }
     expect(nrwCoverageSetting.default.minimumShare).toBe(0.8);
     expect(nrwAssumedConsumptionSetting.default.unitsPerMonth).toEqual({});
-    expect(nrwLossAssumptionsSetting.default).toEqual({ meterUnderRegistrationPercent: 0, dataHandlingErrorPercent: null });
+    expect(nrwLossAssumptionsSetting.default).toEqual({ meterUnderRegistrationPercent: null, dataHandlingErrorPercent: null });
     expect(nrwWindowsSetting.default.defaultDays).toBeNull();
+  });
+
+  it("tells not set (null) from an explicit zero, and still reads a stored 0", () => {
+    expect(nrwLossAssumptionsSetting.schema.parse({ meterUnderRegistrationPercent: 0 }).meterUnderRegistrationPercent).toBe(0);
+    expect(nrwLossAssumptionsSetting.schema.parse({ meterUnderRegistrationPercent: null }).meterUnderRegistrationPercent).toBeNull();
+    expect(nrwLossAssumptionsSetting.schema.parse({ dataHandlingErrorPercent: 0 }).dataHandlingErrorPercent).toBe(0);
   });
 
   it("rejects out-of-range values", () => {

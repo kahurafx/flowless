@@ -701,6 +701,20 @@
       "when": 1794727615581,
       "tag": "0099_nrw_access",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1794731384387,
+      "tag": "0100_nrw_loss_component",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1794731398040,
+      "tag": "0101_nrw_loss_component_access",
+      "breakpoints": true
     }
   ]
 }

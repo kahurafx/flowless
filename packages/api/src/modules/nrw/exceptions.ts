@@ -15,6 +15,7 @@ import { nrwScheduleSetting } from "./settings";
  *   NRW_BULK_READING_MISSING  a bulk meter's reading is past the due date of Metering's `bulkSchedule`        key nrw:bulk_missing:<meter>
  *   NRW_NEGATIVE_BALANCE      the DMA's latest balance has billed consumption above its net input            key nrw:negative:<dma>
  *   NRW_LOW_COVERAGE          the DMA's latest balance is below the minimum coverage                          key nrw:low_coverage:<dma>
+ *   NRW_NEGATIVE_REAL_LOSS    the DMA's latest balance has apparent-loss assumptions above its NRW volume (real loss would be < 0)   key nrw:negative_real:<dma>
  *   NRW_NO_BULK_METER         a DMA with accounts has no bulk meter installed (informational: no balance is possible)   key nrw:no_bulk:<dma>
  * The owner is the member chosen in `nrw.schedule` (none: they wait in the team queue until someone takes them). There is no severity column on exceptions; the
  * no-bulk-meter one is informational by its wording and its place at the bottom of the age order (it is raised last and never repeats).
@@ -24,6 +25,7 @@ const PREFIX = "nrw:";
 export const bulkMissingKey = (meterId: string) => `${PREFIX}bulk_missing:${meterId}`;
 export const negativeKey = (dmaId: string) => `${PREFIX}negative:${dmaId}`;
 export const lowCoverageKey = (dmaId: string) => `${PREFIX}low_coverage:${dmaId}`;
+export const negativeRealKey = (dmaId: string) => `${PREFIX}negative_real:${dmaId}`;
 export const noBulkKey = (dmaId: string) => `${PREFIX}no_bulk:${dmaId}`;
 
 interface Want {
@@ -48,7 +50,7 @@ export async function syncNrwExceptions(env: ActionEnv, today: string): Promise<
 
   // Latest balance per DMA (by window, then by when it was computed): a manual run of an older window does not decide.
   const latest = await tx
-    .selectDistinctOn([balanceRun.dmaId], { dmaId: balanceRun.dmaId, status: balanceRun.status, windowFrom: balanceRun.windowFrom, windowTo: balanceRun.windowTo, nrwPercent: balanceRun.nrwPercent, coverageShare: balanceRun.coverageShare, nrwVolume: balanceRun.nrwVolume })
+    .selectDistinctOn([balanceRun.dmaId], { dmaId: balanceRun.dmaId, status: balanceRun.status, windowFrom: balanceRun.windowFrom, windowTo: balanceRun.windowTo, nrwPercent: balanceRun.nrwPercent, coverageShare: balanceRun.coverageShare, nrwVolume: balanceRun.nrwVolume, flags: balanceRun.flags })
     .from(balanceRun)
     .orderBy(asc(balanceRun.dmaId), desc(balanceRun.windowTo), desc(balanceRun.computedAt));
 
@@ -69,6 +71,16 @@ export async function syncNrwExceptions(env: ActionEnv, today: string): Promise<
         type: "NRW_NEGATIVE_BALANCE",
         title: `Negative water balance: ${nameOf(l.dmaId)}`,
         detail: `Billed and assumed consumption exceed the water measured into ${nameOf(l.dmaId)} by ${l.nrwVolume?.replace("-", "")} units (${window}). Check the bulk meters (under-reading, a missing outlet) and the bills (estimates, a wrongly attributed account).`,
+        subject: { kind: "dma", ref: nameOf(l.dmaId) },
+        areaId: l.dmaId,
+      });
+    }
+    if (Array.isArray(l.flags) && l.flags.includes("negative_real_loss")) {
+      wants.set(negativeRealKey(l.dmaId), {
+        key: negativeRealKey(l.dmaId),
+        type: "NRW_NEGATIVE_REAL_LOSS",
+        title: `Loss assumptions exceed NRW: ${nameOf(l.dmaId)}`,
+        detail: `The apparent losses taken from cases and assumed percentages in ${nameOf(l.dmaId)} (${window}) are larger than its whole non-revenue water (${l.nrwVolume} units), which would leave real losses below zero. Review the loss assumptions in the NRW settings and the cases' assessed units.`,
         subject: { kind: "dma", ref: nameOf(l.dmaId) },
         areaId: l.dmaId,
       });

@@ -8,11 +8,11 @@ import { regionalSetting } from "../../kernel/regional";
 import { moduleProcedure, router } from "../../trpc";
 import { computeBalances } from "./balance";
 import { syncNrwExceptions } from "./exceptions";
-import { balanceById, balanceHistory, computeInput, covers, historyInput, latestBalances, listInput, present } from "./queries";
+import { balanceById, balanceHistory, componentsById, componentsFor, computeInput, covers, historyInput, latestBalances, listInput, present } from "./queries";
 
 /**
  * The NRW router (R-01), mounted at `nrw`. Licence first, then the permission:
- * - `nrw:read`: `balance.list` (the latest balance of each DMA), `balance.get`, `balance.history`.
+ * - `nrw:read`: `balance.list` (the latest balance of each DMA), `balance.get` (with its loss components), `balance.components`, `balance.history` (with the apparent and real totals).
  * - `nrw:run`: `balance.compute` (one DMA or all; stores a balance only when its inputs changed).
  * A limited member (K-03) sees and computes only the DMAs their area scope covers; a route-only scope covers none.
  */
@@ -27,6 +27,12 @@ export const nrwRouter = router({
 
     get: read.input(z.object({ id: z.uuid() })).query(async ({ ctx, input }) => {
       const found = await balanceById(ctx.tx, await ctx.scope(), input.id);
+      if (!found) throw new TRPCError({ code: "NOT_FOUND", message: "Water balance not found" });
+      return found;
+    }),
+
+    components: read.input(z.object({ id: z.uuid() })).query(async ({ ctx, input }) => {
+      const found = await componentsById(ctx.tx, await ctx.scope(), input.id);
       if (!found) throw new TRPCError({ code: "NOT_FOUND", message: "Water balance not found" });
       return found;
     }),
@@ -53,7 +59,8 @@ export const nrwRouter = router({
       const timeZone = (await readSetting(ctx.tx, regionalSetting)).value.timeZone;
       await syncNrwExceptions(env, todayIn(timeZone));
       const names = await areasById(ctx.tx, done.balances.map((b) => b.run.dmaId));
-      return { window: done.window, balances: done.balances.map((b) => ({ ...present(b.run, names.get(b.run.dmaId)?.name ?? "DMA"), replayed: b.replayed })) };
+      const comps = await componentsFor(ctx.tx, done.balances.map((b) => b.run.id));
+      return { window: done.window, balances: done.balances.map((b) => ({ ...present(b.run, names.get(b.run.dmaId)?.name ?? "DMA"), replayed: b.replayed, components: comps.get(b.run.id) ?? [] })) };
     }),
   }),
 });

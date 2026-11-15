@@ -13,6 +13,7 @@ export { computeBalance, ENGINE_VERSION, formatMilli, formatScaled4, type Balanc
 export { balanceComputed } from "./events";
 export { computeJob, scheduleNrw } from "./jobs";
 export { syncNrwExceptions } from "./exceptions";
+export { computeLosses, LOSS_ENGINE_VERSION, percentOf, type LossFigures, type LossInput } from "./loss-engine";
 export {
   nrwAssumedConsumptionSchema,
   nrwAssumedConsumptionSetting,

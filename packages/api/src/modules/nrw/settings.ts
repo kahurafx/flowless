@@ -41,11 +41,12 @@ export const nrwCoverageSetting = defineSetting({
 
 /**
  * R-02: loss components that no data can measure are assumptions the organization states. Meter under-registration is a percent
- * of billed metered consumption (0 = not assumed, so the component is unavailable); data-handling error is a percent of billed
- * consumption (null = not assumed).
+ * of billed actual consumption; data-handling error is a percent of billed authorised consumption. For both, null = not set (the
+ * component is unavailable) and 0 = an explicit zero (the component is assumed, with no volume). A stored 0 of the first version
+ * (which meant "not assumed") was moved to null by migration 0101.
  */
 export const nrwLossAssumptionsSchema = z.object({
-  meterUnderRegistrationPercent: z.number().min(0).max(100).default(0),
+  meterUnderRegistrationPercent: z.number().min(0).max(100).nullable().default(null),
   dataHandlingErrorPercent: z.number().min(0).max(100).nullable().default(null),
 });
 export type NrwLossAssumptions = z.infer<typeof nrwLossAssumptionsSchema>;
@@ -54,9 +55,9 @@ export const nrwLossAssumptionsSetting = defineSetting({
   key: "nrw.lossAssumptions",
   module: "nrw",
   label: "Loss assumptions",
-  description: "Percentages the organization assumes for apparent losses that nothing measures: meter under-registration and data-handling error. Left at zero or empty, those components are shown as unavailable.",
+  description: "Percentages the organization assumes for apparent losses that nothing measures: meter under-registration and data-handling error. Left empty, a component is shown as unavailable; 0 is a stated zero.",
   schema: nrwLossAssumptionsSchema,
-  default: { meterUnderRegistrationPercent: 0, dataHandlingErrorPercent: null },
+  default: { meterUnderRegistrationPercent: null, dataHandlingErrorPercent: null },
 });
 
 /** The length in days of the window a balance covers when the caller names none (null: the calendar month before today). */

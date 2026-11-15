@@ -55,6 +55,7 @@ export const EXCEPTION_TYPES = [
   "NRW_NEGATIVE_BALANCE",
   "NRW_NO_BULK_METER",
   "NRW_LOW_COVERAGE",
+  "NRW_NEGATIVE_REAL_LOSS",
 ] as const;
 export type ExceptionType = (typeof EXCEPTION_TYPES)[number];
 
