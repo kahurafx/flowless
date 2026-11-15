@@ -41,7 +41,7 @@ export function TracePanel({
     <div className="grid gap-4">
       <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Trace">
         {MODES.map((m) => (
-          <Button key={m.mode} variant={mode === m.mode ? "default" : "outline"} aria-pressed={mode === m.mode} onClick={() => onMode(m.mode)} className="px-1.5">
+          <Button key={m.mode} variant={mode === m.mode ? "default" : "outline"} aria-pressed={mode === m.mode} onClick={() => onMode(m.mode)} className="px-1 text-xs">
             {m.label}
           </Button>
         ))}

@@ -1,7 +1,7 @@
 "use client";
 
 import { PIPE_MATERIALS, type AssetCondition, type PipeMaterial } from "@flowless/shared-types";
-import { ClipboardCheckIcon, MoveIcon, PencilIcon, ToggleLeftIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ClipboardCheckIcon, MoveIcon, PencilIcon, ToggleLeftIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ActionDialog } from "@/components/action-dialog";
@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { ConnectionDto, NodeDto, PipeDto, StructureDto } from "@/data/gis";
 import { formatWhen } from "@/lib/dates";
+import { assetActions } from "./map-view";
 import { deleteAsset, deleteImpact, recordCondition, recordValveOperation, updateNode, updatePipe } from "./actions";
 import { conditionOptions } from "./create-dialogs";
 import { CONDITION_HEX, conditionLabel, materialLabel, NODE_TYPE_SINGULAR } from "./map-config";
@@ -68,6 +69,7 @@ export function AssetPanel(props: Props) {
   if (selection.kind === "node") {
     const node = nodes.find((n) => n.id === selection.id);
     if (!node) return <Gone onClear={props.onClear} />;
+    const act = assetActions({ kind: "node", nodeType: node.type, writable: props.writable, canLog: props.canLog, canDelete: props.canDelete });
     return (
       <Shell title={node.name} subtitle={NODE_TYPE_SINGULAR[node.type]} onClear={props.onClear}>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
@@ -81,16 +83,16 @@ export function AssetPanel(props: Props) {
           </Row>
         </dl>
         <div className="flex flex-wrap gap-2">
-          {props.canLog && <Inspect assetId={node.id} current={node.condition} {...props} />}
-          {props.canLog && node.type === "valve" && <Operate valve={node} {...props} />}
-          {props.writable && <EditNode node={node} branch={props.branch} />}
-          {props.writable && (
+          {act.inspect && <Inspect assetId={node.id} current={node.condition} branch={props.branch} jobId={props.jobId} />}
+          {act.operate && <Operate valve={node} branch={props.branch} jobId={props.jobId} />}
+          {act.edit && <EditNode node={node} branch={props.branch} />}
+          {act.move && (
             <Button variant="outline" onClick={() => props.onMove(node.id)}>
               <MoveIcon />
               Move
             </Button>
           )}
-          {props.writable && props.canDelete && <Remove kind="node" id={node.id} versionId={node.versionId} name={node.name} branch={props.branch} onDone={props.onClear} />}
+          {act.remove && <Remove kind="node" id={node.id} versionId={node.versionId} name={node.name} branch={props.branch} onDone={props.onClear} />}
         </div>
       </Shell>
     );
@@ -99,6 +101,7 @@ export function AssetPanel(props: Props) {
   if (selection.kind === "pipe") {
     const pipe = pipes.find((p) => p.id === selection.id);
     if (!pipe) return <Gone onClear={props.onClear} />;
+    const act = assetActions({ kind: "pipe", writable: props.writable, canLog: props.canLog, canDelete: props.canDelete });
     const ends = [pipe.fromNodeId, pipe.toNodeId].map((id) => nodes.find((n) => n.id === id)?.name ?? "A node");
     return (
       <Shell title={`${pipe.diameterMm} mm ${materialLabel[pipe.material] ?? pipe.material} pipe`} subtitle={`${ends[0]} to ${ends[1]}`} onClear={props.onClear}>
@@ -111,9 +114,9 @@ export function AssetPanel(props: Props) {
           </Row>
         </dl>
         <div className="flex flex-wrap gap-2">
-          {props.canLog && <Inspect assetId={pipe.id} current={pipe.condition} {...props} />}
-          {props.writable && <EditPipe pipe={pipe} branch={props.branch} />}
-          {props.writable && props.canDelete && <Remove kind="pipe" id={pipe.id} versionId={pipe.versionId} name="this pipe" branch={props.branch} onDone={props.onClear} />}
+          {act.inspect && <Inspect assetId={pipe.id} current={pipe.condition} branch={props.branch} jobId={props.jobId} />}
+          {act.edit && <EditPipe pipe={pipe} branch={props.branch} />}
+          {act.remove && <Remove kind="pipe" id={pipe.id} versionId={pipe.versionId} name="this pipe" branch={props.branch} onDone={props.onClear} />}
         </div>
       </Shell>
     );
@@ -132,7 +135,7 @@ export function AssetPanel(props: Props) {
           <Row label="Last inspected">{date(structure.lastInspectedAt)}</Row>
           <Row label="Houses">{housed.length ? housed.map((n) => n.name).join(", ") : "Nothing mapped"}</Row>
         </dl>
-        {props.canLog && <Inspect assetId={structure.id} current={structure.condition} {...props} />}
+        {assetActions({ kind: "structure", writable: props.writable, canLog: props.canLog, canDelete: props.canDelete }).inspect && <Inspect assetId={structure.id} current={structure.condition} branch={props.branch} jobId={props.jobId} />}
       </Shell>
     );
   }
@@ -161,17 +164,12 @@ function Gone({ onClear }: { onClear: () => void }) {
   );
 }
 
-function Shell({ title, subtitle, onClear, children }: { title: string; subtitle: string; onClear: () => void; children: React.ReactNode }) {
+function Shell({ title, subtitle, children }: { title: string; subtitle: string; onClear?: () => void; children: React.ReactNode }) {
   return (
     <div className="grid gap-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="text-base font-semibold break-words">{title}</h3>
-          <p className="text-sm text-muted-foreground capitalize">{subtitle}</p>
-        </div>
-        <Button variant="ghost" size="icon" onClick={onClear} aria-label="Clear selection">
-          <XIcon />
-        </Button>
+      <div className="min-w-0">
+        <h3 className="text-base font-semibold break-words">{title}</h3>
+        <p className="text-sm text-muted-foreground capitalize">{subtitle}</p>
       </div>
       {children}
     </div>
@@ -181,12 +179,13 @@ function Shell({ title, subtitle, onClear, children }: { title: string; subtitle
 const describeOutcome = (outcome: string, linked: string | null) =>
   [outcome === "stale" ? "Recorded. The asset itself was left as it is (a newer record exists, or this branch isn't yours to change)." : outcome === "unchanged" ? "Recorded. Nothing about the asset changed." : "Recorded.", linked].filter(Boolean).join(" ");
 
-function Inspect({ assetId, current, branch, jobId }: Props & { assetId: string; current: AssetCondition }) {
+export function Inspect({ assetId, current, branch, jobId, className }: { assetId: string; current: AssetCondition; branch: string; jobId?: string; className?: string }) {
   const [condition, setCondition] = useState<AssetCondition>(current);
   const [note, setNote] = useState("");
   return (
     <ActionDialog
       label="Record inspection"
+      className={className}
       icon={<ClipboardCheckIcon />}
       title="Record an inspection"
       description={jobId ? "It is linked to the job this branch belongs to." : undefined}
@@ -210,12 +209,13 @@ function Inspect({ assetId, current, branch, jobId }: Props & { assetId: string;
   );
 }
 
-function Operate({ valve, branch, jobId }: Props & { valve: NodeDto }) {
+export function Operate({ valve, branch, jobId, className }: { valve: NodeDto; branch: string; jobId?: string; className?: string }) {
   const [isOpen, setIsOpen] = useState(valve.isOpen !== true);
   const [note, setNote] = useState("");
   return (
     <ActionDialog
       label="Operate valve"
+      className={className}
       icon={<ToggleLeftIcon />}
       title={`Operate ${valve.name}`}
       description="Records that the valve was opened or closed, and brings its state on this branch into line."

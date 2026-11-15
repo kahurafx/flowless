@@ -7,7 +7,7 @@ import type { NetworkMapData } from "@/data/gis";
 // MapLibre needs the browser (WebGL), so the map is loaded on the client only.
 const NetworkMap = dynamic(() => import("./network-map").then((m) => m.NetworkMap), {
   ssr: false,
-  loading: () => <Skeleton className="h-[60dvh] min-h-80" />,
+  loading: () => <Skeleton className="size-full rounded-none" />,
 });
 
 export function MapLoader({ data }: { data: NetworkMapData }) {

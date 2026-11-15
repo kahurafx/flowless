@@ -2,25 +2,33 @@
 
 import { affectedConnections, dmaMembership, tracePipeIds, traceDirectional, traceIsolation } from "@flowless/network";
 import type { NodeType } from "@flowless/shared-types";
-import { CheckIcon, CircleDotIcon, MousePointer2Icon, Spline, Undo2Icon, XIcon } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { CheckIcon, InfoIcon, LayersIcon, MapIcon, RouteIcon, Undo2Icon, XIcon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { NetworkMapData } from "@/data/gis";
+import { formatWhen } from "@/lib/dates";
 import { useResolvedTheme } from "@/lib/use-resolved-theme";
 import { updateDma, updateNode } from "./actions";
 import { AssetPanel, type Selection } from "./asset-panel";
-import { BranchBar } from "./branch-bar";
+import { AssetPopup } from "./asset-popup";
+import { BranchPill } from "./branch-pill";
 import { NewNodeDialog, NewPipeDialog, type PipeDraft } from "./create-dialogs";
 import { DmaPanel, NewDmaDialog, type DrawPurpose } from "./dma-panel";
+import { FloatingPanel } from "./floating-panel";
 import type { LatLng } from "./geojson";
 import { LayersPanel } from "./layers-panel";
 import { NODE_TYPES, type Tool, type TraceMode } from "./map-config";
+import { MapToolbar } from "./map-toolbar";
+import { assetActions, assetFacts, toolStates } from "./map-view";
 import { TracePanel, type TraceResult } from "./trace-panel";
+import { useAssetPopup } from "./use-asset-popup";
 import { useNetworkMap, type MapClick, type MapState } from "./use-network-map";
 
-type PanelTab = "layers" | "trace" | "dmas" | "asset";
+type PanelName = "layers" | "trace" | "dmas" | "details";
+/** Below `lg` the cards are chips and sheets, and only one is open at a time. */
+const compactScreen = () => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches;
 interface TraceStart {
   mode: TraceMode;
   startNodeId?: string;
@@ -34,7 +42,10 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
   const dark = useResolvedTheme() === "dark";
   const container = useRef<HTMLDivElement>(null);
 
-  const [tab, setTab] = useState<PanelTab>(data.initialDmaId ? "dmas" : "layers");
+  // Open cards. Layers is open on a wide screen; everything starts closed on a phone.
+  const [open, setOpen] = useState<Record<PanelName, boolean>>(() => ({ layers: !data.initialDmaId && !compactScreen(), trace: false, dmas: data.initialDmaId !== null, details: false }));
+  const [popup, setPopup] = useState<{ kind: Selection["kind"]; id: string; lat: number; lng: number; key: string } | null>(null);
+  const detailsRef = useRef<HTMLElement>(null);
   const [tool, setTool] = useState<Tool>("select");
   const [selection, setSelection] = useState<Selection | null>(null);
   const [visibleTypes, setVisibleTypes] = useState<ReadonlySet<NodeType>>(new Set(NODE_TYPES));
@@ -131,7 +142,15 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
     fit,
   };
 
+  const setPanel = (name: PanelName, value: boolean) =>
+    setOpen((prev) => {
+      const next = value && compactScreen() ? { layers: false, trace: false, dmas: false, details: false } : { ...prev };
+      next[name] = value;
+      return next;
+    });
+
   const chooseTool = (next: Tool) => {
+    setPopup(null);
     setTool(next);
     setPipeFrom(null);
     setPipeVertices([]);
@@ -143,10 +162,15 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
     }
   };
 
+  /** From a list in a card: select and show the details card (no popup, there is no spot on the map to anchor to). */
   const select = (kind: Selection["kind"], id: string) => {
     setSelection({ kind, id });
-    setTab("asset");
+    setPopup(null);
+    setPanel("details", true);
   };
+
+  const formatDate = (d: Date | null) => (d ? formatWhen(d, data.locale, data.timeZone, "date") : "Never");
+  const assets = { nodes, pipes, structures, connections };
 
   const onClick = (click: MapClick) => {
     // A DMA's shaded area is only something to click while selecting; when placing or drawing it is empty ground.
@@ -195,12 +219,36 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
     }
     if (f?.kind === "dma") {
       setSelectedDmaId(f.id === selectedDmaId ? null : f.id);
-      setTab("dmas");
-    } else if (f) select(f.kind, f.id);
-    else setSelection(null);
+      setPanel("dmas", true);
+    } else if (f) {
+      // An asset opens its popup where it sits (a pipe, where it was clicked); Details is one click further.
+      const at = assetFacts({ kind: f.kind, id: f.id }, assets, formatDate)?.at ?? click.point;
+      setSelection({ kind: f.kind, id: f.id });
+      setPopup({ kind: f.kind, id: f.id, lat: at.lat, lng: at.lng, key: `${f.kind}:${f.id}:${click.point.lat},${click.point.lng}` });
+    } else {
+      setSelection(null);
+      setPopup(null);
+      setPanel("details", false);
+    }
   };
 
-  useNetworkMap(container, state, onClick, data.center);
+  const { mapRef, ready } = useNetworkMap(container, state, onClick, data.center);
+
+  // The popup shows only for something on this branch; if an edit removed it, it goes away.
+  const popupFacts = popup ? assetFacts(popup, assets, formatDate) : null;
+  const popupElement = useAssetPopup(mapRef, ready, popup && popupFacts ? popup : null, () => {
+    setPopup(null);
+    if (!open.details) setSelection(null);
+  });
+  const popupNode = popup?.kind === "node" ? (nodeById.get(popup.id) ?? null) : null;
+  const closeDetails = () => {
+    setPanel("details", false);
+    setSelection(null);
+  };
+  const detailsShown = open.details && selection !== null;
+  useEffect(() => {
+    if (detailsShown) detailsRef.current?.focus();
+  }, [detailsShown]);
 
   const startDma = (purpose: DrawPurpose) => {
     chooseTool("draw-dma");
@@ -230,6 +278,7 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
     setTrace(null);
   };
   const selectTraceMode = (mode: TraceMode) => {
+    setPopup(null);
     setTraceMode(traceMode === mode ? null : mode);
     setTrace(null);
     if (tool !== "select") chooseTool("select");
@@ -249,71 +298,36 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
             : "Click the node the pipe starts at."
           : null;
 
+  const selectedNodeId = selection?.kind === "node" ? selection.id : null;
+  const states = toolStates({ writable, why, selectedNodeId });
+  const onChooseTool = (next: Tool) => {
+    if (next === "move-node") {
+      if (!selectedNodeId) return;
+      chooseTool("move-node");
+      setMoveId(selectedNodeId);
+      return;
+    }
+    // Outlining a DMA starts from the DMA card, where the DMA is chosen.
+    if (next === "draw-dma") {
+      setPanel("dmas", true);
+      return;
+    }
+    chooseTool(next);
+  };
+
   return (
-    <div className="grid gap-3">
-      <BranchBar branch={branch} choices={data.branches} job={data.job} canPost={can.post} writable={writable} why={why} />
+    <div className="relative size-full overflow-hidden bg-muted">
+      <h1 className="sr-only">Network map</h1>
+      <p id="network-map-help" className="sr-only">
+        Interactive map of the network. With the map focused, use the arrow keys to pan and plus and minus to zoom. Trace results and DMAs are also listed in their cards, and the tools are in the bar at the bottom.
+      </p>
+      <div ref={container} className="size-full" aria-label="Network map" aria-describedby="network-map-help" role="application" />
 
-      <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Map tools">
-        <Button variant={tool === "select" ? "default" : "outline"} aria-pressed={tool === "select"} onClick={() => chooseTool("select")}>
-          <MousePointer2Icon />
-          Select
-        </Button>
-        {writable && (
-          <>
-            <Button variant={tool === "add-node" ? "default" : "outline"} aria-pressed={tool === "add-node"} onClick={() => chooseTool(tool === "add-node" ? "select" : "add-node")}>
-              <CircleDotIcon />
-              Add node
-            </Button>
-            <Button variant={tool === "draw-pipe" ? "default" : "outline"} aria-pressed={tool === "draw-pipe"} onClick={() => chooseTool(tool === "draw-pipe" ? "select" : "draw-pipe")}>
-              <Spline />
-              Draw pipe
-            </Button>
-          </>
-        )}
-        {dmaDraw && (
-          <>
-            <Button disabled={dmaDraw.points.length < 3} onClick={finishDma}>
-              <CheckIcon />
-              Finish
-            </Button>
-            <Button variant="outline" disabled={dmaDraw.points.length === 0} onClick={() => setDmaDraw({ ...dmaDraw, points: dmaDraw.points.slice(0, -1) })}>
-              <Undo2Icon />
-              Undo corner
-            </Button>
-          </>
-        )}
-        {tool === "draw-pipe" && pipeVertices.length > 0 && (
-          <Button variant="outline" onClick={() => setPipeVertices((v) => v.slice(0, -1))}>
-            <Undo2Icon />
-            Undo bend
-          </Button>
-        )}
-        {tool !== "select" && (
-          <Button variant="ghost" onClick={() => chooseTool("select")}>
-            <XIcon />
-            Cancel
-          </Button>
-        )}
-        {toolHint && (
-          <p className="text-sm text-muted-foreground" role="status">
-            {toolHint}
-          </p>
-        )}
-      </div>
-
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="relative h-[60dvh] min-h-80 overflow-hidden rounded-xl border bg-muted lg:h-[calc(100dvh-14rem)]">
-          <div ref={container} className="size-full" aria-label="Network map" role="application" />
-        </div>
-        <div className="rounded-xl border bg-card p-3 lg:max-h-[calc(100dvh-14rem)] lg:overflow-y-auto">
-          <Tabs value={tab} onValueChange={(v) => setTab(v as PanelTab)}>
-            <TabsList className="w-full">
-              <TabsTrigger value="layers">Layers</TabsTrigger>
-              <TabsTrigger value="trace">Trace</TabsTrigger>
-              <TabsTrigger value="dmas">DMAs</TabsTrigger>
-              <TabsTrigger value="asset">Asset</TabsTrigger>
-            </TabsList>
-            <TabsContent value="layers" className="pt-3">
+      {/* Floating chrome: the overlay lets clicks through to the map; only the cards take them. */}
+      <div className="pointer-events-none absolute inset-0 z-10 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-col items-start gap-2">
+            <FloatingPanel title="Layers" icon={<LayersIcon />} open={open.layers} onOpenChange={(v) => setPanel("layers", v)}>
               <LayersPanel
                 visibleTypes={visibleTypes}
                 onToggleType={(type) => setVisibleTypes((prev) => new Set(prev.has(type) ? [...prev].filter((t) => t !== type) : [...prev, type]))}
@@ -323,18 +337,8 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
                 onShowConnections={setShowConnections}
                 forceConnections={traceMode === "isolation"}
               />
-            </TabsContent>
-            <TabsContent value="trace" className="pt-3">
-              <TracePanel
-                mode={traceMode}
-                result={traceResult}
-                onMode={selectTraceMode}
-                onSkip={(valveId) => trace && setTrace({ ...trace, skipValveIds: [...trace.skipValveIds, valveId] })}
-                onClear={clearTrace}
-                onSelectNode={(id) => select("node", id)}
-              />
-            </TabsContent>
-            <TabsContent value="dmas" className="pt-3">
+            </FloatingPanel>
+            <FloatingPanel title="DMAs" icon={<MapIcon />} open={open.dmas} onOpenChange={(v) => setPanel("dmas", v)}>
               <DmaPanel
                 dmas={dmas}
                 undrawn={data.undrawnDmas}
@@ -351,33 +355,139 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
                   if (id) clearTrace();
                 }}
                 onIsolate={setIsolatedDmaId}
-                onDraw={startDma}
-              />
-            </TabsContent>
-            <TabsContent value="asset" className="pt-3">
-              <AssetPanel
-                selection={selection}
-                nodes={nodes}
-                pipes={pipes}
-                structures={structures}
-                connections={connections}
-                branch={branch}
-                writable={writable}
-                canLog={can.edit}
-                canDelete={can.remove}
-                jobId={jobId}
-                locale={data.locale}
-                timeZone={data.timeZone}
-                onMove={(id) => {
-                  setMoveId(id);
-                  setTool("move-node");
+                onDraw={(purpose) => {
+                  startDma(purpose);
+                  // On a phone the card would hide the map being drawn on.
+                  if (compactScreen()) setPanel("dmas", false);
                 }}
-                onClear={() => setSelection(null)}
               />
-            </TabsContent>
-          </Tabs>
+            </FloatingPanel>
+          </div>
+
+          <div className="flex min-w-0 flex-1 flex-col items-center gap-2 max-lg:px-0">
+            <BranchPill branch={branch} choices={data.branches} job={data.job} canPost={can.post} writable={writable} why={why} />
+            {isolated && selectedDma && (
+              <div className="floating-card pointer-events-auto flex max-w-full items-center gap-1 rounded-full py-1 pr-1 pl-3 text-sm">
+                <span className="size-2.5 shrink-0 rounded-sm" style={{ background: selectedDma.color }} aria-hidden />
+                <span className="min-w-0 truncate" role="status">
+                  Showing only {selectedDma.name}
+                </span>
+                <Button variant="ghost" size="sm" className="rounded-full" onClick={() => setIsolatedDmaId(null)}>
+                  Show all
+                </Button>
+              </div>
+            )}
+            {(toolHint || tool !== "select") && (
+              <div className="floating-card pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-xl p-2 text-sm">
+                {toolHint && (
+                  <p className="px-1 text-center" role="status">
+                    {toolHint}
+                  </p>
+                )}
+                {dmaDraw && (
+                  <>
+                    <Button size="sm" disabled={dmaDraw.points.length < 3} onClick={finishDma}>
+                      <CheckIcon />
+                      Finish
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={dmaDraw.points.length === 0} onClick={() => setDmaDraw({ ...dmaDraw, points: dmaDraw.points.slice(0, -1) })}>
+                      <Undo2Icon />
+                      Undo corner
+                    </Button>
+                  </>
+                )}
+                {tool === "draw-pipe" && pipeVertices.length > 0 && (
+                  <Button size="sm" variant="outline" onClick={() => setPipeVertices((v) => v.slice(0, -1))}>
+                    <Undo2Icon />
+                    Undo bend
+                  </Button>
+                )}
+                {tool !== "select" && (
+                  <Button size="sm" variant="ghost" onClick={() => chooseTool("select")}>
+                    <XIcon />
+                    Cancel
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex min-w-0 flex-col items-end gap-2">
+            <FloatingPanel title="Trace" icon={<RouteIcon />} open={open.trace} onOpenChange={(v) => setPanel("trace", v)}>
+              <TracePanel
+                mode={traceMode}
+                result={traceResult}
+                onMode={selectTraceMode}
+                onSkip={(valveId) => trace && setTrace({ ...trace, skipValveIds: [...trace.skipValveIds, valveId] })}
+                onClear={clearTrace}
+                onSelectNode={(id) => select("node", id)}
+              />
+            </FloatingPanel>
+            {detailsShown && (
+              <FloatingPanel
+                title="Asset details"
+                icon={<InfoIcon />}
+                open
+                onOpenChange={closeDetails}
+                onClose={closeDetails}
+                panelRef={detailsRef}
+                onKeyDown={(e) => {
+                  // Only this card's own keys: Escape inside a dialog (a portal child) closes the dialog, not the card.
+                  if (e.key === "Escape" && e.currentTarget.contains(e.target as Node)) closeDetails();
+                }}
+              >
+                <AssetPanel
+                  selection={selection}
+                  nodes={nodes}
+                  pipes={pipes}
+                  structures={structures}
+                  connections={connections}
+                  branch={branch}
+                  writable={writable}
+                  canLog={can.edit}
+                  canDelete={can.remove}
+                  jobId={jobId}
+                  locale={data.locale}
+                  timeZone={data.timeZone}
+                  onMove={(id) => {
+                    chooseTool("move-node");
+                    setMoveId(id);
+                    if (compactScreen()) setPanel("details", false);
+                  }}
+                  onClear={closeDetails}
+                />
+              </FloatingPanel>
+            )}
+          </div>
+        </div>
+
+        <div className="absolute inset-x-4 bottom-7 flex justify-center">
+          <MapToolbar active={tool} states={states} onChoose={onChooseTool} />
         </div>
       </div>
+
+      {popupElement &&
+        popup &&
+        popupFacts &&
+        createPortal(
+          <AssetPopup
+            facts={popupFacts}
+            actions={assetActions({ kind: popup.kind, nodeType: popupFacts.nodeType, writable, canLog: can.edit, canDelete: can.remove })}
+            assetId={popup.id}
+            node={popupNode}
+            branch={branch}
+            jobId={jobId}
+            onDetails={() => {
+              setPopup(null);
+              setPanel("details", true);
+            }}
+            onEscape={() => {
+              setPopup(null);
+              if (!open.details) setSelection(null);
+            }}
+          />,
+          popupElement,
+        )}
 
       <NewNodeDialog branch={branch} at={newNodeAt} onClose={() => setNewNodeAt(null)} />
       <NewPipeDialog

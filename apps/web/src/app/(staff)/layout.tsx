@@ -46,7 +46,8 @@ async function Shell({ children }: { children: React.ReactNode }) {
             <ThemeToggle />
           </div>
         </header>
-        <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">{children}</div>
+        {/* A page that marks itself `data-full-bleed` (the network map) fills the space under the header. */}
+        <div className="mx-auto w-full max-w-6xl px-4 py-6 has-data-[full-bleed]:max-w-none! has-data-[full-bleed]:p-0! sm:px-6">{children}</div>
       </SidebarInset>
     </SidebarProvider>
   );

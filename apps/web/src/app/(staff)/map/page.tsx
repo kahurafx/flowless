@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { PageHeader } from "@/components/shell/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { branchFrom, getNetworkMap } from "@/data/gis";
 import { MapLoader } from "./map-loader";
@@ -7,14 +6,14 @@ import { MapLoader } from "./map-loader";
 export const metadata = { title: "Network map" };
 
 // G-01 to G-03: the network of one branch (the live network, a job's, or your own), with edit tools that save.
+// Full-bleed: the staff layout drops its padding for `data-full-bleed`, and the map fills the viewport under the 3.5rem header.
 export default function MapPage({ searchParams }: PageProps<"/map">) {
   return (
-    <>
-      <PageHeader title="Network map" description="Nodes, pipes, structures and DMAs. Edits are proposals on a branch until someone posts them to the live network." />
-      <Suspense fallback={<Skeleton className="h-[60dvh] min-h-80" />}>
+    <div data-full-bleed className="relative h-[calc(100dvh-3.5rem)] min-h-96">
+      <Suspense fallback={<Skeleton className="size-full rounded-none" />}>
         <NetworkMapView searchParams={searchParams} />
       </Suspense>
-    </>
+    </div>
   );
 }
 
