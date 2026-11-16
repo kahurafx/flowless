@@ -1,6 +1,7 @@
 import { workLevel, type Permission, type WorkLevel } from "@flowless/shared-types";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { dmasInScope } from "@/lib/bulk-view";
 import { nameOf, listPeople, type Person } from "./people";
 import { getApi, getSession, type Session } from "./session";
 
@@ -110,7 +111,7 @@ export async function getNewJobForm() {
 
 /** What the "bulk job" form offers (`work_orders:assign`): the bulk kinds, the DMAs and the organization's people. */
 export async function getBulkForm() {
-  await requireWork("work_orders:assign");
+  const session = await requireWork("work_orders:assign");
   const { api } = await getApi();
   const [kinds, people, areas] = await Promise.all([api.workOrders.kinds(), listPeople(), api.hierarchy.areas()]);
   const bulkKinds = kinds.filter((k) => k.canBulk && k.bulk).map((k) => ({ key: k.key, label: k.label, hint: k.bulk!.hint }));
@@ -118,7 +119,7 @@ export async function getBulkForm() {
   return {
     kinds: bulkKinds,
     people,
-    dmas: areas.filter((a) => a.level === "dma" && !a.archivedAt).map(({ id, name, code }) => ({ id, name, code })),
+    dmas: dmasInScope(areas, session.access.scope).map(({ id, name, code }) => ({ id, name, code })),
   };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bulkSummary, defaultBulkTitle, staffOptions, stillEligible, toggleId } from "./bulk-view";
+import { bulkSummary, defaultBulkTitle, dmasInScope, staffOptions, stillEligible, toggleId } from "./bulk-view";
 
 describe("bulk job helpers", () => {
   it("builds the default title", () => {
@@ -23,5 +23,15 @@ describe("bulk job helpers", () => {
     expect(bulkSummary(0).text).toMatch(/unassigned/);
     expect(bulkSummary(3)).toMatchObject({ parts: 3, jobs: 4 });
     expect(bulkSummary(1).text).toMatch(/1 part,/);
+  });
+  it("offers only live DMAs inside the member's scope", () => {
+    const areas = [
+      { id: "a", level: "dma", archivedAt: null },
+      { id: "b", level: "dma", archivedAt: null },
+      { id: "c", level: "dma", archivedAt: new Date() },
+      { id: "z", level: "zone", archivedAt: null },
+    ];
+    expect(dmasInScope(areas, { kind: "all" }).map((a) => a.id)).toEqual(["a", "b"]);
+    expect(dmasInScope(areas, { kind: "limited", areaIds: ["b", "c", "z"] }).map((a) => a.id)).toEqual(["b"]);
   });
 });

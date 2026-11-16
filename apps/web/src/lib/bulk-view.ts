@@ -33,3 +33,11 @@ export function bulkSummary(assignees: number): { parts: number; jobs: number; t
       : `1 parent job and ${parts} ${parts === 1 ? "part" : "parts"}, one for each person you picked.`;
   return { parts, jobs, text };
 }
+
+/** The live DMAs a member may send a sweep to: all when unscoped, otherwise those in their scope (a scope's areas already include everything below them). */
+export function dmasInScope<T extends { id: string; level: string; archivedAt: unknown }>(
+  areas: readonly T[],
+  scope: { kind: "all" } | { kind: "limited"; areaIds: readonly string[] },
+): T[] {
+  return areas.filter((a) => a.level === "dma" && !a.archivedAt && (scope.kind === "all" || scope.areaIds.includes(a.id)));
+}
