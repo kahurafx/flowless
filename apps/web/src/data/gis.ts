@@ -38,7 +38,7 @@ const branchLabel = (b: BranchSummary): string => (b.origin ? `${b.origin.ref} Â
  * personal field branch): the network as that branch sees it, who may do what, and the branches to
  * switch to. The map re-reads this after every edit (the server actions call `refresh()`).
  */
-export async function getNetworkMap(params: { branch: string; jobId?: string; dmaId?: string }) {
+export async function getNetworkMap(params: { branch: string; jobId?: string; dmaId?: string; assetId?: string }) {
   const [session] = await Promise.all([requireModule("gis", "gis:read"), connection()]);
   const { api } = await getApi();
   const { branch } = params;
@@ -98,6 +98,8 @@ export async function getNetworkMap(params: { branch: string; jobId?: string; dm
     undrawnDmas: areas.filter((a) => a.level === "dma" && !a.archivedAt && !mapped.has(a.id)).map((a) => ({ id: a.id, name: a.name })),
     job: job ? { id: job.id, code: job.code, title: job.title, status: job.status, branch: job.branch } : null,
     initialDmaId: params.dmaId && mapped.has(params.dmaId) ? params.dmaId : null,
+    /** `?asset=`: resolved against the loaded network in the browser (`findAssetById`); an unknown id is ignored. */
+    initialAssetId: params.assetId ?? null,
     center,
     can: { edit: can("gis:edit"), remove: can("gis:delete"), post: can("gis:post") },
     myBranch: mine,

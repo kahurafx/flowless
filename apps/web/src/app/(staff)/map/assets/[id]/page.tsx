@@ -52,7 +52,7 @@ async function Asset({ params }: { params: PageProps<"/map/assets/[id]">["params
         title={title}
         description={row?.dmaName ? `In ${row.dmaName}.` : "Not inside any DMA."}
         actions={
-          <Button variant="outline" render={<Link href={mapHrefFor(row?.dmaId ?? null)} />}>
+          <Button variant="outline" render={<Link href={mapHrefFor(id)} />}>
             <MapPinnedIcon />
             On the map
           </Button>

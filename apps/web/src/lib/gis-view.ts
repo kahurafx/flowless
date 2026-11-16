@@ -198,5 +198,5 @@ export function assetPageActions(input: { kind: RegisterKind; nodeType?: NodeDto
 /** The id from the address, or null when it is not a uuid (those ids are never looked up). */
 export const assetIdFrom = (value: string): string | null => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : null);
 
-/** Where the map shows an asset: its DMA on its own when it has one (the map's only deep link), else the whole map. */
-export const mapHrefFor = (dmaId: string | null) => (dmaId ? `/map?dma=${dmaId}` : "/map");
+/** Where the map shows an asset: the map flies to it and opens its popup (`?asset=`); an unknown id shows the whole map. */
+export const mapHrefFor = (assetId: string) => `/map?asset=${encodeURIComponent(assetId)}`;

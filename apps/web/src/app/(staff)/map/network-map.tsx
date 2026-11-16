@@ -21,7 +21,7 @@ import { FloatingPanel } from "./floating-panel";
 import type { LatLng } from "./geojson";
 import { LayersPanel } from "./layers-panel";
 import { NODE_TYPES, type ColorMode, type DeletedView, type Tool, type TraceMode } from "./map-config";
-import { assignSubnetworks, deletedInDma, dmaOnly, restoreAvailability, showsLive, toDeletedAssets, tracesAvailable, withDmaParam, type DeletedAsset, type FoundAsset } from "./map-modes";
+import { assignSubnetworks, deletedInDma, dmaOnly, findAssetById, restoreAvailability, showsLive, toDeletedAssets, tracesAvailable, withDmaParam, type DeletedAsset, type LinkedAsset } from "./map-modes";
 import { MapToolbar } from "./map-toolbar";
 import { assetActions, assetFacts, toolStates } from "./map-view";
 import { TracePanel, type TraceResult } from "./trace-panel";
@@ -311,18 +311,31 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
   };
 
   /** "Find asset": fly to it and open its popup, the keyboard route to what a click would open. */
-  const findAsset = (a: FoundAsset) => {
+  const findAsset = (a: LinkedAsset) => {
     if (deletedView === "only") setDeletedView("show");
     setDeletedPopup(null);
     // An asset outside the one DMA on its own would stay hidden: show everything.
-    const member = isolated && (a.kind === "node" ? isolated.nodeIds.includes(a.id) : a.kind === "structure" ? isolated.structureIds.includes(a.id) : isolated.connectionIds.includes(a.id));
+    const member =
+      isolated &&
+      (a.kind === "node" ? isolated.nodeIds.includes(a.id) : a.kind === "structure" ? isolated.structureIds.includes(a.id) : a.kind === "pipe" ? isolated.pipeIds.includes(a.id) : isolated.connectionIds.includes(a.id));
     if (isolated && !member) setIsolatedDmaId(null);
+    if (a.kind === "connection") setShowConnections(true);
     chooseTool("select");
     setSelection({ kind: a.kind, id: a.id });
     setPopup({ kind: a.kind, id: a.id, lat: a.at.lat, lng: a.at.lng, key: `find:${a.kind}:${a.id}:${Date.now()}` });
     flyTo(a.at);
     if (compactScreen()) setPanel("layers", false);
   };
+
+  // `?asset=<id>`: once the map exists, fly to the asset and open its popup, once. An unknown id leaves the whole map.
+  const deepLinked = useRef(false);
+  useEffect(() => {
+    if (!ready || deepLinked.current) return;
+    deepLinked.current = true;
+    const a = findAssetById(data.initialAssetId, { nodes, pipes, structures, connections });
+    if (a) findAsset(a);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, when the map first becomes ready
+  }, [ready]);
 
   const popupNode = popup?.kind === "node" ? (nodeById.get(popup.id) ?? null) : null;
   const closeDetails = () => {

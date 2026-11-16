@@ -99,8 +99,7 @@ describe("addresses", () => {
     expect(assetIdFrom("../etc")).toBeNull();
     expect(assetIdFrom("123")).toBeNull();
   });
-  it("links to the DMA on the map when there is one", () => {
-    expect(mapHrefFor("d1")).toBe("/map?dma=d1");
-    expect(mapHrefFor(null)).toBe("/map");
+  it("links to the asset on the map", () => {
+    expect(mapHrefFor("a1")).toBe("/map?asset=a1");
   });
 });

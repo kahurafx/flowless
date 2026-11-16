@@ -108,7 +108,7 @@ async function Register({ searchParams }: { searchParams: PageProps<"/map/assets
                     )}
                   </TableCell>
                   <TableCell>
-                    <Link href={mapHrefFor(r.dmaId)} className="text-sm text-primary hover:underline">
+                    <Link href={mapHrefFor(r.id)} className="text-sm text-primary hover:underline">
                       On the map<span className="sr-only">: {r.name}</span>
                     </Link>
                   </TableCell>

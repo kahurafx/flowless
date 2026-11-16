@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NodeDto, PipeDto, SubnetworkDto } from "@/data/gis";
 import { SUBNETWORK_NONE_HEX, SUBNETWORK_PALETTE } from "./map-config";
-import { assignSubnetworks, deletedInDma, dmaOnly, findAssets, restoreAvailability, showsDeleted, showsLive, subnetworkColorExpr, toDeletedAssets, tracesAvailable, withDmaParam, type DeletedAsset } from "./map-modes";
+import { assignSubnetworks, deletedInDma, dmaOnly, findAssetById, findAssets, restoreAvailability, showsDeleted, showsLive, subnetworkColorExpr, toDeletedAssets, tracesAvailable, withDmaParam, type DeletedAsset } from "./map-modes";
 
 const at = (lat: number, lng: number) => ({ lat, lng });
 const node = (id: string, type: NodeDto["type"], lat = 0, lng = 0, extra: Partial<NodeDto> = {}) =>
@@ -112,5 +112,14 @@ describe("find asset", () => {
   });
   it("limits results", () => {
     expect(findAssets("node", { ...data, nodes: Array.from({ length: 20 }, (_, i) => node(`n${i}`, "junction")) }, 5)).toHaveLength(5);
+  });
+  it("finds an asset by id for the ?asset= link, a pipe at its middle vertex, and ignores an unknown id", () => {
+    const withPipes = { ...data, pipes: [pipe("p1", "a", "b")] };
+    expect(findAssetById("a", withPipes)).toMatchObject({ kind: "node", id: "a", at: at(1, 1) });
+    expect(findAssetById("s", withPipes)).toMatchObject({ kind: "structure" });
+    expect(findAssetById("c", withPipes)).toMatchObject({ kind: "connection" });
+    expect(findAssetById("p1", withPipes)).toMatchObject({ kind: "pipe", at: at(0, 1) });
+    expect(findAssetById("nope", withPipes)).toBeNull();
+    expect(findAssetById(null, withPipes)).toBeNull();
   });
 });

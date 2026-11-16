@@ -21,5 +21,6 @@ async function NetworkMapView({ searchParams }: { searchParams: PageProps<"/map"
   const params = await searchParams;
   const job = typeof params.job === "string" ? params.job : undefined;
   const dma = typeof params.dma === "string" ? params.dma : undefined;
-  return <MapLoader data={await getNetworkMap({ branch: branchFrom(params.branch), jobId: job, dmaId: dma })} />;
+  const asset = typeof params.asset === "string" ? params.asset : undefined;
+  return <MapLoader data={await getNetworkMap({ branch: branchFrom(params.branch), jobId: job, dmaId: dma, assetId: asset })} />;
 }

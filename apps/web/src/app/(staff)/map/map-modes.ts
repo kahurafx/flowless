@@ -167,19 +167,35 @@ export interface FoundAsset {
   at: LatLng;
 }
 
+/** An asset reached by `?asset=<id>`: like a found one, and also a pipe (which has no name to search by). */
+export interface LinkedAsset extends Omit<FoundAsset, "kind"> {
+  kind: FoundAsset["kind"] | "pipe";
+}
+
+/** The asset with this id on the loaded network, or null for an unknown id (the whole map then shows). A pipe is placed at its middle vertex. */
+export function findAssetById(
+  id: string | null,
+  data: { nodes: readonly NodeDto[]; pipes: readonly PipeDto[]; structures: readonly StructureDto[]; connections: readonly ConnectionDto[] },
+): LinkedAsset | null {
+  if (!id) return null;
+  const pipe = data.pipes.find((p) => p.id === id);
+  if (pipe && pipe.path.length > 0) return { kind: "pipe", id, title: "Pipe", subtitle: "Pipe", at: middle(pipe.path) };
+  return allAssets(data).find((a) => a.id === id) ?? null;
+}
+
+type Findable = { nodes: readonly NodeDto[]; structures: readonly StructureDto[]; connections: readonly ConnectionDto[] };
+
+const allAssets = (data: Findable): FoundAsset[] => [
+  ...data.nodes.map((n): FoundAsset => ({ kind: "node", id: n.id, title: n.name, subtitle: NODE_TYPE_SINGULAR[n.type], at: n.location })),
+  ...data.structures.map((s): FoundAsset => ({ kind: "structure", id: s.id, title: s.name, subtitle: s.type, at: s.location })),
+  ...data.connections.map((c): FoundAsset => ({ kind: "connection", id: c.id, title: `Connection ${c.connectionNumber}`, subtitle: "Service connection", at: c.location })),
+];
+
 /** Nodes, structures and connections whose name or number contains the text; names starting with it come first. */
-export function findAssets(
-  query: string,
-  data: { nodes: readonly NodeDto[]; structures: readonly StructureDto[]; connections: readonly ConnectionDto[] },
-  limit = 8,
-): FoundAsset[] {
+export function findAssets(query: string, data: Findable, limit = 8): FoundAsset[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  const all: FoundAsset[] = [
-    ...data.nodes.map((n): FoundAsset => ({ kind: "node", id: n.id, title: n.name, subtitle: NODE_TYPE_SINGULAR[n.type], at: n.location })),
-    ...data.structures.map((s): FoundAsset => ({ kind: "structure", id: s.id, title: s.name, subtitle: s.type, at: s.location })),
-    ...data.connections.map((c): FoundAsset => ({ kind: "connection", id: c.id, title: `Connection ${c.connectionNumber}`, subtitle: "Service connection", at: c.location })),
-  ];
+  const all = allAssets(data);
   const starts = (a: FoundAsset) => Number(a.title.toLowerCase().startsWith(q));
   return all
     .filter((a) => a.title.toLowerCase().includes(q))
