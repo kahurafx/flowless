@@ -245,7 +245,7 @@ export function Notice({ tone = "info", icon: Icon, children }: { tone?: Tone; i
   );
 }
 
-export function Field({ label, hint, error, style, ...props }: { label?: string; hint?: string; error?: string } & TextInputProps) {
+export function Field({ label, hint, error, mono, style, ...props }: { label?: string; hint?: string; error?: string; /** Figures: tabular monospace. */ mono?: boolean } & TextInputProps) {
   const { c } = useTheme();
   return (
     <View style={[{ gap: 6 }, style as StyleProp<ViewStyle>]}>
@@ -259,6 +259,7 @@ export function Field({ label, hint, error, style, ...props }: { label?: string;
         style={[
           { borderRadius: radius.xl, borderWidth: 1, backgroundColor: c.card, paddingHorizontal: 16, borderColor: error ? c.destructive : c.input },
           props.multiline ? { minHeight: 112, paddingTop: 12, paddingBottom: 12, textAlignVertical: "top" } : { minHeight: 52 },
+          mono && { fontFamily: MONO, fontVariant: ["tabular-nums"] },
         ]}
       />
       {error ? (

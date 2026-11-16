@@ -1,23 +1,38 @@
-import { NODE_TYPES } from "@flowless/shared-types";
+import {
+  BASEMAP_STYLE_DARK,
+  BASEMAP_STYLE_LIGHT,
+  MAP_CONNECTION_HEX,
+  MAP_NODE_RADIUS,
+  MAP_NODE_STROKE,
+  MAP_TRACE_HEX,
+  MAP_TRACE_ORIGIN,
+  MAP_WARNING_HEX,
+  NODE_TYPES,
+} from "@flowless/shared-types";
 import { CONDITION_HEX } from "./format";
 
-/** The map's look, as on the web map: condition colours, node sizes by type, a CARTO basemap. */
-export const LIGHT_STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
-export const DARK_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
-export const NODE_RADIUS = { reservoir: 9, pumping_station: 8, valve: 6, junction: 4, meter: 6, hydrant: 6 } as const;
-export const SUBNETWORK_PALETTE = ["#3B82F6", "#A855F7", "#F59E0B", "#EC4899", "#10B981", "#64748B"] as const;
+/**
+ * The map's look, shared with the web map through `@flowless/shared-types` (map.ts): condition
+ * colours, node sizes by type, the CARTO basemap styles. Only the subnetwork palette and the
+ * selection halo are the phone's own.
+ */
+export const LIGHT_STYLE = BASEMAP_STYLE_LIGHT;
+export const DARK_STYLE = BASEMAP_STYLE_DARK;
+export const NODE_RADIUS = MAP_NODE_RADIUS;
+/** Same palette as the web's subnetwork colour mode. */
+export const SUBNETWORK_PALETTE = ["#2563eb", "#c026d3", "#0d9488", "#ea580c", "#7c3aed", "#ca8a04", "#0891b2", "#be185d", "#4d7c0f", "#475569"] as const;
 export const SUBNETWORK_FALLBACK = "#94a3b8";
 /** A failed pipe, or a DMA's leaking boundary. */
-export const WARNING_RED = "#ef4444";
+export const WARNING_RED = MAP_WARNING_HEX;
 /** A directional trace's result, one colour per direction. */
-export const TRACE_HEX = { upstream: "#d946ef", downstream: "#06b6d4" } as const;
-export const CONNECTION_HEX = { normal: "#0d9488", affected: "#ef4444" } as const;
+export const TRACE_HEX = MAP_TRACE_HEX;
+export const CONNECTION_HEX = MAP_CONNECTION_HEX;
 /** The ring round the node a trace started from. */
-export const TRACE_ORIGIN = "#facc15";
-export const NODE_STROKE = "#ffffff";
-/** Selection halo: the web's primary blue. */
-export const SELECTION_FILL = "#3B82F6";
-export const SELECTION_STROKE = "#1E40AF";
+export const TRACE_ORIGIN = MAP_TRACE_ORIGIN;
+export const NODE_STROKE = MAP_NODE_STROKE;
+/** Selection halo: the brand blue (#2563EB) and its darker edge. */
+export const SELECTION_FILL = "#2563eb";
+export const SELECTION_STROKE = "#1d4ed8";
 
 type Expr = unknown[];
 

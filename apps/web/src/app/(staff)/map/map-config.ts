@@ -1,4 +1,4 @@
-import { NODE_TYPES, type AssetCondition, type NodeType } from "@flowless/shared-types";
+import { MAP_CONDITION_HEX, MAP_CONNECTION_HEX, MAP_NODE_RADIUS, MAP_NODE_STROKE, MAP_TRACE_HEX, MAP_TRACE_ORIGIN, MAP_WARNING_HEX, NODE_TYPES, type AssetCondition, type NodeType } from "@flowless/shared-types";
 
 /*
  * Map constants. MapLibre paints with literal colours (no CSS variables), so these are hex
@@ -6,24 +6,18 @@ import { NODE_TYPES, type AssetCondition, type NodeType } from "@flowless/shared
  * for common colour-vision differences (condition also changes line style in the legend).
  */
 
-export const CONDITION_HEX: Record<AssetCondition, string> = {
-  good: "#16a34a",
-  fair: "#eab308",
-  poor: "#f97316",
-  critical: "#dc2626",
-  unknown: "#64748b",
-};
+export const CONDITION_HEX: Record<AssetCondition, string> = MAP_CONDITION_HEX;
 
-export const NODE_RADIUS: Record<NodeType, number> = { reservoir: 9, pumping_station: 8, valve: 6, junction: 4, meter: 6, hydrant: 6 };
-export const TRACE_HEX = { upstream: "#d946ef", downstream: "#06b6d4" } as const;
-export const TRACE_ORIGIN = "#facc15";
-export const WARNING_HEX = "#ef4444";
-export const CONNECTION_HEX = { normal: "#0d9488", affected: "#ef4444" } as const;
+export const NODE_RADIUS: Record<NodeType, number> = MAP_NODE_RADIUS;
+export const TRACE_HEX = MAP_TRACE_HEX;
+export const TRACE_ORIGIN = MAP_TRACE_ORIGIN;
+export const WARNING_HEX = MAP_WARNING_HEX;
+export const CONNECTION_HEX = MAP_CONNECTION_HEX;
 export const STRUCTURE_HEX = "#7c3aed";
 /** Drawing in progress: the brand blue (#2563eb). The condition and status colours here are not brand accents. */
 export const DRAFT_HEX = "#2563eb";
 export const SELECTED_HEX = "#facc15";
-export const NODE_STROKE = "#ffffff";
+export const NODE_STROKE = MAP_NODE_STROKE;
 export const DMA_PALETTE = ["#3b82f6", "#a855f7", "#f59e0b", "#ec4899", "#10b981", "#64748b"] as const;
 
 /**

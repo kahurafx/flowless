@@ -1,3 +1,4 @@
+import { BASEMAP_STYLE_DARK, BASEMAP_STYLE_LIGHT } from "@flowless/shared-types";
 import type { StyleSpecification } from "maplibre-gl";
 
 /*
@@ -7,8 +8,8 @@ import type { StyleSpecification } from "maplibre-gl";
  * in by environment alone. Pure, so it can be tested without a browser.
  */
 
-export const DEFAULT_STYLE_LIGHT = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
-export const DEFAULT_STYLE_DARK = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+export const DEFAULT_STYLE_LIGHT = BASEMAP_STYLE_LIGHT;
+export const DEFAULT_STYLE_DARK = BASEMAP_STYLE_DARK;
 export const DEFAULT_TOKEN_PARAM = "key";
 
 export interface BasemapConfig {

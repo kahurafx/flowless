@@ -81,7 +81,7 @@ export default function ReadingVisit() {
             {task.customerName ? <Text bold numberOfLines={1}>{task.customerName}</Text> : null}
             {task.address ? <Text v="small" tone="muted" numberOfLines={2}>{task.address}</Text> : null}
             <Text bold>{task.meter ? `Meter ${task.meter.serial}` : "No meter on the phone"}</Text>
-            <Text v="small" tone="muted">
+            <Text v="small" tone="muted" mono>
               {task.previous ? `Last reading ${task.previous.value} (${timeAgo(task.previous.readAt)})` : "No earlier reading: this will be the first."}
             </Text>
             {check?.ok && check.hint && (
@@ -102,6 +102,7 @@ export default function ReadingVisit() {
           {mode === "read" ? (
             <>
               <Field
+                mono
                 label={`Dial reading${dialDigits ? ` (${dialDigits} digits)` : ""}`}
                 value={dial}
                 onChangeText={(t) => {

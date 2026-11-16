@@ -1,4 +1,4 @@
-import type { AssetCondition, NodeType } from "@flowless/shared-types";
+import { MAP_CONDITION_HEX, type AssetCondition, type NodeType } from "@flowless/shared-types";
 import type { LatLng } from "./types";
 
 /** Dates reach the app as `Date`s from the API and from disk; tolerate ISO strings too. */
@@ -84,13 +84,8 @@ export const CONDITION_HINT: Record<AssetCondition, string> = {
 };
 
 /** Canonical condition colours, as on the web map. */
-export const CONDITION_HEX: Record<AssetCondition, string> = {
-  good: "#3f7a53",
-  fair: "#c99a3a",
-  poor: "#bb6a35",
-  critical: "#a3453b",
-  unknown: "#8b93a1",
-};
+/** The web map's condition colours (shared-types map.ts), so a badge matches its pipe on the map. */
+export const CONDITION_HEX: Record<AssetCondition, string> = MAP_CONDITION_HEX;
 
 export const JUNCTION_TYPE_LABEL = { tee: "Tee", cross: "Cross", elbow: "Elbow", wye: "Wye", reducer: "Reducer" } as const;
 export const JUNCTION_TYPE_HINT = {

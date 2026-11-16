@@ -33,3 +33,4 @@ export * from "./collections";
 export * from "./disputes";
 export * from "./final-bill-review";
 export * from "./nrw";
+export * from "./map";

@@ -1,6 +1,7 @@
 import { Camera, GeoJSONSource, Layer, Map as MapLibreMap, UserLocation, type CameraRef } from "@maplibre/maplibre-react-native";
 import type { NodeType } from "@flowless/shared-types";
-import { useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { AccessibilityInfo } from "react-native";
 import { boundsOf, connectionsGeoJSON, dmasGeoJSON, nodesGeoJSON, pipesGeoJSON, selectionGeoJSON } from "../lib/geojson";
 import {
   conditionColorExpr,
@@ -80,19 +81,26 @@ export function NetworkMap(props: Props) {
   } = props;
   const { dark, c } = useTheme();
   const cameraRef = useRef<CameraRef>(null);
+  // Reduced motion: camera moves jump instead of flying.
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduce).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduce);
+    return () => sub.remove();
+  }, []);
 
   const pad = useMemo(() => ({ top: padding.top, bottom: padding.bottom, left: 32, right: 32 }), [padding.top, padding.bottom]);
 
   useImperativeHandle(
     ref,
     () => ({
-      flyTo: (p, zoom = 17) => cameraRef.current?.flyTo({ center: [p.lng, p.lat], zoom, padding: pad, duration: 700 }),
+      flyTo: (p, zoom = 17) => cameraRef.current?.flyTo({ center: [p.lng, p.lat], zoom, padding: pad, duration: reduce ? 0 : 700 }),
       fitTo: (points) => {
         const b = boundsOf(points);
-        if (b) cameraRef.current?.fitBounds(b, { padding: pad, duration: 700 });
+        if (b) cameraRef.current?.fitBounds(b, { padding: pad, duration: reduce ? 0 : 700 });
       },
     }),
-    [pad],
+    [pad, reduce],
   );
 
   // Frame the whole network once, on first load.

@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 // theme.ts imports react-native for the hook; stub it so the pure palette loads in Node.
-import { vi } from "vitest";
 vi.mock("react-native", () => ({ Platform: { select: (o: Record<string, string>) => o.default }, useColorScheme: () => "light" }));
 const { LIGHT, DARK } = await import("./theme");
 type Palette = typeof LIGHT;

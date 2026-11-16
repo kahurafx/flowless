@@ -2,7 +2,7 @@ import { Tabs } from "expo-router";
 
 type BottomTabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>["tabBar"]>>[0];
 import { GitPullRequest, House, List, Map as MapIcon, Plus, User, type LucideIcon } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import QuickActionsSheet from "../../../components/quick-actions-sheet";
@@ -28,7 +28,7 @@ const TABS: Record<string, { label: string; icon: LucideIcon }> = {
 /** Brand tint behind the active tab. It fades (no slide), so the next tap can interrupt it at any frame. */
 function Tint({ on, reduce }: { on: boolean; reduce: boolean }) {
   const { c } = useTheme();
-  const v = useRef(new Animated.Value(on ? 1 : 0)).current;
+  const [v] = useState(() => new Animated.Value(on ? 1 : 0));
   useEffect(() => {
     Animated.timing(v, { toValue: on ? 1 : 0, duration: reduce ? 0 : 180, useNativeDriver: true }).start();
   }, [on, reduce, v]);
