@@ -5,7 +5,7 @@ import { Card, EmptyState, Header, Screen, StatusPill, Text } from "../../../com
 import { initialsOf } from "../../../lib/format";
 import { usePullToRefresh } from "../../../lib/refresh";
 import { formatRange, ORIGIN_LABEL, summarize } from "../../../lib/review";
-import { useTheme } from "../../../lib/theme";
+import { TAB_SPACE, useTheme } from "../../../lib/theme";
 import { personName } from "../../../lib/work-orders";
 import { useReview, useSession } from "../../../state/app";
 
@@ -17,9 +17,9 @@ export default function ReviewList() {
   const { branches } = useReview();
 
   return (
-    <Screen edges={["top", "bottom"]}>
-      <Header title={abilities.post ? "Review changes" : "Changes under review"} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, gap: 12 }} refreshControl={refreshControl} showsVerticalScrollIndicator={false}>
+    <Screen>
+      <Header back={false} title={abilities.post ? "Review changes" : "Changes under review"} />
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: TAB_SPACE + 16, gap: 12 }} refreshControl={refreshControl} showsVerticalScrollIndicator={false}>
         <Text v="small" tone="muted" style={{ paddingHorizontal: 4 }}>
           {abilities.post
             ? "Field edits stay separate from the live network until you approve them. Each set is posted all together or not at all."

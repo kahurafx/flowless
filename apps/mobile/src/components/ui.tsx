@@ -52,14 +52,16 @@ export function Screen({ children, edges = ["top"] }: { children: ReactNode; edg
 }
 
 /** Header for stack screens: always a back key, per the navigation model. */
-export function Header({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
+export function Header({ title, subtitle, right, back = true }: { title: string; subtitle?: string; right?: ReactNode; /** False on a tab root, which has nowhere to go back to. */ back?: boolean }) {
   const router = useRouter();
   const { c } = useTheme();
   return (
-    <View style={s.header}>
-      <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back" style={({ pressed }) => [s.iconBtn, pressed && { backgroundColor: c.accent }]}>
-        <ChevronLeft size={26} color={c.foreground} />
-      </Pressable>
+    <View style={[s.header, !back && { paddingLeft: 16 }]}>
+      {back && (
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back" style={({ pressed }) => [s.iconBtn, pressed && { backgroundColor: c.accent }]}>
+          <ChevronLeft size={26} color={c.foreground} />
+        </Pressable>
+      )}
       <View style={{ flex: 1 }}>
         <Text v="title" numberOfLines={1}>
           {title}
