@@ -677,8 +677,25 @@ The staff web UI is built ahead of the backend so it can be used for testing. It
 
 - **Contracts first.** Screen data types live in `shared-types` (`Money`, `ExceptionItem`, `AccountSummary`, `StatementLine`, ...), the same shapes the procedures will return.
 - **One seam per screen.** `apps/web/src/data/<area>.ts` exposes one async function per screen. Until the procedure exists it returns typed fixtures from `apps/web/src/mocks/`; the PR that ships the procedure swaps the body for the tRPC call. Fixtures follow the domain rules: money in minor units, derived values (running balance, previous reading) computed, never stored.
-- **Design system.** Tokens and fonts in `apps/web/src/app/globals.css` and `layout.tsx` (ui-ux-pro-max palette, Inter + Geist Mono). Components follow the apple-design skill (instant press feedback, interruptible springs on gesture-driven surfaces, reduced motion, transparency and contrast preferences).
+- **Design system.** Tokens and fonts in `apps/web/src/app/globals.css` and `layout.tsx` (Majimap's look on contrast-checked tokens: Poppins + Geist Mono, see the UI restyle below). Components follow the apple-design skill (instant press feedback, interruptible springs on gesture-driven surfaces, reduced motion, transparency and contrast preferences).
 - **Claims:** NF-40 and NF-42 for the web shell and screens, NF-33 for money/date formatting. Each is completed by the phase that ships the matching backend.
+
+### UI restyle (after NRW; built, not yet browser or device checked)
+
+Adopts Majimap's look and map patterns on Flowless's own, contrast-checked tokens. Owner decisions: keep Flowless's NF-42 contrast values (not Majimap's weaker `--input`/`--warning`); mobile is in scope; one Settings group with sub-headings; the exceptions queue sits behind a drill-down from a summary; the basemap provider is configuration (Carto by default, Mapbox possible through config); asset CSV import is out of GIS (it belongs under Migration, Q-02, not started). Steps (each one agent in a worktree, merged fast-forward):
+
+| Step | What | Where |
+| --- | --- | --- |
+| 1 Tokens and type | Poppins (400 to 700), Majimap's blue, greys, 0.45rem radius, popup CSS, `floating-card` utility; `.tabular` and `font-data` render in Geist Mono because Poppins digits are proportional; 57-pair contrast test | `apps/web/src/app/globals.css`, `lib/tokens-contrast.test.ts` |
+| 2 Drill-down sidebar | `group` and `section` on every nav item, `NAV_GROUPS`, `groupedNav`, `groupForPath`; direct link for a one-item group, drill-down for 2+, flat list at 8 items or fewer; icon rail with flyouts when collapsed; `navFor` is unchanged (K-03, K-04, NF-32) | `components/shell/nav.ts`, `app-nav.tsx` |
+| 3 Exceptions summary | `/exceptions` is a role-aware summary (widgets by permission and raising module, never by role name); the grid moved to `/exceptions/queue` (old filter links redirect); `exceptions.summary` applies the K-03 scope; mock rows never counted (X-02, NF-24) | `kernel/exceptions.ts`, `app/(staff)/exceptions/` |
+| 4 Full-screen map | `/map` is full-bleed with floating Layers, Trace, DMA and asset cards, a branch pill, a tools toolbar and asset popups with a Details card; basemap styles and token from `NEXT_PUBLIC_BASEMAP_*`, OSM raster fallback, idempotent layer restore after a theme change (G-01 to G-03) | `app/(staff)/map/` |
+| 5 Map extras | Subnetwork colour mode, deleted-assets view with restore (main, `gis:delete` and `gis:post`), DMA-only pill and URL, Find asset | `map-modes.ts` |
+| 6a GIS screens | `/map/assets` and `[id]`, `/map/dmas` and `[id]`, `/map/tiers` | `app/(staff)/map/` |
+| 6b Bulk capture jobs | `workOrders.createBulk` and `bulkPreview` (`work_orders:assign`), kinds `capture_nodes`, `capture_structures`, `capture_pipes`; `WorkKindDef.bulk` is the seam, so Work Orders never names a GIS kind; `/work-orders/bulk` | `modules/work-orders/bulk.ts` |
+| Mobile | Tokens regenerated from the web's, with a drift and contrast test; Poppins embedded; floating tab bar with a Review tab for `gis:post`; map look shared with the web through `shared-types/src/map.ts` | `apps/mobile`, `packages/shared-types/src/map.ts` |
+
+**Still open:** `capture_customers` (needs an Accounts port listing service points in a DMA with no mapped connection, and a roster table in Work Orders; documented in the Work Orders notes); asset CSV import under Migration; per-organization inspection intervals (the asset register has no "overdue inspection" rule without one); a mobile basemap token and fallback; mono figures on the remaining mobile money and counts; a keyboard route in the map beyond Find asset; confirm CARTO's terms before production. **Unverified:** none of this has been opened in a browser or run on a device. A browser pass over the sidebar, summary, map and asset screens, and a device pass over the mobile tabs, fonts and map, come first.
 
 ## Unassigned
 
