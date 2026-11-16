@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets, type Edge } from "react-native-safe-area-context";
 import { CONDITION_HEX, CONDITION_LABEL } from "../lib/format";
-import { radius, TOUCH, type, useTheme, type Palette } from "../lib/theme";
+import { FONT, MONO, radius, TOUCH, type, useTheme, type Palette } from "../lib/theme";
 import type { Tone } from "../lib/work-orders";
 import type { AssetCondition } from "@flowless/shared-types";
 
@@ -30,14 +30,15 @@ const toneColor = (c: Palette, tone: TextTone) =>
   ({ default: c.foreground, muted: c.mutedForeground, faint: c.input, primary: c.primary, success: c.success, warning: c.warning, danger: c.destructive, inverse: c.primaryForeground })[tone];
 
 /** `v` picks a step of the type scale (lib/theme.ts `type`), `tone` a colour, `bold` a heavier weight. */
-export function Text({ v = "body", tone = "default", bold, style, ...props }: TextProps & { v?: keyof typeof type; tone?: TextTone; bold?: boolean }) {
+export function Text({ v = "body", tone = "default", bold, mono, style, ...props }: TextProps & { v?: keyof typeof type; tone?: TextTone; bold?: boolean; mono?: boolean }) {
   const { c } = useTheme();
-  return <RNText {...props} style={[type[v], { color: toneColor(c, tone) }, bold && { fontWeight: "600" }, style]} />;
+  // `mono` is for figures (readings, money, counts): Poppins digits are proportional.
+  return <RNText {...props} style={[{ fontFamily: FONT }, type[v], { color: toneColor(c, tone) }, bold && { fontWeight: "600" }, mono && { fontFamily: MONO, fontVariant: ["tabular-nums"] }, style]} />;
 }
 
 export function TextInput({ style, ...props }: TextInputProps) {
   const { c } = useTheme();
-  return <RNTextInput placeholderTextColor={c.input} {...props} style={[type.body, { color: c.foreground }, style]} />;
+  return <RNTextInput placeholderTextColor={c.input} {...props} style={[{ fontFamily: FONT }, type.body, { color: c.foreground }, style]} />;
 }
 
 export function Screen({ children, edges = ["top"] }: { children: ReactNode; edges?: Edge[] }) {
@@ -142,7 +143,7 @@ export function Button({
   const { c } = useTheme();
   const look = {
     primary: { bg: c.primary, fg: c.primaryForeground, border: c.primary },
-    danger: { bg: c.destructive, fg: "#FFFFFF", border: c.destructive },
+    danger: { bg: c.destructive, fg: c.destructiveForeground, border: c.destructive },
     secondary: { bg: c.card, fg: c.foreground, border: c.input },
     ghost: { bg: "transparent", fg: c.primary, border: "transparent" },
   }[variant];

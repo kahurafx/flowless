@@ -32,7 +32,9 @@
       "@maplibre/maplibre-react-native",
       [
         "expo-location",
-        { "locationWhenInUsePermission": "Flowless uses your location to rank jobs by distance and to record where assets are." }
+        {
+          "locationWhenInUsePermission": "Flowless uses your location to rank jobs by distance and to record where assets are."
+        }
       ],
       [
         "expo-image-picker",
@@ -41,7 +43,8 @@
           "cameraPermission": "Flowless takes photos of assets and finished work in the field.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-font"
     ]
   }
 }
