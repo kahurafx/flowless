@@ -3,10 +3,11 @@ import { ArrowRightIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shell/page-header";
-import { exceptionTypeLabel } from "@/components/status-badges";
+import { AgeBadge, exceptionTypeLabel } from "@/components/status-badges";
 import { Skeleton } from "@/components/ui/skeleton";
-import { exceptionCounts } from "@/data/exceptions";
+import { exceptionCounts, getMyOpenItems } from "@/data/exceptions";
 import { getSession } from "@/data/session";
+import { queueHref } from "@/lib/exceptions-summary";
 
 export const metadata = { title: "Overview" };
 
@@ -85,7 +86,46 @@ async function Counts() {
           </ul>
         )}
       </section>
+
+      <Suspense fallback={<Skeleton className="h-32" />}>
+        <MyOpenItems />
+      </Suspense>
     </div>
+  );
+}
+
+/** The viewer's oldest assigned exceptions: a short list, not another count. */
+async function MyOpenItems() {
+  const { viewerName, items } = await getMyOpenItems();
+  return (
+    <section aria-labelledby="mine" className="flex flex-col gap-3">
+      <h2 id="mine" className="text-lg font-semibold">
+        My open items
+      </h2>
+      {items.length === 0 ? (
+        <p className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">Nothing is assigned to you right now.</p>
+      ) : (
+        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+          {items.map((m) => (
+            <li key={m.id}>
+              <Link
+                href={queueHref({ type: m.type, owner: viewerName })}
+                className="flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none active:bg-accent"
+              >
+                <AgeBadge days={m.ageDays} bucket={m.ageBucket} />
+                <span className="min-w-0 flex-1 truncate">{m.title}</span>
+                <span className="hidden text-xs text-muted-foreground sm:inline">{exceptionTypeLabel[m.type]}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {items.length > 0 && (
+        <Link href={queueHref({ owner: viewerName })} className="text-sm text-primary hover:underline">
+          See everything assigned to you
+        </Link>
+      )}
+    </section>
   );
 }
 

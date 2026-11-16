@@ -94,6 +94,21 @@ export async function getExceptionSummary() {
   };
 }
 
+/** The viewer's oldest open items for the Overview (up to 6, from the scoped `exceptions.list`; demo rows never show). */
+export async function getMyOpenItems() {
+  const [{ user }] = await Promise.all([requirePermission("exceptions:read"), connection()]);
+  const { api } = await getApi();
+  const asOf = new Date();
+  const mine = await api.exceptions.list({ ownerUserId: user.id, limit: 6 });
+  return {
+    viewerName: user.name,
+    items: mine.map((e) => {
+      const age = exceptionAge(e.raisedAt, asOf);
+      return { id: e.id, title: e.title, type: e.type as ExceptionType, ageDays: age.days, ageBucket: age.bucket };
+    }),
+  };
+}
+
 /** Counts per queue for the dashboard. */
 export async function exceptionCounts(): Promise<{
   byType: Partial<Record<ExceptionType, number>>;
