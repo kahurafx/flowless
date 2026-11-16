@@ -333,6 +333,7 @@ export function NetworkMap({ data }: { data: NetworkMapData }) {
     if (!ready || deepLinked.current) return;
     deepLinked.current = true;
     const a = findAssetById(data.initialAssetId, { nodes, pipes, structures, connections });
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the link is applied once, when the external map first becomes ready
     if (a) findAsset(a);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, when the map first becomes ready
   }, [ready]);
