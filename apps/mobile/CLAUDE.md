@@ -19,6 +19,8 @@ npx expo install <pkg>
 npx expo export --platform android   # proves the bundle builds
 ```
 
+On NixOS, enter the Android build shell from the repo root first: `nix run .` (FHS env with Node 24, pnpm, watchman, JDK 17; uses the SDK in `~/Android/Sdk`). See `flake.nix`.
+
 Needs a development build, not Expo Go: `@maplibre/maplibre-react-native` and `expo-sqlite`/`expo-secure-store` config plugins add native code. After adding a package with native code run `npx expo prebuild --clean` then `npx expo run:android` (or `run:ios`). Never edit `ios/` or `android/`; configure native behaviour in `app.json`.
 
 ### Env
