@@ -40,10 +40,13 @@
         export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/27.1.12297006"
         export JAVA_HOME="${pkgs.jdk17_headless}/lib/openjdk"
         export _JAVA_OPTIONS="-Djava.awt.headless=true"
+        export PS1="(flowless) \\w \\$ "
         export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
       '';
 
-      runScript = "bash";
+      # --norc: don't read ~/.bashrc, which may `exec` a host shell (e.g. zsh)
+      # and put the host's PATH ahead of the FHS one.
+      runScript = "bash --norc";
     };
   in {
     packages.${system}.default = fhs;
