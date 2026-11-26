@@ -11,8 +11,8 @@ import type { Plan, PlannedAccount } from "./plan";
 export const CAMPAIGN_ROUTE = "R-03";
 /** The collector `njoki` is limited to this zone's route. */
 export const COLLECTOR_ROUTE = "R-02";
-/** Monthly units from which an unpaid account owes enough to pass the collections minimum balance. */
-export const ARREARS_MIN_UNITS = 20;
+/** Monthly units from which two unpaid bills pass the collections disconnection minimum. */
+export const ARREARS_MIN_UNITS = 22;
 
 const hash = (key: string): number => createHash("sha256").update(key).digest().readUInt32BE(0);
 
