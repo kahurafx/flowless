@@ -120,9 +120,11 @@ export async function pricing(env: ActionEnv, categoryId: string, months: readon
       tariffVersionId: version.id,
       bands: bandsFor(version.content).map((b) => ({ to: b.to, rate: b.rate })),
       standing: recurring ? (standing?.amount ?? 0n) + (rent?.amount ?? 0n) : 0n,
-      standingChargeItemId: standing ? assignment.standingChargeItemId : null,
+      // The item the cited amount belongs to: the standing charge, or the meter rent when that is all there is.
+      standingChargeItemId: standing ? assignment.standingChargeItemId : rent ? assignment.meterRentItemId : null,
       standingAmountId: standing?.id ?? null,
       meterRentAmountId: rent?.id ?? null,
+      chargeUnpriced: recurring && !standing && !rent && !!(assignment.standingChargeItemId || assignment.meterRentItemId),
     });
   }
   return out;
@@ -187,7 +189,8 @@ export async function prepareUsage(env: ActionEnv, input: UsageInput, excluded: 
   const applying = await chargesApplyingTo(tx, input.accountId);
   const usageApplies = final ? true : (applying?.billsConsumption ?? true);
   const recurringApplies = final ? true : (applying?.chargeTypes.includes("recurring") ?? true);
-  const tariffs = engineTariffs(await pricing(env, input.categoryId, months, recurringApplies));
+  const priced = await pricing(env, input.categoryId, months, recurringApplies);
+  const tariffs = engineTariffs(priced);
   const stored = await storedDocuments(tx, input.accountId, monthStart(periodFromIndex(first)));
   const docs = engineDocsFrom(stored, excluded);
   // B-12: a final bill charges standing for the months of the span with no document only when the account was in a billing
@@ -236,12 +239,19 @@ export async function prepareUsage(env: ActionEnv, input: UsageInput, excluded: 
   if (outcome.kind !== "billed") return { kind: "none", outcome: outcome.kind === "baseline" ? "baseline" : outcome.kind === "duplicate" ? "duplicate" : "none" };
 
   const doc = outcome.doc;
+  // A charge item that is assigned but has no amount is a gap in the tariff setup: hold the bill rather than leave the charge off.
+  const unpriced = priced.find((m) => m.chargeUnpriced && doc.lines.some((l) => l.code === "STANDING" && l.serviceFrom === m.period));
+  if (unpriced) {
+    return { kind: "held", code: "MISSING_TARIFF", message: `The category's standing charge or meter rent item has no amount in force for ${unpriced.period}; give it an amount or remove it from the category`, period: input.period };
+  }
   const credit = doc.type === "credit_note";
   // A final bill records the final dial on its lines, so a reconnection can restart from it (B-12).
   const lines = linesFromEngineDoc(doc).map((l) => {
     const withDial = final ? { ...l, calculation: { ...(l.calculation ?? {}), finalDial: input.reading.dial ?? null, disconnectionKey: final.key } } : l;
     return final && l.calculation?.code === "TURN_OFF" ? { ...withDial, chargeType: "fee" as const, chargeItemId: final.feeChargeItemId, chargeItemAmountId: final.feeChargeItemAmountId } : withDial;
   });
+  // A standing-only bill for a category with no recurring charge has no line left: there is nothing to issue.
+  if (lines.length === 0) return { kind: "skipped", code: "NOTHING_TO_CHARGE", message: "Nothing to charge: no usage on this bill and the category has no standing charge or meter rent", period: input.period };
   return {
     kind: "draft",
     flags: (outcome.flags ?? []).map((f) => ({ code: f.code, message: f.message })),

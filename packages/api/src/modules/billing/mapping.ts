@@ -42,6 +42,8 @@ export interface PricedMonth {
   standingChargeItemId: string | null;
   standingAmountId: string | null;
   meterRentAmountId: string | null;
+  /** The category assigns a standing charge or meter rent item, but none has an amount in force this month. */
+  chargeUnpriced?: boolean;
 }
 
 /**
@@ -86,10 +88,17 @@ const LINE_TYPE: Record<LineCode, DocumentLineType> = {
   TURN_OFF: "fee",
 };
 
+/**
+ * The engine writes a STANDING line for every month it bills, also when the category has no standing charge or meter rent
+ * item. Such a line charges nothing and has no amount version to cite (T-04, check `document_line_cites_charge_amount`),
+ * so it is not a line of the document.
+ */
+const nothingToCharge = (l: Line) => l.code === "STANDING" && l.amount === 0n && l.tariffVersions.map(decodeTariffKey).every((k) => !k.standingAmountId && !k.meterRentAmountId);
+
 /** An engine document's lines as rows, citing the tariff and charge versions used and carrying the working. */
 export function linesFromEngineDoc(doc: Doc): DraftLine[] {
   const firstVersion = doc.lines.flatMap((l) => l.tariffVersions)[0];
-  return doc.lines.map((l) => {
+  return doc.lines.filter((l) => !nothingToCharge(l)).map((l) => {
     const keys = l.tariffVersions.map(decodeTariffKey);
     const first = keys[0] ?? (l.code === "TRUEUP" && firstVersion ? decodeTariffKey(firstVersion) : undefined);
     const standing = l.code === "STANDING";
