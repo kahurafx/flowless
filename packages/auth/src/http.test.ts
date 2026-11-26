@@ -159,6 +159,9 @@ describe("closed over HTTP, with nothing changed", () => {
     await refused("/sign-up/email", { body: { email: "x@evil.test", password, name: "x", username: qualifiedUsername(CODE, "newhire") } });
     await refused("/sign-up/email", { body: { email: "y@evil.test", password, name: "y", displayUsername: qualifiedUsername(CODE, "second") } });
     await refused("/sign-up/email", { body: { email: `future@${CODE}.test`, password, name: "z" } });
+    // A taken username answers the same: the refusal comes before the username plugin's lookup.
+    await refused("/sign-up/email", { body: { email: "z@evil.test", password, name: "z", username: qualifiedUsername(CODE, "clerk") } });
+    await refused("/update-user", { cookie: clerkCookie, body: { username: qualifiedUsername(CODE, "boss") } });
 
     // So the administrator can still create the person.
     const added = await connection.staff.add(
