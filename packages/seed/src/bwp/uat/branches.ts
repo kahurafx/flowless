@@ -152,8 +152,21 @@ export async function seedBranches(uat: Uat): Promise<void> {
       await (await ctx.as("waithaka")).gis.nodes.update({ id: clash.id, baseVersionId: live.versionId, patch: { condition } });
     }
   }
+  // Capture jobs nobody has started, to work on the phone (U-1002 to U-1004): one per scenario that spends one.
+  const captures: string[] = [];
+  for (const [key, index] of [["phone-offline", 5], ["phone-resume", 6]] as const) {
+    const id = scenarioId(`branch-job:${key}`);
+    const find = async () => (await api.workOrders.list({ limit: 200 })).find((j) => j.id === id);
+    if (!(await find())) {
+      const at = (await nodeAt(`${zone(index)}:end00E`)).location;
+      await (await ctx.as("kimani")).workOrders.create({ id, title: `Capture new assets in ${zone(index)}`, kind: "asset_capture", assigneeId: ctx.userIds.get("mwaura")!, location: { latitude: at.lat, longitude: at.lng } });
+    }
+    captures.push((await find())!.code);
+  }
   await ctx.drain();
 
+  sheet.add(["U-1002", "U-1003"], "mwaura", `Capture job ${captures[0]}, not started`);
+  sheet.add("U-1004", "mwaura", `Capture job ${captures[1]}, not started`);
   sheet.add("U-908", "waithaka", `Map, Reconcile. Clean: ${lines.get("post")}. Conflict on the valve's condition: ${lines.get("conflict")}. With a deletion: ${lines.get("delete")}. Each can be posted once`);
   sheet.add("U-909", "waithaka", `Branch with a deleted hydrant and pipe: ${lines.get("delete")}. Restore a deletion on the live map: "${SPARE.name}" in the deleted list`);
   sheet.add("U-1007", "waithaka (kimani has no map posting, so no Review tab)", `Review, post ${lines.get("mobile")}`);

@@ -212,5 +212,5 @@ export async function seedNrw(uat: Uat): Promise<void> {
   sheet.add("U-952", "gathoni", "DMA-02, 1 to 17 November: low coverage, because November is not billed");
   sheet.add("U-953", "gathoni", "DMA-03, October: incomplete, the inlet was last read on 31 August");
   sheet.add("U-954", "gathoni to look; mumbi@bwp.test owns it", "Exception: the bulk reading of BWP-BULK-DMA-03 is overdue");
-  sheet.add("U-955", "mumbi@bwp.test", "Settings, NRW: change the kiosk units a month, then on NRW recompute DMA-01 for 2026-10-01 to 2026-10-31. From 28 December a running worker computes November, which shows low coverage unless November is billed");
+  sheet.add("U-955", "mumbi@bwp.test", "Settings, NRW: change the kiosk units a month, then on NRW recompute DMA-01 for 2026-10-01 to 2026-10-31. From 28 December a running worker computes November, for which no inlet is read to the end: every DMA then lists as incomplete");
 }
