@@ -19,6 +19,7 @@ import type { TeamData, TeamMember } from "@/data/team";
 import { flattenTree } from "@/lib/tree";
 import { permissionLabel, resourceLabel, roleLabel } from "@/lib/permission-labels";
 import { setPermission, setScope } from "./actions";
+import { AddStaff, RoleSection, type Me } from "./staff-accounts";
 
 const RESOURCES = Object.keys(PERMISSION_STATEMENTS) as PermissionResource[];
 const permissionsOf = (resource: PermissionResource) =>
@@ -28,7 +29,8 @@ const fromRoles = (member: TeamMember) => new Set<Permission>(member.roles.flatM
 
 type Hierarchy = Pick<TeamData, "areas" | "routes" | "myScope">;
 
-export function TeamManager({ members, myPermissions, myScope, areas, routes }: TeamData) {
+export function TeamManager({ members, myUserId, myRole, myPermissions, myScope, areas, routes }: TeamData) {
+  const me = { userId: myUserId, role: myRole, permissions: myPermissions, coversAll: myScope.kind === "all" };
   const [openId, setOpenId] = useState<string | null>(null);
   // Keep the last member while the sheet animates out, so it leaves the way it came.
   const [shownId, setShownId] = useState<string | null>(null);
@@ -36,6 +38,7 @@ export function TeamManager({ members, myPermissions, myScope, areas, routes }: 
 
   return (
     <>
+      <AddStaff me={me} />
       <ul className="divide-y overflow-hidden rounded-xl border bg-card">
         {members.map((m) => {
           const all = fromRoles(m).size;
@@ -78,6 +81,7 @@ export function TeamManager({ members, myPermissions, myScope, areas, routes }: 
             <MemberPermissions
               key={shown.userId}
               member={shown}
+              me={me}
               myPermissions={myPermissions}
               hierarchy={{ areas, routes, myScope }}
             />
@@ -90,10 +94,12 @@ export function TeamManager({ members, myPermissions, myScope, areas, routes }: 
 
 function MemberPermissions({
   member,
+  me,
   myPermissions,
   hierarchy,
 }: {
   member: TeamMember;
+  me: Me;
   myPermissions: readonly Permission[];
   hierarchy: Hierarchy;
 }) {
@@ -126,6 +132,7 @@ function MemberPermissions({
         </SheetDescription>
       </SheetHeader>
       <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-6">
+        <RoleSection key={member.roles.join()} member={member} me={me} />
         <Coverage member={member} hierarchy={hierarchy} />
         {RESOURCES.map((resource) => (
           <fieldset key={resource} className="border-b py-3 last:border-b-0">

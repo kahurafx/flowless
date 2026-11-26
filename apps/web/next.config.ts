@@ -41,6 +41,9 @@ const portalCsp = [
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // `next dev` prints each server action's arguments to the terminal by default, which would
+  // include passwords (the temporary one on Settings -> Team).
+  logging: { serverFunctions: false },
   // /exceptions is the summary; its old deep links (?type=, ?age=, ?owner=) land on the filtered grid.
   // Next passes the query through to the destination.
   async redirects() {

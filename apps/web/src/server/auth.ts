@@ -17,3 +17,6 @@ export const getAuth = (): Auth => connection().auth;
 
 /** The session plus the caller's current membership (role), for the API (K-03). */
 export const getCaller: AuthConnection["getCaller"] = (headers) => connection().getCaller(headers);
+
+/** Identity writes (staff accounts and roles), handed to the API (K-03). */
+export const getStaff = () => connection().staff;

@@ -1,5 +1,14 @@
-import { isPermission, parseRoles, type Area, type Permission, type RoleKey, type Route } from "@flowless/shared-types";
-import { getAuth } from "@/server/auth";
+import {
+  ADMIN_ROLES,
+  isPermission,
+  isPlaceholderEmail,
+  parseRoles,
+  type Area,
+  type Permission,
+  type RoleKey,
+  type Route,
+} from "@flowless/shared-types";
+import { getAuth, getStaff } from "@/server/auth";
 import { getHierarchy } from "./hierarchy";
 import { getApi, requirePermission, type Session } from "./session";
 
@@ -8,6 +17,8 @@ export interface TeamMember {
   name: string;
   /** Email for owners and admins; the username for staff (requirements §1). */
   signIn: string;
+  /** False for staff who only have a username, so a promotion must ask for an email. */
+  hasEmail: boolean;
   roles: RoleKey[];
   /** Extra permissions on top of the role's defaults (K-03). */
   grants: Permission[];
@@ -17,28 +28,36 @@ export interface TeamMember {
 
 export interface TeamData {
   members: TeamMember[];
+  myUserId: string;
+  /** The caller's own role, which decides whether they may deal with owners. */
+  myRole: string;
   myPermissions: readonly Permission[];
   myScope: Session["access"]["scope"];
   areas: Area[];
   routes: Route[];
 }
 
-/** Staff without email hold a reserved `<username>@<code>.staff.invalid` address. */
-function signInName(email: string): string {
-  return email.endsWith(".staff.invalid") ? email.slice(0, email.indexOf("@")) : email;
+/** What the member types to sign in: owners and admins their email, others their username. */
+function signInName(roles: readonly RoleKey[], email: string, username: string | undefined): string {
+  const administers = roles.some((r) => ADMIN_ROLES.includes(r));
+  if (administers && !isPlaceholderEmail(email)) return email;
+  return username ?? email;
 }
 
 /** Members of the organization and their extra permissions. Needs `access:manage`. */
 export async function listTeam(): Promise<TeamData> {
-  const { access, organization } = await requirePermission("access:manage");
+  const { access, organization, user } = await requirePermission("access:manage");
   const { headers, api } = await getApi();
-  const [{ members }, grants, scopes, hierarchy] = await Promise.all([
+  const [{ members }, usernames, grants, scopes, hierarchy] = await Promise.all([
     getAuth().api.listMembers({ headers, query: { organizationId: organization.id, limit: 500 } }),
+    getStaff().usernames(organization.id),
     api.access.grants(),
     api.access.scopes(),
     getHierarchy(),
   ]);
   return {
+    myUserId: user.id,
+    myRole: access.role,
     myPermissions: access.permissions,
     myScope: access.scope,
     areas: hierarchy.areas.filter((a) => !a.archivedAt),
@@ -47,7 +66,8 @@ export async function listTeam(): Promise<TeamData> {
       .map((m) => ({
         userId: m.userId,
         name: m.user.name,
-        signIn: signInName(m.user.email),
+        signIn: signInName(parseRoles(m.role), m.user.email, usernames[m.userId]),
+        hasEmail: !isPlaceholderEmail(m.user.email),
         roles: parseRoles(m.role),
         grants: grants.filter((g) => g.userId === m.userId).map((g) => g.permission).filter(isPermission),
         scope: scopes.find((sc) => sc.userId === m.userId) ?? { areaIds: [], routeIds: [] },

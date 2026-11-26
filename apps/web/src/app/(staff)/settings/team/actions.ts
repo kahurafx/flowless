@@ -1,9 +1,20 @@
 "use server";
 
 import { clientErrorMessage } from "@flowless/api";
-import type { Permission } from "@flowless/shared-types";
+import type { Permission, RoleKey } from "@flowless/shared-types";
 import { refresh } from "next/cache";
+import { runAction } from "@/data/run-action";
 import { getApi } from "@/data/session";
+
+/** Creates a staff account with a temporary password (K-03). The procedure enforces who may. */
+export async function addStaffAction(input: { name: string; username: string; password: string; role: RoleKey; email?: string }) {
+  return runAction((api) => api.access.addMember(input));
+}
+
+/** Changes a member's role (K-03). `email` only for a first promotion to owner or admin. */
+export async function setRoleAction(userId: string, role: RoleKey, email?: string) {
+  return runAction((api) => api.access.setRole({ userId, role, email }));
+}
 
 /**
  * Grants or revokes one extra permission (K-03). The procedure enforces `access:manage`

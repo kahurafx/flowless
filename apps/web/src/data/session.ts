@@ -3,7 +3,7 @@ import type { ModuleKey, Permission } from "@flowless/shared-types";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
-import { getAuth, getCaller } from "@/server/auth";
+import { getAuth, getCaller, getStaff } from "@/server/auth";
 import { getDb } from "@/server/db";
 
 /**
@@ -16,7 +16,7 @@ export const getApi = cache(async () => {
   const caller = await getCaller(requestHeaders);
   const organizationId = caller?.session.activeOrganizationId;
   if (!caller || !organizationId || caller.member?.organizationId !== organizationId) redirect("/sign-in");
-  return { caller, headers: requestHeaders, api: createCaller({ db: getDb(), session: caller, source: "web" }) };
+  return { caller, headers: requestHeaders, api: createCaller({ db: getDb(), session: caller, source: "web", staff: getStaff() }) };
 });
 
 /**
