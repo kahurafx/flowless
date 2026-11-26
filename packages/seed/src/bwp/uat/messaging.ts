@@ -3,6 +3,7 @@
 // provider other than the fake one.
 import { notify, receiveSmsCallback } from "@flowless/api";
 import { withTenant } from "@flowless/db";
+import { fromMinor } from "../balances";
 import { CAMPAIGN_ROUTE } from "../scenarios-plan";
 import { settle, settleUntil, type Uat } from "./shared";
 
@@ -34,23 +35,6 @@ export async function seedMessaging(uat: Uat): Promise<void> {
     token = (await api.communications.providers.set({ provider: "fake", expectedVersion: 0, reason: "UAT: the fake provider records messages and sends nothing", credentials: { unitCost: 80, currency: "KES" } })).callbackToken;
   }
 
-  // Held: asked for while the wallet is empty. It waits in the queue until a worker tries again.
-  const held = await uat.account(picks.payments.receiptSms);
-  const messages = () => api.communications.messages.list({ limit: 200 });
-  if (!(await messages()).some((m) => m.subjectRef === HELD_KEY) && !(await api.communications.wallet.ledger()).length) {
-    await withTenant(ctx.db, ctx.organizationId, (tx) =>
-      notify(tx, ctx.organizationId, {
-        to: { phone: held.phone! },
-        channels: ["sms"],
-        topic: "payments.receipt_issued",
-        title: "Payment receipt",
-        template: "payments.receipt",
-        data: { number: "UAT-HELD", amount: "100.00", currency: "KES", reference: "UATHELD001" },
-        dedupeKey: HELD_KEY,
-      }),
-    );
-    await settle(ctx);
-  }
   await api.communications.wallet.topUp({ amount: TOPUP, currency: "KES", reference: TOPUP_REFERENCE, note: "UAT: opening top-up" });
 
   const optedOut = await uat.account(picks.messaging.optedOut);
@@ -76,30 +60,63 @@ export async function seedMessaging(uat: Uat): Promise<void> {
     });
   }
 
-  // The provider's delivery reports: every message of the campaign is delivered but one. Without a report a
-  // message is failed after three days, which would flood the exception queue.
-  const waiting = async () => (await api.communications.messages.list({ statuses: ["submitted"], limit: 200 })).filter((m) => m.provider === "fake");
   const failed = await uat.account(picks.messaging.failed);
-  let pending = await waiting();
-  if (pending.length && !token) token = (await api.communications.providers.rotateCallbackSecret({ provider: "fake", reason: "UAT: needed a callback token for delivery reports" })).callbackToken;
-  while (pending.length) {
-    for (const m of pending) {
-      const fail = m.accountId === failed.id;
-      const answered = await receiveSmsCallback(ctx.db, { provider: "fake", token: token!, kind: "delivery", rawBody: JSON.stringify({ id: m.providerReference, status: fail ? "failed" : "delivered", reason: fail ? FAILURE : "" }), headers: {} });
-      if (answered.status !== 200) throw new Error(`BWP UAT data: a delivery report was refused (${answered.status})`);
-    }
-    const sent = new Set(pending.map((m) => m.id));
-    await settleUntil(ctx, "the delivery reports", async () => (await waiting()).every((m) => !sent.has(m.id)));
-    pending = await waiting();
-  }
+  await reportDeliveries(uat, token, failed.id);
 
   const { counts } = await view();
-  const balance = (await api.communications.wallet.balance()).map((w) => `${w.currency} ${Number(w.balance) / 100}`).join(", ");
-  sheet.add("U-600", "wairimu", `Delivered: campaign "${CAMPAIGN_NAME}" (${counts.delivered} delivered). Failed with a reason: account ${failed.number}. Held (queued, wallet was empty): the receipt to account ${held.number}`);
+  const balance = (await api.communications.wallet.balance()).map((w) => `${w.currency} ${fromMinor(w.balance)}`).join(", ");
+  sheet.add("U-600", "wairimu", `Delivered: campaign "${CAMPAIGN_NAME}" (${counts.delivered} delivered). Failed with a reason: account ${failed.number}`);
   sheet.add("U-601", "wairimu", `The failed message of account ${failed.number}`);
   sheet.add("U-603", "gathoni", "Templates: the default English and Swahili templates");
   sheet.add("U-604", "gathoni", `Campaign "${CAMPAIGN_NAME}": expected ${counts.expected}, generated ${counts.generated}, delivered ${counts.delivered}, failed ${counts.failed}`);
   sheet.add("U-605", "gathoni", `Already opted out: account ${optedOut.number} (phone ${optedOut.phone}); add another and lift it`);
   sheet.add("U-606", "gathoni", `Wallet ${balance}; top-up ${TOPUP_REFERENCE}; alert under KES ${THRESHOLD / 100} is open`);
   sheet.add("U-607", "mumbi@bwp.test", "Only the fake provider is configured; no real message can leave");
+}
+
+/**
+ * The fake provider's delivery reports for every message waiting for one: delivered, except the account named.
+ * Without a report a message is failed after three days, which would flood the exception queue.
+ */
+export async function reportDeliveries(uat: Uat, known: string | null = null, failAccountId: string | null = null): Promise<void> {
+  const { ctx } = uat;
+  const waiting = async () => (await ctx.api.communications.messages.list({ statuses: ["submitted"], limit: 200 })).filter((m) => m.provider === "fake");
+  let token = known;
+  for (let pending = await waiting(); pending.length; pending = await waiting()) {
+    token ??= (await ctx.api.communications.providers.rotateCallbackSecret({ provider: "fake", reason: "UAT: needed a callback token for delivery reports" })).callbackToken;
+    for (const m of pending) {
+      const fail = failAccountId !== null && m.accountId === failAccountId;
+      const answered = await receiveSmsCallback(ctx.db, { provider: "fake", token: token!, kind: "delivery", rawBody: JSON.stringify({ id: m.providerReference, status: fail ? "failed" : "delivered", reason: fail ? FAILURE : "" }), headers: {} });
+      if (answered.status !== 200) throw new Error(`BWP UAT data: a delivery report was refused (${answered.status})`);
+    }
+    const sent = new Set(pending.map((m) => m.id));
+    await settleUntil(ctx, "the delivery reports", async () => (await waiting()).every((m) => !sent.has(m.id)));
+  }
+}
+
+/**
+ * U-600: one message that stays queued. It is asked for while the provider is switched off, so it is held with
+ * an exception. Must be the last thing step 6 does: any later job run would send it.
+ */
+export async function holdOneMessage(uat: Uat): Promise<void> {
+  const { ctx, picks, sheet } = uat;
+  const account = await uat.account(picks.payments.receiptSms);
+  if (!(await ctx.api.communications.messages.list({ limit: 200 })).some((m) => m.subjectRef === HELD_KEY)) {
+    const switchProvider = (enabled: boolean) => ctx.api.communications.providers.setEnabled({ provider: "fake", enabled, reason: "UAT: holding one message in the queue" });
+    await switchProvider(false);
+    await withTenant(ctx.db, ctx.organizationId, (tx) =>
+      notify(tx, ctx.organizationId, {
+        to: { phone: account.phone! },
+        channels: ["sms"],
+        topic: "payments.receipt_issued",
+        title: "Payment receipt",
+        template: "payments.receipt",
+        data: { number: "UAT-HELD", amount: "100.00", currency: "KES", reference: "UATHELD001" },
+        dedupeKey: HELD_KEY,
+      }),
+    );
+    await settle(ctx);
+    await switchProvider(true);
+  }
+  sheet.add("U-600", "wairimu", `Held (queued because the provider was off; a running worker sends it): the receipt message to account ${account.number}`);
 }

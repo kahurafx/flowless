@@ -9,7 +9,8 @@ import type { BwpSource } from "../customers";
 import { buildHistoryPlan } from "../history-plan";
 import { pickScenarios } from "../scenarios-plan";
 import { seedDataQuality } from "./data-quality";
-import { seedMessaging } from "./messaging";
+import { holdOneMessage, reportDeliveries, seedMessaging } from "./messaging";
+import { seedPayments } from "./payments";
 import { uatContext, type Uat } from "./shared";
 import { createSheet, renderSheet } from "./sheet";
 
@@ -18,6 +19,7 @@ const SHEET = new URL("../../../data/bwp/uat-records.md", import.meta.url);
 const AREAS: readonly (readonly [string, (uat: Uat) => Promise<void>])[] = [
   ["data quality", seedDataQuality],
   ["messages", seedMessaging],
+  ["payments", seedPayments],
 ];
 
 /** Seeds the scenarios and returns the lines to print: no name and no phone. */
@@ -30,6 +32,9 @@ export async function seedBwpUat(ctx: BwpContext, source: BwpSource): Promise<st
     await seed(uat);
     console.log("  UAT data: %s done (%ds)", name, Math.round((Date.now() - started) / 1000));
   }
+  // Last: report what was sent meanwhile as delivered, then hold one message (nothing may run jobs after it).
+  await reportDeliveries(uat);
+  await holdOneMessage(uat);
   writeFileSync(SHEET, renderSheet(sheet.rows()));
   return [`UAT scenario data ready. Which record serves which UAT id: ${SHEET.pathname}`];
 }
