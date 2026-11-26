@@ -1,3 +1,4 @@
+import type { StaffDirectory } from "@flowless/auth";
 import type { AuditSource, Database } from "@flowless/db";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter } from "./root";
@@ -12,6 +13,7 @@ export function createTrpcHandler(options: {
   endpoint: string;
   getDb: () => Database;
   getSession: (headers: Headers) => Promise<Session | null>;
+  getStaff?: () => StaffDirectory;
 }) {
   return (req: Request) =>
     fetchRequestHandler({
@@ -22,6 +24,7 @@ export function createTrpcHandler(options: {
         db: options.getDb(),
         session: await options.getSession(req.headers),
         source: sourceOf(req.headers),
+        staff: options.getStaff?.(),
         customerToken: customerTokenOf(req.headers),
         clientIp: clientIpOf(req.headers),
       }),

@@ -1,5 +1,5 @@
 import { initTRPC, TRPCError } from "@trpc/server";
-import type { Caller } from "@flowless/auth";
+import type { Caller, StaffDirectory } from "@flowless/auth";
 import { apiKey, enqueueEvent, memberPermission, recordAudit, supportGrant, withTenant, type AuditEntry, type AuditSource, type Database, type Transaction } from "@flowless/db";
 import { effectivePermissions, isPermission, SUPPORT_PERMISSIONS, type ModuleKey, type Permission, type Scope } from "@flowless/shared-types";
 import { and, eq, gt, isNull, lte, or } from "drizzle-orm";
@@ -42,6 +42,8 @@ export interface Context {
   source?: AuditSource;
   /** Object storage for the file service (K-08). Defaults to the environment's. */
   storage?: Storage;
+  /** Identity writes (staff accounts and roles, K-03), which only `@flowless/auth` makes. */
+  staff?: StaffDirectory;
   /**
    * The customer portal's session token (U-01), from the portal cookie or a bearer header. It is
    * never a `Session`: a customer has no staff session, membership or permission, and

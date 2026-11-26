@@ -708,6 +708,9 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "config.history": () => [{ key: "kernel.regional" }],
   "config.set": () => [{ key: "kernel.regional", value: { timeZone: "Africa/Nairobi", locale: "en-KE" }, expectedVersion: 99 }],
   "access.me": () => [undefined],
+  // Identity writes need the auth connection, which this caller lacks; `kernel/staff.test.ts` covers tenant B.
+  "access.addMember": () => [{ name: "Canary", username: "canarya", password: "canary password", role: "clerk" }],
+  "access.setRole": (b) => [{ userId: b.member, role: "cashier" }],
   "access.grants": () => [undefined],
   "access.grant": (b) => [{ userId: b.member, permission: "accounts:read" }],
   "access.revoke": (b) => [{ userId: b.member, permission: "settings:manage" }],

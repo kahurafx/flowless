@@ -1,5 +1,6 @@
-import { memberAreaScope, memberPermission, memberRouteScope } from "@flowless/db";
-import { PERMISSIONS, type Permission } from "@flowless/shared-types";
+import type { StaffActor, StaffDirectory, StaffResult } from "@flowless/auth";
+import { memberAreaScope, memberPermission, memberRouteScope, type AuditSource } from "@flowless/db";
+import { PERMISSIONS, ROLES, type Permission, type RoleKey, type Scope } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -8,11 +9,42 @@ import { isForeignKeyViolation } from "./pg-errors";
 
 const permission = z.enum(PERMISSIONS as [Permission, ...Permission[]]);
 const grantInput = z.object({ userId: z.uuid(), permission });
-
+const role = z.enum(ROLES as [RoleKey, ...RoleKey[]]);
 
 /**
- * Roles and permissions (K-03). Role defaults live in `@flowless/shared-types`; this
- * router manages the extra permissions an administrator grants a member on top of them.
+ * One identity change through `@flowless/auth`, which enforces who may give which role and
+ * audits it. A member limited to some areas or routes may not: a new account covers the
+ * whole organization, and a role applies wherever its holder works.
+ */
+async function changeStaff<T>(
+  ctx: {
+    staff?: StaffDirectory;
+    organizationId: string;
+    session: { user: { id: string } };
+    permissions: ReadonlySet<Permission>;
+    source?: AuditSource;
+    scope: () => Promise<Scope>;
+  },
+  change: (staff: StaffDirectory, actor: StaffActor) => Promise<StaffResult<T>>,
+): Promise<T> {
+  if (!ctx.staff) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Staff accounts cannot be managed here" });
+  if ((await ctx.scope()).kind === "limited") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Only someone who covers the whole organization can manage staff accounts" });
+  }
+  const result = await change(ctx.staff, {
+    organizationId: ctx.organizationId,
+    userId: ctx.session.user.id,
+    permissions: ctx.permissions,
+    source: ctx.source ?? "api",
+  });
+  if (!result.ok) throw new TRPCError({ code: result.code, message: result.message });
+  return result.value;
+}
+
+/**
+ * Staff, roles and permissions (K-03). Role defaults live in `@flowless/shared-types`; this
+ * router adds staff accounts, changes roles, and manages the extra permissions and scope an
+ * administrator gives a member.
  */
 export const accessRouter = router({
   /** The caller's role and everything they may do, for gating navigation and actions. */
@@ -27,6 +59,24 @@ export const accessRouter = router({
           : { kind: "limited" as const, areaIds: [...scope.areaIds], routeIds: [...scope.routeIds] },
     };
   }),
+
+  /** Creates a staff account with a role and a temporary password. */
+  addMember: permittedProcedure("access:manage")
+    .input(
+      z.object({
+        name: z.string().trim().min(1).max(100),
+        username: z.string().trim().min(1).max(32),
+        password: z.string().min(10).max(128),
+        role,
+        email: z.email().optional(),
+      }),
+    )
+    .mutation(({ ctx, input }) => changeStaff(ctx, (staff, actor) => staff.add(actor, input))),
+
+  /** Changes another member's role. */
+  setRole: permittedProcedure("access:manage")
+    .input(z.object({ userId: z.uuid(), role, email: z.email().optional() }))
+    .mutation(({ ctx, input }) => changeStaff(ctx, (staff, actor) => staff.setRole(actor, input))),
 
   /** Extra permissions granted to each member of the organization. */
   grants: permittedProcedure("access:manage").query(({ ctx }) =>
