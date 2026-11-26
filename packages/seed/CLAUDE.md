@@ -34,7 +34,7 @@ Dev data for local testing: `pnpm db:seed` (root) runs `src/seed-dev.ts`. Idempo
 
 ## BWP (UAT organization)
 
-`pnpm db:seed:bwp` runs `src/seed-bwp.ts`: Bibirioni Water Project, code `bwp`, KES, Africa/Nairobi, en-KE, for executing `docs/uat.md`. Separate from `pnpm db:seed` (either can run first), idempotent, refuses production, needs `pnpm db:migrate` and the same environment. It licenses every module, then runs its steps in order; each step lives in `src/bwp/`, takes a `BwpContext` (`src/bwp/context.ts`) and is called from the numbered slots in `seed-bwp.ts`. So far identities, grants, tariffs, the imported customers and zone limits; no billing history yet. The history slot carries a note on avoiding thousands of messages.
+`pnpm db:seed:bwp` runs `src/seed-bwp.ts`: Bibirioni Water Project, code `bwp`, KES, Africa/Nairobi, en-KE, for executing `docs/uat.md`. Separate from `pnpm db:seed` (either can run first), idempotent, refuses production, needs `pnpm db:migrate` and the same environment. It licenses every module, then runs its steps in order; each step lives in `src/bwp/`, takes a `BwpContext` (`src/bwp/context.ts`) and is called from the numbered slots in `seed-bwp.ts`. So far identities, grants, tariffs, the imported customers, zone limits and three months of billing history (about 8 minutes for the 1,200 accounts on a fresh database, seconds on a re-run).
 
 A second run changes no row counts except the audit log: signing in as the owner adds one `auth.sign_in` row per run (the run signs out again, so it adds no session). Steps added later must keep that true, and sign other users in only through `ctx.as`, which signs them out too.
 
@@ -56,10 +56,36 @@ The seed needs the legacy "account balances" report: `packages/seed/data/bwp/bal
 - Tariffs: MAJISAFI's (`seedTariffs` of `seed-accounts.ts`), opening versions dated 2026-01-01, the revised domestic tariff and connection fee 2026-10-01 (U-405). Categories: domestic, schools to `institution`, kiosks to `kiosk`. The import adopts the default categories, so the seed deactivates them just before the batch creates them again. The usage invoice type has MAJISAFI's late fee and disconnect-after-30-days rules. MAJISAFI's membership classes and data-quality settings are not copied.
 - Import: one tier A migration batch (fixed id `5eedb300-...-0001`) read in process; opening balances at 2026-07-31 with the legacy closing equal to them, so reconciliation shows every account reconciled. Events are replay-only: no message is sent or queued. A committed batch is left alone (a changed file then fails the balance check); a rolled-back one stops the seed. Every run checks the imported opening balances per route against the selected rows. A run that dies while the files are uploading loses the in-memory bytes and cannot resume that batch: use a fresh database.
 
-For the history step:
+Later steps: record no readings on `source.plan.rolloverAccount` (a later reading moves its baseline off 9985 and breaks U-305) or on `source.plan.noBaselineAccounts` (a reading releases the `NO_BASELINE` hold and breaks U-1306).
 
-- Record no readings on `source.plan.rolloverAccount` (a later reading moves its baseline off 9985 and breaks U-305) or on `source.plan.noBaselineAccounts` (a reading releases the `NO_BASELINE` hold and breaks U-1306). `source` is what `readBwpSource()` returns in `seed-bwp.ts`.
-- Overdue usage bills meet the usage invoice type's late-fee rule and its disconnect-after-30-days action.
+### History (step 4: M-02 to M-06, M-10, B-01 to B-06, B-15, B-16, P-01 to P-05, P-07, P-09, P-10)
+
+August, September and October 2026 are read, billed, paid and closed; November is paid up to the 18th and left unread and unbilled (U-400 to U-402; the three closed months serve U-415). `src/bwp/history-plan.ts` (pure, tested) decides everything from a hash of account number and month; `src/bwp/history.ts` writes it through the API, with the staff who would do it (`muthoni` cycles, review and exceptions, `mwaura` readings and visits, `kimani` high readings, `kariuki` cash, the owner the bank statements).
+
+- Needs `DATABASE_ADMIN_URL` and `PAYMENT_CREDENTIALS_KEY` and a date on or after 2026-11-18; the seed stops before writing otherwise. Stop the worker (`pnpm dev`) while it runs: the job runner it uses also takes other organizations' queued jobs.
+- Order per month: that month's payments (days 3 to 18, so allocation, oldest invoice first, sees only earlier bills), then per route the readings (days 21 to 24), excluded outcomes, the cycle run, review and close, then the bills are dated the 28th.
+- The one SQL write: Billing dates a bill today, so `dateBills` moves `billing.document.issued_on` and `ledger_transaction.effective_on` of the closed history cycles' bills through the admin connection. Written-at times (audit, events, recorded-at) stay the day of the run. Cycle bills have no due date, so overdue days count from the issue date, and the imported opening balance (90+ in ageing) is settled after the open bills.
+- Billed: active, connected, metered accounts except the U-305 and U-1306 ones. Kiosks are read but excluded on the cycle with the reason (their tariff is flat rate, which usage billing does not price). Dormant, disconnected and pending-payment accounts are not expected by a cycle.
+- Payments: no payer phone anywhere, so no receipt message. M-Pesa C2B through `receiveCallback` with fake sandbox credentials (token kept in memory), cash by manual receipt, bank by one statement per month. A payment is at most KES 60,000 (under the approval threshold).
+- Messages: the `communications.triggers` bill-ready trigger is off while bills are issued and delivered, then set on. If events are left waiting it stays off and the run fails; run the seed again.
+- Resume: a month's payments are done when its statement is committed, a route's month when its cycle is closed; ids and references are derived. A second run changes only the audit log. A run stopped while a statement is uploading resumes (the file is re-uploaded unless the batch was staged).
+- Self-check at the end of every run (throws): per account the statement adds up to the balance, the opening balance is the file's, ledger rows agree with documents and posted payments, document and ledger dates match, every billed account has its three bills, 36 cycles are closed. It tolerates postings a tester added.
+- Not seeded: suspense, reversed and claimed payments, credit and debit notes, disconnections, reconciliation runs, due dates, late fees. Collections is not evaluated.
+
+The run prints the account numbers per scenario (never commit them; they come from the file). For step 5 and the tester:
+
+| Printed as | What the accounts show |
+| --- | --- |
+| `zero_three` (3) | zero use August to October; the meter-check exception `zero:<meter>` is open (M-10) |
+| `zero_two` (3) | zero in September and October; one more zero reading in November opens the meter check (U-304) |
+| `high_september` (3) | six times the usual use; the reading was flagged and approved by the supervisor |
+| `high_october` (3) | the same in October, with the bill's `OUTLIER_HISTORY` exception open |
+| `estimate_september` (8) | visit with a reason, billed on estimate, trued up by the October actual (U-406) |
+| `estimate_october` (8) | billed on estimate in October; the November reading trues it up (U-406) |
+| `payer full`, `over`, `partial` | pays what is owed; more (held as credit); 40 to 70 percent each month |
+| `payer lapsed`, `late`, `never` | stops after September; pays half in November only; never pays (all ageing buckets) |
+
+October's bill flags (`billflag:` items: zero, standing only, outlier) are left open; August's and September's are resolved. `buildHistoryPlan(source.plan)` gives later steps the same lists in code. Overdue usage bills meet the usage invoice type's late-fee rule and its disconnect-after-30-days action, and Collections reminders send messages: evaluate with that in mind.
 
 Password `flowless-dev-password` for all. Owner and admin sign in by email, everyone else by username.
 
