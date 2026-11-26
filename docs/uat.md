@@ -24,7 +24,7 @@ Written for: utility staff who will accept the system (managers, accountants, cl
 
 **What "pass" means.** A scenario passes only if every "Expect" line is true. The round is accepted when no S1 or S2 remains open (or the owner has accepted it in writing on the sign-off sheet at the end).
 
-MAJISAFI has no login for storekeeper, collector, accountant, manager or migration lead. The organization `bwp` (Bibirioni Water Project, `pnpm db:seed:bwp`, same password) has one for each: manager `gathoni`, accountant `muthoni`, collector `njoki`, storekeeper `gitonga`, migration lead `wangeci`, plus owner `mumbi@bwp.test`, admin `nyambura@bwp.test` (both by email), clerk `wairimu`, cashiers `kariuki` and `wambui` (`wambui` and `njoki` are limited to one zone once zones exist), supervisor `kimani`, GIS engineer `waithaka`, technician `mwaura` and member `kamande`. So far it holds users only, no areas or customers. Or use the owner, or invite a user with that role (U-021). Write down which organization and user you used.
+MAJISAFI has no login for storekeeper, collector, accountant, manager or migration lead. The organization `bwp` (Bibirioni Water Project, `pnpm db:seed:bwp`, same password) has one for each: manager `gathoni`, accountant `muthoni`, collector `njoki`, storekeeper `gitonga`, migration lead `wangeci`, plus owner `mumbi@bwp.test`, admin `nyambura@bwp.test` (both by email), clerk `wairimu`, cashiers `kariuki` and `wambui` (`wambui` and `njoki` are limited to one zone once zones exist), supervisor `kimani`, GIS engineer `waithaka`, technician `mwaura` and member `kamande`. So far it holds users only, no areas or customers. Or use the owner, or add a user with that role (U-021). Write down which organization and user you used.
 
 Account numbers: the seed creates several accounts; use the ones the screens show (Accounts list) and note the number you used in your sheet. Where a step says "an active metered account", pick any.
 
@@ -56,8 +56,8 @@ Requirements: K-02, K-03, K-05, K-06.
 | ID | Persona | Steps | Expect |
 | --- | --- | --- | --- |
 | U-020 | Owner | Settings → Areas. Look at the schemes, zones, DMAs and routes. | The hierarchy matches what the seed describes (Kahawa West, DMAs, Route 7). |
-| U-021 | Owner | Settings → Team. Invite a new clerk, give them a role and one extra permission. | The invitation is created; the permission shows against the person. You cannot grant a permission you do not hold. |
-| U-022 | Owner | Limit that person to one zone. Sign in as them (use a username from the seed if the invite cannot be accepted locally). | They see only that zone's data everywhere (Accounts, Payments, Reports). |
+| U-021 | Owner | Settings → Team → Add staff user: a name, a username, a temporary password and the role Clerk. Open the new person and tick one extra permission. Then use Change role to make them a Cashier, and back to Clerk. Open your own entry. | The account appears at once (no email is sent); the permission shows against the person and stays through the role changes. Choosing Administrator or Owner asks for an email. You cannot change your own role or grant a permission you do not hold. Settings → Audit shows the new member and each role change under your name, with no password. |
+| U-022 | Owner | On the same person, under Coverage, limit them to one zone and save. Sign out, then sign in with code `majisafi`, their username and the temporary password. | They see only that zone's data everywhere (Accounts, Payments, Reports). |
 | U-023 | Owner | Approvals. Open one pending request and approve it; open another and reject it with a reason. | The decision is recorded with your name and reason; the requester sees the outcome. |
 | U-024 | Clerk | Ask for an approval you may start but not decide (for example a credit note, see U-063). Try to decide it yourself. | You cannot approve your own request. |
 

@@ -35,7 +35,7 @@ Each section says what the module is for, what you can do in it, where it is in 
 **What you can do**
 - **Tenancy and isolation** (K-01, NF-01, NF-02): every record belongs to one organization and the database itself refuses to show it to anyone else.
 - **Organization structure** (K-02): organization, scheme, zone, sub-zone and DMA, plus a separate route hierarchy for reading rounds. Screen: Settings → Areas.
-- **People and permissions** (K-03): invite staff, give each a role (owner, admin, manager, accountant, clerk, cashier, technician, supervisor), add extra permissions, and restrict a person to a scheme, zone or route. Screen: Settings → Team.
+- **People and permissions** (K-03): add staff accounts with a temporary password (no email invitation), change roles, give each a role (owner, admin, manager, accountant, clerk, cashier, technician, supervisor), add extra permissions, and restrict a person to a scheme, zone or route. Screen: Settings → Team.
 - **Sign-in** (requirements §1, NF-05): organization code, then email (owners and admins) or username (other staff), then password; MFA for staff; lockout after repeated failures.
 - **Licensing** (K-04): which modules an organization has. Menus and API routes follow it.
 - **Approvals** (K-05): configurable approval chains with thresholds. Screen: Approvals.
