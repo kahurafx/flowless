@@ -34,9 +34,27 @@ Dev data for local testing: `pnpm db:seed` (root) runs `src/seed-dev.ts`. Idempo
 
 ## BWP (UAT organization)
 
-`pnpm db:seed:bwp` runs `src/seed-bwp.ts`: Bibirioni Water Project, code `bwp`, KES, Africa/Nairobi, en-KE, for executing `docs/uat.md`. Separate from `pnpm db:seed` (either can run first), idempotent, refuses production, needs `pnpm db:migrate` and the same environment. It licenses every module, then runs its steps in order; each step lives in `src/bwp/`, takes a `BwpContext` (`src/bwp/context.ts`) and is called from the numbered slots in `seed-bwp.ts`. So far identities, grants and zone limits only: no areas, routes or customers. The history slot carries a note on avoiding thousands of messages.
+`pnpm db:seed:bwp` runs `src/seed-bwp.ts`: Bibirioni Water Project, code `bwp`, KES, Africa/Nairobi, en-KE, for executing `docs/uat.md`. Separate from `pnpm db:seed` (either can run first), idempotent, refuses production, needs `pnpm db:migrate` and the same environment. It licenses every module, then runs its steps in order; each step lives in `src/bwp/`, takes a `BwpContext` (`src/bwp/context.ts`) and is called from the numbered slots in `seed-bwp.ts`. So far identities, grants, tariffs, the imported customers and zone limits; no billing history yet. The history slot carries a note on avoiding thousands of messages.
 
 A second run changes no row counts except the audit log: signing in as the owner adds one `auth.sign_in` row per run (the run signs out again, so it adds no session). Steps added later must keep that true, and sign other users in only through `ctx.as`, which signs them out too.
+
+### The balances file (real personal data)
+
+The seed needs the legacy "account balances" report: `packages/seed/data/bwp/balances.csv`, or the path in `BWP_DATA_FILE` (absolute; a relative one is read from `packages/seed`). Without it the seed stops before writing anything. The whole `packages/seed/data/bwp/` folder is gitignored. Never commit the file or anything taken from it (names, numbers, phones), and never send it anywhere; tests use synthetic rows. Parser errors name a line number, never a cell. A database seeded from it holds real customer names.
+
+### Customers (step 3, Q-01 to Q-04, C-01, C-03, C-11, C-12, K-02, T-01 to T-03)
+
+`src/bwp/balances.ts` (parser, number repair) and `src/bwp/plan.ts` (selection, mapping, made-up data) are pure and tested (`pnpm --filter @flowless/seed test`); `src/bwp/customers.ts` writes.
+
+- Parser: layout "Scheme:", zone lines, "Route,NAME", rows `account,,name,category,status,phone,balance` (positive owes). Each route's rows must add up to its "RT Total:" row.
+- Number repair: `70012.0B` is `70012B`, `70012.0000000` is `70012`. A repeated number keeps its first row; later ones get `-2`, `-3`, ... Left out: numbers starting `0.`, more than five digits and free text. Every change is written to `data/bwp/change-report.csv`.
+- Selection: 100 accounts from each of 12 routes (HOUSE INVESTMENT excluded), by hash of the account number: up to two families, at least three of each status the route has (or all there are), zero and credit balances, any schools and kiosks, then filler.
+- Families (C-03): a child is `<parent number><letter...>` on the same route in the same holder name; parent and child share one customer. Nothing else is linked.
+- Statuses: ACTIVE is active and connected; DISCONNECTED is active, service disconnected; DORMANT, SEALED and TERMINATED are DORMANT, disconnected; PENDING_PAYME is PENDING_PAYMENT, disconnected. The legacy word is kept in the disconnection reason ("Legacy status SEALED").
+- Made up, from a hash of the account number: phones (2547..., unique, never one in the file), opened dates, coordinates (route clusters about 2 km around -1.082398, 36.630657), meters `BWP-<account>` (none for PENDING_PAYMENT; about one in twelve has 4 dials) and baselines dated 2026-07-31. One 4-dial meter has baseline 9985 (U-305) and five active connected metered accounts have none (U-1306, held as `NO_BASELINE`); the run prints those account numbers.
+- Hierarchy: scheme `BIB`, zones `Z-01` to `Z-12` ("<Route> Zone"), routes `R-01` to `R-12` named as in the file, DMAs `DMA-01` to `DMA-03` under the first three zones (all service points of those routes).
+- Tariffs: MAJISAFI's (`seedTariffs` of `seed-accounts.ts`), opening versions dated 2026-01-01, the revised domestic tariff and connection fee 2026-10-01 (U-405). Categories: domestic, schools to `institution`, kiosks to `kiosk`. The import adopts the default categories, so the seed deactivates them just before the batch creates them again. The usage invoice type has MAJISAFI's late fee and disconnect-after-30-days rules. MAJISAFI's membership classes and data-quality settings are not copied.
+- Import: one tier A migration batch (fixed id `5eedb300-...-0001`) read in process; opening balances at 2026-07-31 with the legacy closing equal to them, so reconciliation shows every account reconciled. Events are replay-only: no message is sent or queued. A committed batch is left alone (a changed file then fails the balance check); a rolled-back one stops the seed. Every run checks the imported opening balances per route against the selected rows.
 
 Password `flowless-dev-password` for all. Owner and admin sign in by email, everyone else by username.
 
@@ -57,4 +75,4 @@ Password `flowless-dev-password` for all. Owner and admin sign in by email, ever
 | `gitonga` (storekeeper) | Gitonga Mburu | member | `inventory:read`, `inventory:issue`, `inventory:manage` | all |
 | `wangeci` (migration lead) | Wangeci Chege | manager | `migration:read`, `migration:run`, `migration:rollback`, `migration:accept_variance` | all (migration needs it) |
 
-(*) The first zone by code (or the code set in `BWP_ZONE_SCOPES`, `src/bwp/staff.ts`). **Until a zone exists these two are unrestricted**; the first run after the areas are imported limits them, and the run prints which zone. A member who already has a scope keeps it; one a tester made unrestricted is limited again by the next run.
+(*) Set in `BWP_ZONE_SCOPES` (`src/bwp/staff.ts`): `wambui` Z-01, `njoki` Z-02 (the first two routes of the file), applied after the import on the same run, which prints them. A member who already has a scope keeps it; one a tester made unrestricted is limited again by the next run.
