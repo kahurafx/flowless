@@ -87,9 +87,12 @@ export async function seedPortal(uat: Uat): Promise<void> {
   if ((await api.metering.disagreements.byReading({ readingId: customerReading("open") }))?.state !== "open") throw new Error("BWP UAT data: the open reading disagreement is not open");
 
   sheet.add("U-1100", "Customer, at /portal/bwp/sign-in", `Phone ${first.phone} (account ${first.number}) or ${second.phone} (account ${second.number}); the code is in the message list (Communications, as wairimu)`);
-  sheet.add(["U-1101", "U-1103", "U-1104", "U-1106", "U-1107", "U-1109"], "Customer", `Account ${second.number}, phone ${second.phone}`);
+  sheet.add("U-1101", "Customer", `Phone ${first.phone} (account ${first.number}): the lockout stays away from the account the next scenarios use`);
+  sheet.add(["U-1103", "U-1104", "U-1107", "U-1109"], "Customer", `Account ${second.number}, phone ${second.phone}`);
+  sheet.add("U-1106", "Customer", `Signed in as account ${second.number}, claim code UATSUSP003; staff then review it (Payments, Claims)`);
   sheet.add("U-1102", "Customer", `Codes in packages/seed/data/bwp/uat-claim-codes.txt (accounts ${picks.dataQuality.noPhone.slice(0, 2).join(", ")}; 72 hours). Later, issue a new one on the customer page as wairimu`);
-  sheet.add(["U-1110", "U-1111"], "mumbi@bwp.test", `Complaint in progress from account ${first.number}; resolved one from account ${second.number}`);
+  sheet.add("U-1110", "mumbi@bwp.test", `Complaint in progress from account ${first.number}; resolved one from account ${second.number}`);
+  sheet.add("U-1111", "mumbi@bwp.test", `Disable the sign-in of account ${first.number} (after U-1101 and U-1110), not of ${second.number}`);
   sheet.add("U-1112", "Customer", `Signed in as account ${second.number}, try a bill of account ${first.number}`);
   sheet.add("U-313", "kimani", `Open disagreement on account ${first.number}; resolved one on account ${second.number}`);
 }

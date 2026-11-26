@@ -63,6 +63,8 @@ export async function seedPayments(uat: Uat): Promise<void> {
     { reference: "UATDUP001", amount: "750.00", to: p.duplicate, phone: null, times: 2 },
     { reference: "UATSUSP001", amount: "800.00", to: "99999X", phone: phoneOwner.phone, times: 1 },
     { reference: "UATSUSP002", amount: "150.00", to: "", phone: null, times: 1 },
+    // Unmatched and unclaimed: the code a portal customer claims (U-1106).
+    { reference: "UATSUSP003", amount: "300.00", to: "99998X", phone: null, times: 1 },
   ];
   const missing: typeof mpesa = [];
   for (const m of mpesa) if (!(await paymentByReference(uat, m.reference))) missing.push(m);
@@ -184,12 +186,13 @@ export async function seedPayments(uat: Uat): Promise<void> {
   writeFileSync(dataFile("uat-statement-broken.csv"), `Reference,Date,Amount,Account\nUATBROKEN1,2026-11-20,not-a-number,${p.testerStatement[0]}\nUATBROKEN2,31/31/2026,100.00,${p.testerStatement[1]}\n`);
 
   const cashier = await account(p.testerCash);
-  sheet.add("U-500", "kariuki", `Queue: matched UAT-USD-001 (dollars, cannot post), allocated UATRCPT001, unmatched UATSUSP001 and UAT-CHQ-001, reversed UATSUSP002 and UAT-CASH-002, duplicate of ${anchor.providerReference}; reconciled bank payments. No payment can be left in the received state`);
+  sheet.add("U-500", "kariuki", `Queue: matched UAT-USD-001 (dollars, cannot post), allocated UATRCPT001, unmatched UATSUSP001, UATSUSP003 and UAT-CHQ-001, reversed UATSUSP002 and UAT-CASH-002, duplicate of ${anchor.providerReference}; reconciled bank payments. No payment can be left in the received state`);
   sheet.add("U-501", "kariuki", `UATRCPT001 on account ${p.receiptSms}`);
   sheet.add("U-502", "kariuki", `Record cash on account ${cashier.number}`);
   sheet.add("U-503", "kariuki", `UAT-BULK-001 (KES 150,000, account ${p.largeReceipt}) already waits for approval; record another large one`);
   sheet.add("U-504", "kariuki / mumbi@bwp.test", `UATDUP001 (account ${p.duplicate}) was sent twice and is posted once; a repeated M-Pesa notice adds no row. A repeat shown as duplicate: ${anchor.providerReference}. To send your own, rotate the M-Pesa callback secret to get the URL`);
-  sheet.add(["U-505", "U-506"], "kariuki / muthoni", `Suspense: UATSUSP001 (candidate by phone: account ${p.suspensePhoneOwner}; claimed by ${p.claimWrongAccount}) and UAT-CHQ-001`);
+  sheet.add("U-505", "kariuki", `Suspense: UATSUSP001 (candidate by phone: account ${p.suspensePhoneOwner}; claimed by ${p.claimWrongAccount}) and UAT-CHQ-001`);
+  sheet.add("U-506", "muthoni", `Resolve UAT-CHQ-001 to any account; leave UATSUSP001 for the claim (U-508) and UATSUSP003 for U-1106`);
   sheet.add("U-507", "kariuki", `Overpay account ${cashier.number}; accounts already in credit show under Reports`);
   sheet.add("U-508", "muthoni", `Pending claims: UATCLAIM001 on account ${picks.collections.claimed}, UATSUSP001 on account ${p.claimWrongAccount}`);
   sheet.add("U-509", "muthoni", `Upload packages/seed/data/bwp/uat-statement.csv (accounts ${p.testerStatement.join(", ")} and one unknown), then upload it again`);
@@ -197,6 +200,5 @@ export async function seedPayments(uat: Uat): Promise<void> {
   sheet.add("U-511", "muthoni", `Waiting for approval: cancel UAT-CASH-001 (account ${p.cancellationPending}). Already reversed: UAT-CASH-002 (account ${p.cancellationDone})`);
   sheet.add("U-512", "mumbi@bwp.test", "M-Pesa and bank credentials are saved (fake values)");
   sheet.add("U-513", "kariuki", `Account ${p.receiptSms}: payer phone ${receiptSms.phone}, receipt message for UATRCPT001`);
-  sheet.add("U-023", "mumbi@bwp.test", "Approvals waiting: large receipt UAT-BULK-001 and the cancellation of UAT-CASH-001, besides those of Billing and Collections");
   sheet.add("U-1602", "muthoni", "Upload packages/seed/data/bwp/uat-statement-broken.csv as a statement");
 }

@@ -73,7 +73,8 @@ export async function seedTester(uat: Uat): Promise<void> {
   add("U-309", "mwaura or wairimu", `An outcome on ${on(metering.testerOutcome)}; the photo needs the S3 settings`);
   add("U-310", "kimani", "Any route round for November (nothing is read yet)");
 
-  add(["U-400", "U-401", "U-402"], "muthoni", "The November 2026 cycle of any route: unread and unbilled");
+  const kept = [...new Set([tester.overBand, tester.twoUnits, ...(kiosk ? [kiosk] : [])].map(routeOf))].sort();
+  add(["U-400", "U-401", "U-402"], "muthoni", `The November 2026 cycle of any route except ${kept.join(", ")} (kept for U-207, U-405 and U-1601: record their readings before running those cycles)`);
   if (six) add("U-404", "muthoni", `Account ${six.number}, bill for ${six.month} (6 units). The total includes meter rent: see packages/seed/CLAUDE.md`);
   add("U-405", "wairimu, then muthoni", `Record last reading + 2 on ${on(tester.twoUnits)} and bill November. The total includes meter rent`);
   add("U-406", "muthoni", `Estimated in September and trued up in October: accounts ${history.scenarios.estimate_september.join(", ")}. Estimated in October: ${history.scenarios.estimate_october.join(", ")}`);

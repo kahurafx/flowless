@@ -122,7 +122,7 @@ Password `flowless-dev-password` for all. Owner and admin sign in by email, ever
 | UAT id | Sign in as | What to use (account numbers are in `uat-records.md`; the key in brackets is the pick in `scenarios-plan.ts`) |
 | --- | --- | --- |
 | U-001, U-003 to U-010, U-020 to U-022 | owner `mumbi`, clerk `wairimu`, cashier `wambui` (U-004, U-005); U-002 use `kamande` | any page; scheme `BIB`; the low-wallet exception is the owner's (U-007) |
-| U-023, U-024 | `gathoni`, owner; U-024 `muthoni` | approvals waiting: large receipt, cancellation, credit note, rebate, write-off. U-024 on BWP is the accountant's own credit note (a clerk cannot request one) |
+| U-023, U-024 | owner or `gathoni`; U-024 `muthoni` | U-023 has its own two credit notes (`tester.approveNote`, `tester.rejectNote`); the other waiting approvals (large receipt, cancellation, credit note, rebate, write-off) belong to their own scenarios. U-024 on BWP is the accountant's own credit note (`billing.creditPending`; a clerk cannot request one) |
 | U-100, U-101, U-112, U-602 | `wairimu` | data-quality accounts: no phone, placeholder phone, no coordinates, shared national id, wrong route, no meter (`dataQuality`) |
 | U-102 to U-104 | `wairimu`; invoicing and approval `gathoni` | the customer the tester creates; an imported parent and child to compare |
 | U-105, U-106 | `gathoni` activates, `kimani` installs | the pending-payment account (`accounts.testerNewMeter`) with a spare meter `BWP-SPARE-001` to `003` |
@@ -133,7 +133,7 @@ Password `flowless-dev-password` for all. Owner and admin sign in by email, ever
 | U-300, U-310 to U-313 | `kimani` | spare meters; `metering.missedVisits`, `metering.testerReplace`; disagreements on `collections.disagreement` (open) and `portal.demo` (resolved) |
 | U-301 to U-303, U-307 to U-309 | `wairimu`, `kimani`, `mwaura` | one clean account each (`metering.tester*`) |
 | U-304 to U-306 | `wairimu`, `kimani` | history `zero_two`; the 4-dial account |
-| U-400 to U-402 | `muthoni` | November cycle of any route |
+| U-400 to U-402 | `muthoni` | November cycle of a route not kept for U-207, U-405 and U-1601 (the sheet names them; record those readings before running their cycles) |
 | U-403, U-408, U-409, U-415 | `muthoni` | an October bill (`billing.testerInvoice`) |
 | U-404 | `muthoni` | a history bill of 6 units on the first tariff (`billOf`). BWP's domestic bill adds 50.00 meter rent to the 150.00 standing charge, so the total is 695.00, not 645.00 |
 | U-405 | `wairimu`, `muthoni` | last reading + 2 on `tester.twoUnits`, bill November: 390.00 (2 x 95.00 + 200.00) |
@@ -141,13 +141,13 @@ Password `flowless-dev-password` for all. Owner and admin sign in by email, ever
 | U-407, U-410 | `muthoni`, `gathoni` | `billing.testerCreditNote`; issued credit and debit notes on `billing.creditIssued`, `debitIssued` |
 | U-411 to U-413 | `muthoni` (U-411); `gathoni` (U-412, U-413) | `accounts.disconnected`; `billing.testerDisconnect` |
 | U-414 | `muthoni` | the open case on `billing.revenueCase` |
-| U-500 to U-503, U-507, U-513 | `kariuki` | references `UATRCPT001`, `UATSUSP001`, `UATSUSP002`, `UATDUP001`, `UAT-USD-001`, `UAT-CHQ-001`, `UAT-CASH-001/002`, `UAT-BULK-001` |
-| U-504 to U-512 | `kariuki`, `muthoni`, owner | suspense, claims `UATCLAIM001` and `UATSUSP001`, the statement files, reconciliation runs for today and 18 November, the cancellation waiting |
+| U-500 to U-503, U-507, U-513 | `kariuki` | references `UATRCPT001`, `UATSUSP001` to `003`, `UATDUP001`, `UAT-USD-001`, `UAT-CHQ-001`, `UAT-CASH-001/002`, `UAT-BULK-001` |
+| U-504 to U-512 | `kariuki`, `muthoni`, owner | suspense (resolve `UAT-CHQ-001` for U-506), claims `UATCLAIM001` and `UATSUSP001`, the statement files, reconciliation runs for today and 18 November, the cancellation waiting |
 | U-600 to U-607 | `wairimu` (look), `gathoni` (resend U-601 and the rest), owner | campaign "October bill messages, route R-03", the failed (`messaging.failed`), held and opted-out (`messaging.optedOut`) messages, wallet top-up `BWP-UAT-TOPUP-001` |
 | U-700 to U-709 | `gathoni`, `njoki` (zone Z-02), `muthoni` | `collections.*`: commitments, dispute and rebate, exclusions, disconnection job, write-off waiting, pending final bill. A write-off is requested by `gathoni` (the accountant lacks `collections:manage`) |
 | U-800 to U-809 | `gitonga`, `kimani`, `mwaura` | stores `MAIN` and `DEPOT`, crews A and B, `VALVE-GATE-25` low, serials `BWP-STK-0001` to `0005`, the charged job on `jobs.materials` |
 | U-900 to U-902, U-1000 to U-1006 | `kimani`, `mwaura` | jobs in several states (`jobs.*`), two surveys waiting for review |
-| U-1100 to U-1113 | customer, `wairimu`, owner | two customers (`collections.disagreement`, `portal.demo`); claim codes for two no-phone accounts; sign-in code in the message list |
+| U-1100 to U-1113 | customer, `wairimu`, owner | two customers: use `collections.disagreement` for the lockout and disabling (U-1101, U-1111), `portal.demo` for the rest; `UATSUSP003` is the code to claim (U-1106); claim codes for two no-phone accounts; sign-in code in the message list |
 | U-1200 to U-1203 | `muthoni`, `wambui`, `gathoni` | three months of data; exceptions with and without owners |
 | U-1300 to U-1308, U-1602 | `wangeci`, owner (rollback) | batch "UAT: legacy sample with differences"; batch "UAT: parallel run, October 2026"; the tester files |
 | U-1400 to U-1404 | owner | key "UAT read-only key" (token not kept: create one); the webhook endpoint |
@@ -163,6 +163,7 @@ Scenarios BWP cannot pass or only partly serves (product behaviour, not seed dat
 - U-105, U-111, U-411 to U-413, U-601, U-708: the persona in the script lacks the permission in BWP's default roles; use the one in the table.
 - U-806: install and removal appear only after a tester's meter job uses a serial.
 - U-901, U-309, U-1109 and other photo steps need the S3 settings.
+- U-1106: a wrong code is not refused: a claim for any code is recorded for staff, and the answer never says whether the code exists (by design in Payments).
 - U-1105: there is no fake M-Pesa provider for a portal payment; with the fake credentials it would call Daraja, so mark it blocked.
 - U-1108: from reading the code, the portal does not refuse a reading outside the window (not exercised); the inside-window case needs a recent reading.
 - U-1202: a scoped cashier sees few reports, and the reconciliation ones are empty for them; the collector has no `reports:read`.

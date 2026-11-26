@@ -26,9 +26,12 @@ export async function seedBilling(uat: Uat): Promise<void> {
     { number: picks.billing.creditPending, kind: "credit_note", amount: 25_000n, reasonCode: "LEAK_ALLOWANCE", note: "Leak after the meter, repaired", issue: false },
     { number: picks.billing.creditIssued, kind: "credit_note", amount: 15_000n, reasonCode: "BILLING_ERROR", note: "Billed one unit too many", issue: true },
     { number: picks.billing.debitIssued, kind: "debit_note", amount: 10_000n, reasonCode: "OTHER", note: "Meter box replaced at the customer's cost", issue: true },
+    // Left for U-023 alone, so deciding them takes nothing from another scenario.
+    { number: picks.tester.approveNote, kind: "credit_note", amount: 12_000n, reasonCode: "LEAK_ALLOWANCE", note: "Leak confirmed by the crew", issue: false },
+    { number: picks.tester.rejectNote, kind: "credit_note", amount: 13_000n, reasonCode: "OTHER", note: "The customer asks for a discount", issue: false },
   ] as const;
   const issued: string[] = [];
-  let waiting = "";
+  const pending = new Map<string, string>();
   for (const n of notes) {
     const account = await uat.account(n.number);
     const bill = await octoberBill(uat, account.id);
@@ -41,7 +44,7 @@ export async function seedBilling(uat: Uat): Promise<void> {
       request = await find();
     }
     if (!n.issue) {
-      waiting = `Credit note of ${fromMinor(n.amount)} on account ${account.number} (bill ${bill.number}), requested by muthoni`;
+      pending.set(n.number, `credit note of ${fromMinor(n.amount)} on account ${account.number} (bill ${bill.number})`);
       continue;
     }
     if (existing) {
@@ -72,10 +75,11 @@ export async function seedBilling(uat: Uat): Promise<void> {
   }
 
   const sample = await octoberBill(uat, (await uat.account(picks.billing.testerInvoice)).id);
-  sheet.add("U-023", "gathoni", waiting);
+  const waiting = pending.get(picks.billing.creditPending)!;
+  sheet.add("U-023", "mumbi@bwp.test or gathoni", `Approve the ${pending.get(picks.tester.approveNote)}; reject the ${pending.get(picks.tester.rejectNote)}. Both requested by muthoni. Leave the other waiting approvals for U-024, U-503, U-511, U-707 and U-708`);
   sheet.add("U-024", "muthoni", `Open Approvals as muthoni and try to decide the credit note on account ${picks.billing.creditPending}, which she requested`);
   sheet.add("U-403", "muthoni", `Bill ${sample.number}, account ${picks.billing.testerInvoice}`);
-  sheet.add("U-407", "muthoni then gathoni", `Request a credit note on account ${picks.billing.testerCreditNote}. Waiting: ${waiting}. Already issued: ${issued.join("; ")}`);
+  sheet.add("U-407", "muthoni then gathoni", `Request a credit note on account ${picks.billing.testerCreditNote}. Waiting (U-024): ${waiting}, requested by muthoni. Already issued: ${issued.join("; ")}`);
   sheet.add("U-408", "muthoni", `Bill ${sample.number}, account ${picks.billing.testerInvoice}`);
   sheet.add("U-409", "muthoni", `Re-bill ${sample.number}, account ${picks.billing.testerInvoice}`);
   sheet.add("U-410", "muthoni", `Statements with notes: ${issued.join("; ")}`);

@@ -164,6 +164,9 @@ export function pickScenarios(plan: Plan, history: HistoryPlan) {
     overBand: one("tester over the top band", clean),
     /** Two units on the revised tariff (U-405). */
     twoUnits: one("tester two units", clean),
+    /** Two credit notes waiting that only U-023 decides. */
+    approveNote: one("approval to approve", clean),
+    rejectNote: one("approval to reject", clean),
   };
 
   return { migration, collections, dataQuality, messaging, payments, billing, portal, metering, accounts, jobs, tester };
