@@ -1,5 +1,5 @@
 /*
- * Step 6 of the BWP seed: the data docs/uat.md needs, on the accounts of `scenarios-plan.ts`, written through
+ * The UAT scenario data: what docs/uat.md needs, on the accounts of `scenarios-plan.ts`, written through
  * the API as the staff who would do it. Order matters: messages first (so later notices go to the fake provider),
  * then payments, which the later areas build on. Writes the tester's cheat sheet.
  */
@@ -33,6 +33,11 @@ const AREAS: readonly (readonly [string, (uat: Uat) => Promise<void>])[] = [
   ["migration", seedMigrationDemo],
   ["exception owners and tester records", seedTester],
 ];
+
+/** Stops before anything is written when the scenarios could not be completed. */
+export function assertUatPrerequisites(): void {
+  if (!process.env.COMMUNICATIONS_CREDENTIALS_KEY) throw new Error("The BWP UAT data needs COMMUNICATIONS_CREDENTIALS_KEY (see .env.example)");
+}
 
 /** Seeds the scenarios and returns the lines to print: no name and no phone. */
 export async function seedBwpUat(ctx: BwpContext, source: BwpSource): Promise<string[]> {

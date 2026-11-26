@@ -66,7 +66,7 @@ export async function seedMessaging(uat: Uat): Promise<void> {
   const { counts } = await view();
   const balance = (await api.communications.wallet.balance()).map((w) => `${w.currency} ${fromMinor(w.balance)}`).join(", ");
   sheet.add("U-600", "wairimu", `Delivered: campaign "${CAMPAIGN_NAME}" (${counts.delivered} delivered). Failed with a reason: account ${failed.number}`);
-  sheet.add("U-601", "wairimu", `The failed message of account ${failed.number}`);
+  sheet.add("U-601", "gathoni", `The failed message of account ${failed.number}`);
   sheet.add("U-603", "gathoni", "Templates: the default English and Swahili templates");
   sheet.add("U-604", "gathoni", `Campaign "${CAMPAIGN_NAME}": expected ${counts.expected}, generated ${counts.generated}, delivered ${counts.delivered}, failed ${counts.failed}`);
   sheet.add("U-605", "gathoni", `Already opted out: account ${optedOut.number} (phone ${optedOut.phone}); add another and lift it`);

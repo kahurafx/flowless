@@ -11,7 +11,7 @@ import { readBwpSource, seedBwpCustomers } from "./bwp/customers";
 import { fromMinor } from "./bwp/balances";
 import { assertHistoryPrerequisites, seedBwpHistory } from "./bwp/history";
 import { BWP_GRANTS, grantBwpPermissions, scopeBwpStaff } from "./bwp/staff";
-import { seedBwpUat } from "./bwp/uat";
+import { assertUatPrerequisites, seedBwpUat } from "./bwp/uat";
 
 const authUrl = process.env.DATABASE_AUTH_URL;
 const appUrl = process.env.DATABASE_URL;
@@ -23,6 +23,7 @@ const ownerName = org.owner.email.split("@")[0]!;
 // Read first: a missing or unreadable balances file stops the seed before it writes anything.
 const source = readBwpSource();
 assertHistoryPrerequisites();
+assertUatPrerequisites();
 
 await seedDevIdentities(authUrl, [org]);
 
@@ -99,7 +100,7 @@ try {
 
   // Step 6: the data the UAT scenarios need (docs/uat.md).
   const uat = await seedBwpUat(ctx, source);
-  // Step 7: map, NRW and portal data go here.
+  // Step 7: map, network and NRW data go here.
 
   // Let whatever the steps published settle, as the worker would.
   await drain();

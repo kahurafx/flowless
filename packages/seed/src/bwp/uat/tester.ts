@@ -53,8 +53,8 @@ export async function seedTester(uat: Uat): Promise<void> {
 
   add("U-102", "wairimu", "For the customer you make in U-101");
   add("U-103", "wairimu", child ? `An imported family to compare: parent ${child.parent}, child ${child.number}` : "Open a parent and a child");
-  add("U-104", "wairimu, approvals as gathoni", "A new application for the customer of U-101");
-  add(["U-105", "U-106"], "wairimu, then kimani", `Pending payment ${on(accounts.testerNewMeter)}; spare meters BWP-SPARE-001 to 003 (one not installed)`);
+  add("U-104", "wairimu; invoicing and approval as gathoni", "A new application for the customer of U-101");
+  add(["U-105", "U-106"], "gathoni to activate, kimani to install", `Pending payment ${on(accounts.testerNewMeter)}; spare meters BWP-SPARE-001 to 003 (one not installed)`);
   add("U-107", "gathoni", `Active ${on(accounts.testerStatus)}`);
   add("U-108", "gathoni", `Active ${on(accounts.testerChangeName)}`);
   add("U-109", "gathoni", `Active ${on(accounts.testerSuccession)}`);

@@ -1,5 +1,5 @@
 /*
- * What every writer of the UAT data (step 6, docs/uat.md) is given. Each writer looks before it writes and
+ * What every writer of the UAT data (docs/uat.md) is given. Each writer looks before it writes and
  * calls `ctx.as` only when it has something to do, so a second run changes nothing.
  */
 import { jobs, runJobs } from "@flowless/api";

@@ -79,7 +79,7 @@ export async function seedBilling(uat: Uat): Promise<void> {
   sheet.add("U-408", "muthoni", `Bill ${sample.number}, account ${picks.billing.testerInvoice}`);
   sheet.add("U-409", "muthoni", `Re-bill ${sample.number}, account ${picks.billing.testerInvoice}`);
   sheet.add("U-410", "muthoni", `Statements with notes: ${issued.join("; ")}`);
-  sheet.add("U-411", "wairimu", `Disconnected account ${picks.accounts.disconnected}`);
+  sheet.add("U-411", "muthoni", `Disconnected account ${picks.accounts.disconnected}`);
   sheet.add(["U-412", "U-413"], "gathoni", `Disconnect, then reconnect with a moved dial: account ${picks.billing.testerDisconnect}`);
   sheet.add("U-414", "muthoni", `Open case "Water running at a disconnected connection", account ${revenue.number}`);
   sheet.add("U-415", "muthoni", `Anything dated August to October 2026 (closed), for example bill ${sample.number}`);

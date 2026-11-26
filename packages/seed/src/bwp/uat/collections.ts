@@ -113,5 +113,5 @@ export async function seedCollections(uat: Uat): Promise<void> {
   sheet.add("U-707", "muthoni then gathoni", `The 25% rebate of the dispute on account ${c.dispute}`);
   sheet.add("U-708", "gathoni then muthoni", `Request one for account ${c.testerWriteOff} (the accountant cannot request). Waiting for muthoni: account ${c.writeOff}`);
   sheet.add("U-709", "gathoni", `Pending final bill of account ${c.finalBillPending} (disconnected in the office without a dial)`);
-  sheet.add("U-111", "wairimu", `Terminate account ${c.testerTerminate}, which owes ${await owes(c.testerTerminate)}`);
+  sheet.add("U-111", "gathoni", `Terminate account ${c.testerTerminate}, which owes ${await owes(c.testerTerminate)}`);
 }
