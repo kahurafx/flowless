@@ -169,7 +169,17 @@ export function pickScenarios(plan: Plan, history: HistoryPlan) {
     rejectNote: one("approval to reject", clean),
   };
 
-  return { migration, collections, dataQuality, messaging, payments, billing, portal, metering, accounts, jobs, tester };
+  const routeDma = new Map(plan.routes.map((r) => [r.name, r.dmaCode]));
+  /** A closed connection in a DMA, for the illegal-use case the water balance counts (R-02); the first DMA if it has one. */
+  const nrw = {
+    revenueCase: one(
+      "NRW revenue case",
+      (a) => a.status.service === "disconnected" && a.status.commercial !== "pending_payment" && !!routeDma.get(a.route),
+      (a) => routeDma.get(a.route) === "DMA-01",
+    ),
+  };
+
+  return { migration, collections, dataQuality, messaging, payments, billing, portal, metering, accounts, jobs, tester, nrw };
 }
 
 export type Scenarios = ReturnType<typeof pickScenarios>;

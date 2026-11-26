@@ -32,7 +32,7 @@ const accounts = [
   ...Array.from({ length: 5 }, (_, i) => account(3000 + i, { status: { commercial: "pending_payment", service: "disconnected" }, meter: null })),
 ];
 const plan: Plan = {
-  routes: ROUTES.map((name, i) => ({ name, zoneCode: `Z-0${i + 1}`, routeCode: `R-0${i + 1}`, dmaCode: null })),
+  routes: ROUTES.map((name, i) => ({ name, zoneCode: `Z-0${i + 1}`, routeCode: `R-0${i + 1}`, dmaCode: i === 0 ? "DMA-01" : null })),
   accounts,
   phones: new Map(),
   rolloverAccount: "80001",
