@@ -144,6 +144,19 @@ async function bulkMeters(uat: Uat): Promise<void> {
   }
 }
 
+/**
+ * Billing asks for a correction when a reading lands in a closed period, an inlet meter's included, though nothing
+ * is billed to its supply point: those are closed with that note, so no tester posts one.
+ */
+async function dismissInletCorrections(uat: Uat): Promise<void> {
+  const { ctx } = uat;
+  const inlets = [...(await seededAccounts(uat))].filter(([name]) => name.endsWith("inlet station (UAT)")).map(([, a]) => `correction:${a.id}:`);
+  const open = await ctx.api.exceptions.list({ view: "active", type: "CORRECTION_NEEDED", limit: 500 });
+  for (const item of open.filter((e) => inlets.some((prefix) => e.dedupeKey?.startsWith(prefix)))) {
+    await (await ctx.as("muthoni")).exceptions.resolve({ id: item.id, note: "Reading of a DMA inlet meter: nothing is billed on this supply point" });
+  }
+}
+
 async function revenueCase(uat: Uat): Promise<string> {
   const { ctx, picks } = uat;
   const account = await uat.account(picks.nrw.revenueCase);
@@ -174,6 +187,7 @@ export async function seedNrw(uat: Uat): Promise<void> {
   await bulkMeters(uat);
   const caseAccount = await revenueCase(uat);
   await ctx.drain();
+  await dismissInletCorrections(uat);
 
   for (const setup of DMA_SETUPS) {
     const dmaId = areas.get(setup.code)!;
