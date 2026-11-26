@@ -6,6 +6,7 @@
   "scripts": {
     "lint": "eslint .",
     "check-types": "tsc --noEmit",
+    "test": "vitest run",
     "db:seed": "tsx --env-file-if-exists=../../.env src/seed-dev.ts",
     "db:seed:bwp": "tsx --env-file-if-exists=../../.env src/seed-bwp.ts"
   },
@@ -22,6 +23,7 @@
     "@types/node": "^24.19.2",
     "eslint": "^9",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.0"
   }
 }

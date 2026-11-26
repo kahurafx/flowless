@@ -9,3 +9,5 @@ build
 .DS_Store
 *.tsbuildinfo
 __pycache__
+# BWP source data (real personal data) and the reports about it: never committed.
+packages/seed/data/bwp/
