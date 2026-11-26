@@ -10,6 +10,7 @@ import { buildHistoryPlan } from "../history-plan";
 import { pickScenarios } from "../scenarios-plan";
 import { seedDataQuality } from "./data-quality";
 import { holdOneMessage, reportDeliveries, seedMessaging } from "./messaging";
+import { seedBilling } from "./billing";
 import { seedPayments } from "./payments";
 import { uatContext, type Uat } from "./shared";
 import { createSheet, renderSheet } from "./sheet";
@@ -20,6 +21,7 @@ const AREAS: readonly (readonly [string, (uat: Uat) => Promise<void>])[] = [
   ["data quality", seedDataQuality],
   ["messages", seedMessaging],
   ["payments", seedPayments],
+  ["billing", seedBilling],
 ];
 
 /** Seeds the scenarios and returns the lines to print: no name and no phone. */
