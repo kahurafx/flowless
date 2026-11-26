@@ -57,6 +57,24 @@ describe("mapping engine results to rows", () => {
     expect(docs[0]).toMatchObject({ period: "2025-02", voided: true, type: "invoice" });
   });
 
+  it("writes no standing line when the category has no standing charge or meter rent (B-12, T-04)", () => {
+    const bare = engineTariffs([month("2025-02", { standing: 0n, standingChargeItemId: null, standingAmountId: null })]);
+    const start = { ...newAccount(), readings: [{ id: 1, period: "2025-01", kind: "actual" as const, dial: 100, voided: false, flags: [] }] };
+    const r = billReading(start, bare, "2025-02", { dial: 110 });
+    const doc = r.outcome.kind === "billed" ? r.outcome.doc : null;
+    expect(linesFromEngineDoc(doc!).map((l) => l.lineType)).toEqual(["consumption"]);
+    expect(sumLines(linesFromEngineDoc(doc!))).toBe(doc!.total);
+    const alone = billReading(start, bare, "2025-02", { disposition: "standing_only" });
+    expect(linesFromEngineDoc(alone.outcome.kind === "billed" ? alone.outcome.doc : null!)).toEqual([]);
+  });
+
+  it("keeps a zero standing line that cites an amount", () => {
+    const zero = engineTariffs([month("2025-02", { standing: 0n })]);
+    const start = { ...newAccount(), readings: [{ id: 1, period: "2025-01", kind: "actual" as const, dial: 100, voided: false, flags: [] }] };
+    const r = billReading(start, zero, "2025-02", { dial: 110 });
+    expect(linesFromEngineDoc(r.outcome.kind === "billed" ? r.outcome.doc : null!).map((l) => l.lineType)).toEqual(["consumption", "standing"]);
+  });
+
   it("small helpers", () => {
     expect(monthEnd("2024-02")).toBe("2024-02-29");
     expect(spanOf([{ serviceFrom: "2025-02-01", serviceTo: "2025-02-28" }, { serviceFrom: "2025-01-01", serviceTo: "2025-01-31" }])).toEqual({ periodFrom: "2025-01-01", periodTo: "2025-02-28" });
