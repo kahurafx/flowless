@@ -33,6 +33,7 @@ export async function createJob(input: {
   title: string;
   description: string;
   kind: string;
+  source?: string;
   priority?: WorkPriority;
   dueAt?: string;
   assetId: string | null;

@@ -3,11 +3,14 @@ import { connection } from "next/server";
 import { exceptions as demoExceptions } from "@/mocks/exceptions";
 import { getAuth } from "@/server/auth";
 import { selectWidgetGroups, summarise } from "@/lib/exceptions-summary";
+import { canRaiseMeterCheck, meterCheckJobHref } from "@/lib/meter-check";
 import { getApi, requirePermission } from "./session";
 
 export interface ExceptionRow extends ExceptionItem {
   ageDays: number;
   ageBucket: AgeBucket;
+  /** Where "Raise job" goes; null when this exception has none or the viewer may not raise it. */
+  jobHref: string | null;
 }
 
 const DAY_MS = 86_400_000;
@@ -37,6 +40,7 @@ export async function listExceptions(): Promise<{
     const age = exceptionAge(row.raisedAt, asOf);
     return { ...row, ageDays: age.days, ageBucket: age.bucket };
   };
+  const canRaise = canRaiseMeterCheck(organization.entitlements, access.permissions);
 
   const rows: ExceptionRow[] = [
     ...real.map((e) =>
@@ -52,12 +56,13 @@ export async function listExceptions(): Promise<{
         status: e.status,
         occurrences: e.occurrences,
         retryable: e.retryable,
+        jobHref: canRaise ? meterCheckJobHref(e) : null,
       }),
     ),
     ...demoExceptions
       .filter((e) => e.org === organization.code && e.status !== "resolved")
       .map(({ org: _org, raisedDaysAgo, ...e }) =>
-        withAge({ ...e, raisedAt: new Date(asOf.getTime() - raisedDaysAgo * DAY_MS - 3_600_000), occurrences: 1, retryable: false, demo: true }),
+        withAge({ ...e, raisedAt: new Date(asOf.getTime() - raisedDaysAgo * DAY_MS - 3_600_000), occurrences: 1, retryable: false, demo: true, jobHref: null }),
       ),
   ].sort((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime());
 

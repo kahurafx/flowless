@@ -23,8 +23,8 @@ interface Props {
   areas: { id: string; name: string; level: string }[];
   crews: { id: string; name: string }[];
   assets: (AssetChoice & { at: { lat: number; lng: number } | null })[];
-  /** A job raised from elsewhere (an application's survey): the kind, its subject and what to fill in. */
-  initial?: { kind: string; assetId: string; title: string; description: string; lat: string; lng: string; locationNote: string } | null;
+  /** A job raised from elsewhere (an application's survey, a meter check): the kind, its subject and what to fill in. */
+  initial?: { kind: string; assetId: string | null; title: string; description: string; lat: string; lng: string; locationNote: string; areaId?: string; source?: string } | null;
 }
 
 export function NewJobForm({ kinds, people, assignAnyone, self, areas, crews, assets, initial = null }: Props) {
@@ -36,8 +36,8 @@ export function NewJobForm({ kinds, people, assignAnyone, self, areas, crews, as
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [priority, setPriority] = useState<WorkPriority | "">("");
-  const [assetIds, setAssetIds] = useState<string[]>(initial ? [initial.assetId] : []);
-  const [areaId, setAreaId] = useState("");
+  const [assetIds, setAssetIds] = useState<string[]>(initial?.assetId ? [initial.assetId] : []);
+  const [areaId, setAreaId] = useState(initial?.areaId ?? "");
   const [lat, setLat] = useState(initial?.lat ?? "");
   const [lng, setLng] = useState(initial?.lng ?? "");
   const [locationNote, setLocationNote] = useState(initial?.locationNote ?? "");
@@ -77,6 +77,8 @@ export function NewJobForm({ kinds, people, assignAnyone, self, areas, crews, as
         title,
         description,
         kind: kind.key,
+        // Only while it is still the kind of job it was opened as.
+        ...(initial?.source && kind.key === initial.kind ? { source: initial.source } : {}),
         ...(priority ? { priority } : {}),
         ...(dueAt ? { dueAt: new Date(dueAt).toISOString() } : {}),
         assetId: primary ?? null,

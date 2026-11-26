@@ -192,6 +192,14 @@ function ExceptionDetail({
         </div>
       )}
       {row.type === "READING_DISAGREEMENT" && <DisagreementLink readingId={row.subject.ref} />}
+      {row.jobHref && (
+        <div className="mt-auto p-4">
+          <Button className="w-full" render={<Link href={row.jobHref} />}>
+            Raise job
+            <ArrowUpRightIcon />
+          </Button>
+        </div>
+      )}
       {row.subject.kind === "dispute" && (
         <div className="mt-auto p-4">
           <Button className="w-full" render={<Link href={`/collections/disputes/${encodeURIComponent(row.subject.ref)}`} />}>
