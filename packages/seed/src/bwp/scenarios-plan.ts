@@ -88,6 +88,11 @@ export function pickScenarios(plan: Plan, history: HistoryPlan) {
     noMeter: one("active without a meter", clean),
   };
 
+  const messaging = {
+    optedOut: one("opted out", campaign),
+    failed: one("failed message", campaign),
+  };
+
   const payments = {
     receiptSms: one("payment with a payer phone", paysInFull),
     suspensePhoneOwner: one("suspense candidate by phone", paysInFull),
@@ -147,7 +152,7 @@ export function pickScenarios(plan: Plan, history: HistoryPlan) {
     testerMaterials: one("tester materials job", paysInFull),
   };
 
-  return { collections, dataQuality, payments, billing, portal, metering, accounts, jobs };
+  return { collections, dataQuality, messaging, payments, billing, portal, metering, accounts, jobs };
 }
 
 export type Scenarios = ReturnType<typeof pickScenarios>;

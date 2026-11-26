@@ -1,0 +1,35 @@
+/*
+ * Step 6 of the BWP seed: the data docs/uat.md needs, on the accounts of `scenarios-plan.ts`, written through
+ * the API as the staff who would do it. Order matters: messages first (so later notices go to the fake provider),
+ * then payments, which the later areas build on. Writes the tester's cheat sheet.
+ */
+import { writeFileSync } from "node:fs";
+import type { BwpContext } from "../context";
+import type { BwpSource } from "../customers";
+import { buildHistoryPlan } from "../history-plan";
+import { pickScenarios } from "../scenarios-plan";
+import { seedDataQuality } from "./data-quality";
+import { seedMessaging } from "./messaging";
+import { uatContext, type Uat } from "./shared";
+import { createSheet, renderSheet } from "./sheet";
+
+const SHEET = new URL("../../../data/bwp/uat-records.md", import.meta.url);
+
+const AREAS: readonly (readonly [string, (uat: Uat) => Promise<void>])[] = [
+  ["data quality", seedDataQuality],
+  ["messages", seedMessaging],
+];
+
+/** Seeds the scenarios and returns the lines to print: no name and no phone. */
+export async function seedBwpUat(ctx: BwpContext, source: BwpSource): Promise<string[]> {
+  const started = Date.now();
+  const history = buildHistoryPlan(source.plan);
+  const sheet = createSheet();
+  const uat = uatContext(ctx, source, history, pickScenarios(source.plan, history), sheet);
+  for (const [name, seed] of AREAS) {
+    await seed(uat);
+    console.log("  UAT data: %s done (%ds)", name, Math.round((Date.now() - started) / 1000));
+  }
+  writeFileSync(SHEET, renderSheet(sheet.rows()));
+  return [`UAT scenario data ready. Which record serves which UAT id: ${SHEET.pathname}`];
+}

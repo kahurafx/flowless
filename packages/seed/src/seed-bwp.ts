@@ -11,6 +11,7 @@ import { readBwpSource, seedBwpCustomers } from "./bwp/customers";
 import { fromMinor } from "./bwp/balances";
 import { assertHistoryPrerequisites, seedBwpHistory } from "./bwp/history";
 import { BWP_GRANTS, grantBwpPermissions, scopeBwpStaff } from "./bwp/staff";
+import { seedBwpUat } from "./bwp/uat";
 
 const authUrl = process.env.DATABASE_AUTH_URL;
 const appUrl = process.env.DATABASE_URL;
@@ -96,7 +97,8 @@ try {
   // Step 5: August to October 2026, read, billed and paid (docs/uat.md).
   const history = await seedBwpHistory(ctx, source);
 
-  // Step 6: UAT scenarios (docs/uat.md) go here.
+  // Step 6: the data the UAT scenarios need (docs/uat.md).
+  const uat = await seedBwpUat(ctx, source);
   // Step 7: map, NRW and portal data go here.
 
   // Let whatever the steps published settle, as the worker would.
@@ -115,7 +117,7 @@ try {
   console.log("  4-dial meter just under rollover (U-305): account %s", source.plan.rolloverAccount);
   console.log("  Metered accounts without a baseline (U-1306): %s", source.plan.noBaselineAccounts.join(", "));
   console.log("  %d account numbers repaired, renumbered or left out: %s", imported.changes, imported.reportPath);
-  for (const line of history) console.log(line);
+  for (const line of [...history, ...uat]) console.log(line);
 } finally {
   // Sign out, so a run leaves no sessions behind. The sign-ins stay in the audit log.
   for (const headers of sessions) await identity.auth.api.signOut({ headers }).catch((error: unknown) => console.warn("Sign-out failed", error));
