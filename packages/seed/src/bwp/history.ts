@@ -54,7 +54,7 @@ export function assertHistoryPrerequisites(): void {
   if (today < LAST_HISTORY_DATE) throw new Error(`The BWP history runs to ${LAST_HISTORY_DATE}, which is after today (${today}): a reading or payment cannot be dated in the future`);
 }
 
-async function pool<T>(items: readonly T[], fn: (item: T) => Promise<unknown>): Promise<void> {
+export async function pool<T>(items: readonly T[], fn: (item: T) => Promise<unknown>): Promise<void> {
   let next = 0;
   let failed = false;
   const workers = Array.from({ length: PARALLEL }, async () => {

@@ -14,6 +14,9 @@ import { holdOneMessage, reportDeliveries, seedMessaging } from "./messaging";
 import { seedBilling } from "./billing";
 import { seedCollections } from "./collections";
 import { seedMigrationDemo } from "./migration";
+import { seedBranches } from "./branches";
+import { seedNetwork } from "./network";
+import { seedNrw } from "./nrw";
 import { seedPayments } from "./payments";
 import { seedPortal } from "./portal";
 import { uatContext, type Uat } from "./shared";
@@ -31,6 +34,10 @@ const AREAS: readonly (readonly [string, (uat: Uat) => Promise<void>])[] = [
   ["field work", seedField],
   ["portal", seedPortal],
   ["migration", seedMigrationDemo],
+  ["map and network", seedNetwork],
+  ["map branches", seedBranches],
+  // After everything that changes accounts, meters, bills or cases: a balance is computed from them once.
+  ["water balance", seedNrw],
   ["exception owners and tester records", seedTester],
 ];
 

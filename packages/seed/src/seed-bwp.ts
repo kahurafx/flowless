@@ -98,9 +98,8 @@ try {
   // Step 5: August to October 2026, read, billed and paid (docs/uat.md).
   const history = await seedBwpHistory(ctx, source);
 
-  // Step 6: the data the UAT scenarios need (docs/uat.md).
+  // Step 6: the data the UAT scenarios need (docs/uat.md), the map, network and water balances included.
   const uat = await seedBwpUat(ctx, source);
-  // Step 7: map, network and NRW data go here.
 
   // Let whatever the steps published settle, as the worker would.
   await drain();
