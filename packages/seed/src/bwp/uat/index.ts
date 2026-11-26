@@ -9,6 +9,7 @@ import type { BwpSource } from "../customers";
 import { buildHistoryPlan } from "../history-plan";
 import { pickScenarios } from "../scenarios-plan";
 import { seedDataQuality } from "./data-quality";
+import { seedField } from "./field";
 import { holdOneMessage, reportDeliveries, seedMessaging } from "./messaging";
 import { seedBilling } from "./billing";
 import { seedCollections } from "./collections";
@@ -24,6 +25,7 @@ const AREAS: readonly (readonly [string, (uat: Uat) => Promise<void>])[] = [
   ["payments", seedPayments],
   ["billing", seedBilling],
   ["collections", seedCollections],
+  ["field work", seedField],
 ];
 
 /** Seeds the scenarios and returns the lines to print: no name and no phone. */
