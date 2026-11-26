@@ -27,6 +27,33 @@ const INVALID_CREDENTIALS = "Organization code, username or password is incorrec
 
 const ONE_ORGANIZATION = "A user belongs to exactly one organization";
 
+/**
+ * The whole public surface of /api/auth. Every other Better Auth or plugin endpoint answers
+ * 404 over HTTP, including ones a later upgrade adds; `auth.api` still calls them
+ * server-side (onboarding, the dev seed, `getCaller`). What is closed and why is in this
+ * package's CLAUDE.md.
+ */
+const HTTP_PATHS = new Set([
+  // Web and mobile clients.
+  "/sign-in/email",
+  "/sign-in/username",
+  "/two-factor/verify-totp",
+  "/two-factor/verify-backup-code",
+  "/get-session",
+  "/sign-out",
+  "/organization/list", // mobile reads it when it opens
+  // A signed-in person's own account security; each reaches only their own rows.
+  "/change-password",
+  "/two-factor/enable",
+  "/two-factor/disable",
+  "/two-factor/get-totp-uri",
+  "/two-factor/generate-backup-codes",
+  "/list-sessions",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/revoke-other-sessions",
+]);
+
 const SIGN_IN_PATHS = new Set(["/sign-in/email", "/sign-in/username"]);
 /** Second steps that finish a sign-in for users with two-factor on. */
 const TWO_FACTOR_SIGN_IN_PATHS = new Set(["/two-factor/verify-totp", "/two-factor/verify-backup-code", "/two-factor/verify-otp"]);
@@ -106,11 +133,10 @@ export function createAuth(db: AuthDatabase) {
         "/two-factor/*": { window: 60, max: 5 },
       },
     },
-    // Closed over HTTP. set-active: the active organization is the user's only membership.
-    // update-member-role: roles change through `staff.ts`, which enforces the Flowless rules.
-    disabledPaths: ["/organization/set-active", "/organization/update-member-role"],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // Only HTTP calls carry a request. `ctx.path` is the matched route, not the URL.
+        if (ctx.request && !HTTP_PATHS.has(ctx.path)) throw new APIError("NOT_FOUND");
         if (ctx.path === "/organization/update-member-role") {
           const memberId = String(ctx.body?.memberId ?? "");
           const [row] = await db.select({ role: authSchema.member.role }).from(authSchema.member).where(eq(authSchema.member.id, memberId));

@@ -266,6 +266,8 @@ describe("changing a role", () => {
           body: "{}",
         }),
       );
-    expect((await post("organization/update-member-role")).status).toBe(404);
+    for (const path of ["organization/update-member-role", "organization/remove-member", "organization/invite-member", "sign-up/email"]) {
+      expect({ path, status: (await post(path)).status }).toEqual({ path, status: 404 });
+    }
   });
 });
