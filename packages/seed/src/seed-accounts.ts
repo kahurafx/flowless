@@ -96,8 +96,12 @@ const CHARGE_AMOUNTS: Record<string, bigint> = {
   late_fee: 20_000n,
 };
 
-async function seedTariffs(api: Api) {
-  const since = monthsAgoStart(4);
+/**
+ * MAJISAFI's tariffs, catalog prices, category assignments and invoice terms, also used by the BWP seed.
+ * `since` dates the opening versions; `change` the later domestic tariff and connection fee (default: the next
+ * period start).
+ */
+export async function seedTariffs(api: Api, { since = monthsAgoStart(4), change }: { since?: string; change?: string } = {}) {
   const existing = new Map((await api.tariffs.list()).map((t) => [t.name, t]));
 
   /** Creates a tariff (its first version in the past) unless it exists; `next` adds the version scheduled for the next period. */
@@ -109,7 +113,7 @@ async function seedTariffs(api: Api) {
     const found = existing.get(name);
     let id = found?.id;
     if (!id) id = (await api.tariffs.create({ name, ...input, effectiveFrom: since, note: "Opening tariff" })).id;
-    if (next && (found?.versionCount ?? 1) < 2) await api.tariffs.addVersion({ tariffId: id, content: next.content, note: next.note });
+    if (next && (found?.versionCount ?? 1) < 2) await api.tariffs.addVersion({ tariffId: id, content: next.content, note: next.note, effectiveFrom: change });
     return id;
   };
 
@@ -134,7 +138,7 @@ async function seedTariffs(api: Api) {
   }
   const connection = await api.tariffs.chargeItems.get({ code: "connection_fee" });
   if (connection.amounts.length < 2) {
-    await api.tariffs.chargeItems.addAmountVersion({ chargeItemId: connection.id, amount: 275_000n, reason: "Pipe prices rise next period" });
+    await api.tariffs.chargeItems.addAmountVersion({ chargeItemId: connection.id, amount: 275_000n, reason: "Pipe prices rise next period", effectiveFrom: change });
   }
 
   // The six categories on tariffs, with the recurring charges where they apply.

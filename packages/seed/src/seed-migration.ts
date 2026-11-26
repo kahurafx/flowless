@@ -42,8 +42,11 @@ const OPEN = "MG-A5";
 
 const sample = (name: string) => readFileSync(new URL(`../data/migration/${name}.csv`, import.meta.url));
 const memory = createMemoryStorage();
+const sampleFiles = (names: readonly string[]) => names.map((name) => ({ name: `${name}.csv`, bytes: sample(name) }));
 
-async function settle(cx: MigrationSeedContext) {
+export type ImportContext = Pick<MigrationSeedContext, "api" | "session" | "organizationId" | "db" | "drain">;
+
+async function settle(cx: ImportContext) {
   for (let i = 0; i < 30; i += 1) {
     await cx.drain();
     const result = await runJobs(cx.db, jobs, { batch: 20 });
@@ -53,7 +56,7 @@ async function settle(cx: MigrationSeedContext) {
 }
 
 /** Takes a batch from wherever it stopped to committed (or finds it already there). */
-async function importBatch(cx: MigrationSeedContext, spec: (typeof BATCHES)[keyof typeof BATCHES], names: readonly string[]) {
+export async function importBatch(cx: ImportContext, spec: { id: string; name: string; tier: "A" | "B" | "C" }, sources: readonly { name: string; bytes: Buffer }[]) {
   const { api } = cx;
   const files = createCaller({ db: cx.db, session: cx.session, storage: memory.storage });
   await api.migration.batches.create({ id: spec.id, name: spec.name, tier: spec.tier });
@@ -62,10 +65,8 @@ async function importBatch(cx: MigrationSeedContext, spec: (typeof BATCHES)[keyo
     switch (batch.status) {
       case "uploading": {
         const uploaded = await files.files.list({ subjectKind: "import_batch", subjectId: spec.id }).catch(() => []);
-        for (const name of names) {
-          const fileName = `${name}.csv`;
+        for (const { name: fileName, bytes } of sources) {
           if (uploaded.some((f) => f.fileName === fileName)) continue;
-          const bytes = sample(name);
           const id = crypto.randomUUID();
           const { upload } = await files.files.announce({ id, subjectKind: "import_batch", subjectId: spec.id, fileName, mimeType: "text/csv", sizeBytes: bytes.length });
           memory.putBytes(upload!.url.replace("memory://", ""), bytes);
@@ -114,7 +115,7 @@ export async function seedMigrationData(cx: MigrationSeedContext): Promise<Migra
     if (!types.some((t) => t.code === code)) await api.tariffs.invoiceTypes.create({ code, name, appliesTo: "account", numbering: { prefix, width: 6, start: 1 } });
   }
 
-  await importBatch(cx, BATCHES.history, HISTORY_FILES);
+  await importBatch(cx, BATCHES.history, sampleFiles(HISTORY_FILES));
   outcome.batches += 1;
 
   // Q-06: accept one difference with a reason, leave the other for the reviewer.
@@ -124,7 +125,7 @@ export async function seedMigrationData(cx: MigrationSeedContext): Promise<Migra
     await api.migration.reconciliation.accept({ idempotencyKey: "seed-migration-accept-mg-a2", accountId: accepted.accountId, reason: "Dev seed: difference traced to a legacy write-off posted after the export", expectedDifference: accepted.difference.toString() });
   }
 
-  await importBatch(cx, BATCHES.comparison, COMPARISON_FILES);
+  await importBatch(cx, BATCHES.comparison, sampleFiles(COMPARISON_FILES));
   outcome.batches += 1;
 
   // Q-08: nothing is held for the sample meters (every billable one has its last reading); the scan is safe to repeat.
