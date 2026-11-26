@@ -106,8 +106,9 @@ export function createAuth(db: AuthDatabase) {
         "/two-factor/*": { window: 60, max: 5 },
       },
     },
-    // The active organization is the user's only membership; nothing may change it.
-    disabledPaths: ["/organization/set-active"],
+    // Closed over HTTP. set-active: the active organization is the user's only membership.
+    // update-member-role: roles change through `staff.ts`, which enforces the Flowless rules.
+    disabledPaths: ["/organization/set-active", "/organization/update-member-role"],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path === "/organization/update-member-role") {

@@ -164,3 +164,14 @@ export function effectivePermissions(role: string, granted: Iterable<string> = [
   for (const p of granted) if (isPermission(p)) result.add(p);
   return result;
 }
+
+/**
+ * Whether a member may give `role` to someone, or change someone who holds it (K-03): they
+ * must hold every permission the role brings, and only an owner deals with the owner role.
+ * `actorRole` is the actor's own stored role.
+ */
+export function mayManageRole(actorRole: string, permissions: Iterable<Permission>, role: RoleKey): boolean {
+  if (role === "owner" && !parseRoles(actorRole).includes("owner")) return false;
+  const held = new Set(permissions);
+  return DEFAULT_ROLES[role].every((p) => held.has(p));
+}

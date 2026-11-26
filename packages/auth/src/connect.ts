@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { createAuth, type Auth, type AuthSession } from "./auth";
 import { membershipOf } from "./membership";
+import { createStaffDirectory, type StaffDirectory } from "./staff";
 
 /** The signed-in caller: the Better Auth session plus their one membership, read fresh. */
 export type Caller = AuthSession & { member: { organizationId: string; role: string } | null };
@@ -14,6 +15,8 @@ export interface AuthConnection {
    * removing a member or changing their role takes effect on their next request (K-03).
    */
   getCaller: (headers: Headers) => Promise<Caller | null>;
+  /** Adds staff and changes roles (K-03). `packages/api` calls it for administrators. */
+  staff: StaffDirectory;
   close: () => Promise<void>;
 }
 
@@ -27,6 +30,7 @@ export function connectAuth(databaseUrl: string): AuthConnection {
   const auth = createAuth(db);
   return {
     auth,
+    staff: createStaffDirectory(db, auth),
     getCaller: async (headers) => {
       const session = await auth.api.getSession({ headers });
       if (!session) return null;

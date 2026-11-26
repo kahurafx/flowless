@@ -27,6 +27,18 @@ export function qualifiedUsername(code: string, localUsername: string): string {
   return `${code}.${localUsername.trim().toLowerCase()}`;
 }
 
+/**
+ * Staff who sign in by username have no email of their own; they hold this reserved
+ * address, which can never receive mail.
+ */
+export function staffPlaceholderEmail(code: string, localUsername: string): string {
+  return `${localUsername.trim().toLowerCase()}@${code}.staff.invalid`;
+}
+
+export function isPlaceholderEmail(email: string): boolean {
+  return email.toLowerCase().endsWith(".staff.invalid");
+}
+
 /** An email signs in as an owner or admin; anything else is a local username. */
 export function isEmailIdentifier(identifier: string): boolean {
   return identifier.includes("@");
