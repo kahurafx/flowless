@@ -80,8 +80,7 @@ export async function seedTester(uat: Uat): Promise<void> {
   add("U-406", "muthoni", `Estimated in September and trued up in October: accounts ${history.scenarios.estimate_september.join(", ")}. Estimated in October: ${history.scenarios.estimate_october.join(", ")}`);
 
   add(["U-1000", "U-1002", "U-1003", "U-1004", "U-1005", "U-1006"], "mwaura", "The seeded jobs and any account; photos need the S3 settings");
-  add("U-1001", "kimani or waithaka", "The Review tab");
-  add(["U-1105", "U-1108", "U-1113"], "Customer", "The demo customer of U-1101; see packages/seed/CLAUDE.md for the limits of U-1105 and U-1108");
+  add(["U-1105", "U-1113"], "Customer", "The demo customer of U-1101; see packages/seed/CLAUDE.md for the limit of U-1105");
 
   add(["U-1200", "U-1201"], "muthoni", "Reports over three months of bills and payments");
   add("U-1202", "wambui", "Reports as a cashier limited to Z-01");
@@ -94,5 +93,4 @@ export async function seedTester(uat: Uat): Promise<void> {
   add("U-1600", "engineer", "Start the worker: a held message and the webhook deliveries are waiting");
   add("U-1601", "wairimu, then muthoni", kiosk ? `Read kiosk ${on(kiosk)} and run its route's November cycle: usage billing does not price a flat-rate tariff` : "No kiosk account in this selection");
   add("U-1603", "muthoni", `Any posted ledger line, for example on ${on(accounts.testerStatus)}`);
-  add(["U-903", "U-904", "U-905", "U-906", "U-907", "U-908", "U-909", "U-910", "U-950", "U-951", "U-952", "U-953", "U-954", "U-955", "U-1007"], "-", "Not seeded: the map, network, bulk meters and NRW are step 6");
 }

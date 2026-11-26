@@ -10,6 +10,7 @@ import { settle, type AccountRef, type Uat } from "./shared";
 
 const CLAIM_FILE = new URL("../../../data/bwp/uat-claim-codes.txt", import.meta.url);
 const day = 86_400_000;
+const DISPUTE_DAYS = 45;
 
 /** Signs a customer in with a one-time code, read from the message the fake provider recorded. */
 async function signIn(uat: Uat, phone: string) {
@@ -41,6 +42,13 @@ export async function seedPortal(uat: Uat): Promise<void> {
     if ((await api.portal.claims.list({ customerId: account.customerId })).length) continue;
     const made = await (await ctx.as("wairimu")).portal.claims.issue({ customerId: account.customerId, reason: "no_phone" });
     appendFileSync(CLAIM_FILE, `${new Date().toISOString()} account ${number}: ${made.code}\n`);
+  }
+
+  // BWP's history bills are dated the 28th of August to October: a longer window keeps October's inside it for a
+  // while (U-1108), and a photo is optional because a dev database has no file storage. Set once.
+  const dispute = (await api.config.list()).find((s) => s.key === "portal.readingDispute")!;
+  if (!dispute.latestVersion) {
+    await api.config.set({ key: "portal.readingDispute", value: { windowDays: DISPUTE_DAYS, photoRequired: false, perDayLimit: 10 }, expectedVersion: 0, reason: "UAT: history bills are weeks old and there is no file storage" });
   }
 
   /* ---------- the two demonstration customers ---------- */
@@ -94,5 +102,10 @@ export async function seedPortal(uat: Uat): Promise<void> {
   sheet.add("U-1110", "mumbi@bwp.test", `Complaint in progress from account ${first.number}; resolved one from account ${second.number}`);
   sheet.add("U-1111", "mumbi@bwp.test", `Disable the sign-in of account ${first.number} (after U-1101 and U-1110), not of ${second.number}`);
   sheet.add("U-1112", "Customer", `Signed in as account ${second.number}, try a bill of account ${first.number}`);
+  const bills = (await api.billing.documents.list({ accountId: second.id, kind: "invoice", limit: 50 })).map((d) => ({ number: d.number, on: d.issuedOn }));
+  const inside = bills.find((b) => b.on.startsWith("2026-10"));
+  const outside = bills.find((b) => b.on.startsWith("2026-08"));
+  const until = new Date(Date.parse("2026-10-28T00:00:00Z") + DISPUTE_DAYS * day).toISOString().slice(0, 10);
+  sheet.add("U-1108", "Customer", `Account ${second.number}: dispute bill ${inside?.number} (inside the ${DISPUTE_DAYS}-day window until ${until}; high priority needs a photo, so it is normal), then bill ${outside?.number} (outside: not refused by design, the reading is taken at normal priority and the page says the bill is past the fast-check period)`);
   sheet.add("U-313", "kimani", `Open disagreement on account ${first.number}; resolved one on account ${second.number}`);
 }
