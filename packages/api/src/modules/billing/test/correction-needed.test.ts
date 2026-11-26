@@ -51,8 +51,8 @@ describe("bulk meter readings (M-12)", () => {
   it("ask for no correction when late, corrected or voided, while a customer meter's still does", async () => {
     const supply = await account("bulk");
     const customer = await account();
-    const late = await record(supply.meterId, 125, "2025-02-15");
-    await record(customer.meterId, 125, "2025-02-15");
+    const late = await record(supply.meterId, 113, "2025-02-15");
+    await record(customer.meterId, 113, "2025-02-15");
     expect(late.reading.flags).toContain("CLOSED_PERIOD");
     expect(await items(supply.accountId)).toEqual([]);
     // (The customer's own January reading, recorded after the period closed, asks too.)
@@ -60,7 +60,7 @@ describe("bulk meter readings (M-12)", () => {
 
     // With a document in the period too, so the "billed period" triggers (correction, void) would apply.
     expect(await issue(supply.accountId)).toMatchObject({ outcome: "issued" });
-    const fixed = await env.admin.metering.readings.correct({ readingId: late.reading.id, value: 126, source: "office", reason: "Misread" });
+    const fixed = await env.admin.metering.readings.correct({ readingId: late.reading.id, value: 114, source: "office", reason: "Misread" });
     expect(await items(supply.accountId)).toEqual([]);
     await env.admin.metering.readings.void({ readingId: fixed.reading.id, reason: "Wrong meter" });
     expect(await items(supply.accountId)).toEqual([]);
@@ -68,7 +68,7 @@ describe("bulk meter readings (M-12)", () => {
 
   it("an item raised before the fix closes through corrections.post, which prices nothing on a supply point", async () => {
     const supply = await account("bulk");
-    await record(supply.meterId, 125, "2025-02-15");
+    await record(supply.meterId, 113, "2025-02-15");
     await withTenant(env.pool.db, env.orgA, (tx) =>
       raiseException(tx, env.orgA, { type: "CORRECTION_NEEDED", source: "billing", title: "Correction needed for 2025-02", subject: { kind: "account", ref: supply.accountId }, dedupeKey: `correction:${supply.accountId}:2025-02` }),
     );
