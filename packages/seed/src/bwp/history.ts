@@ -15,7 +15,7 @@ import { createCaller, createMemoryStorage, jobs, receiveCallback, runJobs } fro
 import { sql } from "drizzle-orm";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fromMinor } from "./balances";
-import { userId, type Api, type BwpContext } from "./context";
+import type { Api, BwpContext } from "./context";
 import type { BwpSource } from "./customers";
 import {
   buildHistoryPlan,
@@ -207,11 +207,22 @@ async function withoutBillMessages(ctx: BwpContext, work: () => Promise<void>): 
   };
   await set(false);
   await work();
-  await ctx.drain();
-  const [left] = await ctx.admin!.execute<{ n: number }>(sql`select count(*)::int as n from kernel.outbox_event where organization_id = ${ctx.organizationId} and status = 'pending'`);
-  // Left off on purpose when events wait: turning it on would message every account. A re-run finishes this.
-  if (left!.n > 0) throw new Error(`BWP history: ${left!.n} events are still waiting (is another worker running?); bill messages stay off until a re-run delivers them`);
+  await deliverAll(ctx);
   await set(true);
+}
+
+/**
+ * Delivers until no event of the organization waits: one a stopped run had claimed comes back after its
+ * 60 second lease. On a timeout bill messages stay off (turning them on would message every account).
+ */
+async function deliverAll(ctx: BwpContext): Promise<void> {
+  for (const deadline = Date.now() + 3 * 60_000; ; ) {
+    await ctx.drain();
+    const [left] = await ctx.admin!.execute<{ n: number }>(sql`select count(*)::int as n from kernel.outbox_event where organization_id = ${ctx.organizationId} and status = 'pending'`);
+    if (left!.n === 0) return;
+    if (Date.now() > deadline) throw new Error(`BWP history: ${left!.n} events are still waiting; bill messages stay off until a re-run delivers them`);
+    await sleep(2_000);
+  }
 }
 
 async function billMonth(run: Run, month: HistoryMonth, routeIds: readonly string[]): Promise<void> {
@@ -369,7 +380,6 @@ async function check(run: Run, source: BwpSource): Promise<{ bills: number; owin
 export async function seedBwpHistory(ctx: BwpContext, source: BwpSource): Promise<string[]> {
   const started = Date.now();
   if (!ctx.admin) throw new Error("BWP history needs DATABASE_ADMIN_URL");
-  userId(ctx, "muthoni");
   const plan = buildHistoryPlan(source.plan);
   const ids = await accountIds(ctx.api);
   const run: Run = { ctx, plan, ids, numbers: new Map([...ids].map(([number, id]) => [id, number])) };
