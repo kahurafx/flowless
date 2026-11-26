@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { consumers } from "../../../wiring";
+import { setEntitlements } from "../../../kernel/entitlement-store";
 import { drainOutbox } from "../../../kernel/events";
 import { dataQualitySourceIds, gatherFacts, handOverReadings, hasGateSource, registerDataQualitySource, registerGateSource, registerReadingHandover } from "../../accounts";
 import { dispositionFor, outcomeMapping } from "../index";
@@ -165,6 +166,17 @@ describe("zero consumption (M-10)", () => {
     expect(await exceptionsFor(`zero:${a.meterId}`)).toHaveLength(0);
     await zero(30);
     expect(await exceptionsFor(`zero:${a.meterId}`)).toMatchObject([{ status: "open", type: "READING_EXCEPTION" }]);
+
+    // W-01: a person may raise an inspection on the meter's service point; nothing raises one by itself.
+    const check = (await env.admin.exceptions.list()).find((e) => e.dedupeKey === `zero:${a.meterId}`)!;
+    expect(check).toMatchObject({ subjectKind: "meter", subjectRef: a.meterId });
+    const job = { title: "Meter check", kind: "inspection_general", source: "Zero-consumption exception", assetId: a.servicePointId };
+    await expectCode(env.admin.workOrders.create(job), "NOT_FOUND");
+    await setEntitlements(env.t.app, env.orgA, ["accounts", "metering", "work-orders"]);
+    expect(await env.admin.workOrders.list({})).toHaveLength(0);
+    expect(await env.admin.workOrders.create(job)).toMatchObject({ source: job.source, assetModule: "accounts", assetId: a.servicePointId });
+    await setEntitlements(env.t.app, env.orgA, ["accounts", "metering"]);
+
     expect((await events("metering.zero_consumption_streak", "meterId", a.meterId)).length).toBe(1);
     await tech.metering.readings.record({ meterId: a.meterId, value: 112, readAt: ago(15), source: "technician" });
     expect((await exceptionsFor(`zero:${a.meterId}`))[0]!.status).toBe("resolved");

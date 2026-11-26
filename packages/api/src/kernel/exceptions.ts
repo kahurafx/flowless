@@ -18,6 +18,8 @@ const columns = {
   areaId: exception.areaId,
   routeId: exception.routeId,
   ownerUserId: exception.ownerUserId,
+  // What raised it, for screens that offer a next step (such as the meter check's "Raise job").
+  dedupeKey: exception.dedupeKey,
   status: exception.status,
   occurrences: exception.occurrences,
   raisedAt: exception.raisedAt,
