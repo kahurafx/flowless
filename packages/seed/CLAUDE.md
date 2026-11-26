@@ -34,7 +34,7 @@ Dev data for local testing: `pnpm db:seed` (root) runs `src/seed-dev.ts`. Idempo
 
 ## BWP (UAT organization)
 
-`pnpm db:seed:bwp` runs `src/seed-bwp.ts`: Bibirioni Water Project, code `bwp`, KES, Africa/Nairobi, en-KE, for executing `docs/uat.md`. Separate from `pnpm db:seed` (either can run first), idempotent, refuses production, needs `pnpm db:migrate` and the same environment. It licenses every module, then runs its steps in order; each step lives in `src/bwp/`, takes a `BwpContext` (`src/bwp/context.ts`) and is called from the numbered slots in `seed-bwp.ts`. So far identities, grants, tariffs, the imported customers, zone limits and three months of billing history (about 8 minutes for the 1,200 accounts on a fresh database, seconds on a re-run).
+`pnpm db:seed:bwp` runs `src/seed-bwp.ts`: Bibirioni Water Project, code `bwp`, KES, Africa/Nairobi, en-KE, for executing `docs/uat.md`. Separate from `pnpm db:seed` (either can run first), idempotent, refuses production, needs `pnpm db:migrate` and the same environment. It licenses every module, then runs its steps in order; each step lives in `src/bwp/`, takes a `BwpContext` (`src/bwp/context.ts`) and is called from the numbered slots in `seed-bwp.ts`. So far identities, grants, tariffs, the imported customers, zone limits, three months of billing history and the UAT scenario data (about 8 minutes for the 1,200 accounts and their history on a fresh database, plus a few minutes for the scenarios; much less on a re-run).
 
 A second run changes no row counts except the audit log: signing in as the owner adds one `auth.sign_in` row per run (the run signs out again, so it adds no session). Steps added later must keep that true, and sign other users in only through `ctx.as`, which signs them out too.
 
@@ -70,7 +70,7 @@ August, September and October 2026 are read, billed, paid and closed; November i
 - Messages: the `communications.triggers` bill-ready trigger is off while bills are issued and delivered, then set on. If events are left waiting it stays off and the run fails; run the seed again.
 - Resume: a month's payments are done when its statement is committed, a route's month when its cycle is closed; ids and references are derived. A second run changes only the audit log. A run stopped while a statement is uploading resumes (the file is re-uploaded unless the batch was staged).
 - Self-check at the end of every run (throws): per account the statement adds up to the balance, the opening balance is the file's, ledger rows agree with documents and posted payments, document and ledger dates match, every billed account has its three bills, 36 cycles are closed. It tolerates postings a tester added.
-- Not seeded: suspense, reversed and claimed payments, credit and debit notes, disconnections, reconciliation runs, due dates, late fees. Collections is not evaluated.
+- Not seeded by this step (step 5 adds most of them, below): suspense, reversed and claimed payments, credit and debit notes, disconnections, reconciliation runs, due dates, late fees. Collections is not evaluated.
 
 The run prints the account numbers per scenario (never commit them; they come from the file). For step 5 and the tester:
 
@@ -107,3 +107,65 @@ Password `flowless-dev-password` for all. Owner and admin sign in by email, ever
 | `wangeci` (migration lead) | Wangeci Chege | manager | `migration:read`, `migration:run`, `migration:rollback`, `migration:accept_variance` | all (migration needs it) |
 
 (*) Set in `BWP_ZONE_SCOPES` (`src/bwp/staff.ts`): `wambui` Z-01, `njoki` Z-02 (the first two routes of the file), applied after the import on the same run, which prints them. A member who already has a scope keeps it; one a tester made unrestricted is limited again by the next run.
+
+### UAT scenario data (step 5)
+
+`src/bwp/uat/` writes what `docs/uat.md` needs, after the history, in about 4 minutes. `src/bwp/scenarios-plan.ts` (pure, tested) picks one account per purpose from the plan and the planned history only, so a re-run, or a tester's own work, moves no pick; add new picks at the end (an earlier addition shifts every later one). Writers in order: `data-quality`, `messaging`, `payments`, `billing`, `collections`, `field` (work orders, inventory, visits), `portal` (and reading disagreements), `migration`, `tester` (exception owners and the rows for scenarios without data of their own); then delivery reports and, last, one held message. Everything goes through the API as the staff who would do it, with derived ids or look-before-writing, so a second run changes only the audit log.
+
+- Needs the history's variables and `COMMUNICATIONS_CREDENTIALS_KEY` (checked before anything is written). Stop the worker while it runs. It refuses to send if a real SMS provider is enabled; the only provider it sets up is the fake one, and the M-Pesa and bank credentials are fake.
+- **Which record serves which UAT id:** every run writes `data/bwp/uat-records.md` (sign-in and real account numbers per id). Also written, all gitignored: `uat-claim-codes.txt` (appended when codes are issued; 72 hours), `uat-statement.csv` and `uat-statement-broken.csv` (U-509, U-1602), `uat-migration/good` and `bad` (U-1301 to U-1308). Never commit any of it.
+- **A record is spent once a tester acts on it.** The seed does not restore it; for a clean round use a fresh database.
+- What a tester's worker does on first start: sends the held message, and fails the webhook deliveries to `https://uat.invalid/hooks/bwp` (U-1403, U-1404). Messages a tester causes get no delivery report from the fake provider and fail after 72 hours.
+- Two portal customers get November readings, and one account two missed visits; the "active without a meter" account (U-112) has had its meter removed. Allow for them in the November cycle.
+- Not seeded: map, network, DMA bulk meters and NRW (U-903 to U-910, U-950 to U-955, U-1007).
+
+| UAT id | Sign in as | What to use (account numbers are in `uat-records.md`; the key in brackets is the pick in `scenarios-plan.ts`) |
+| --- | --- | --- |
+| U-001, U-003 to U-010, U-020 to U-022 | owner `mumbi`, clerk `wairimu`, cashier `wambui` (U-004, U-005); U-002 use `kamande` | any page; scheme `BIB`; the low-wallet exception is the owner's (U-007) |
+| U-023, U-024 | `gathoni`, owner; U-024 `muthoni` | approvals waiting: large receipt, cancellation, credit note, rebate, write-off. U-024 on BWP is the accountant's own credit note (a clerk cannot request one) |
+| U-100, U-101, U-112, U-602 | `wairimu` | data-quality accounts: no phone, placeholder phone, no coordinates, shared national id, wrong route, no meter (`dataQuality`) |
+| U-102 to U-104 | `wairimu`; invoicing and approval `gathoni` | the customer the tester creates; an imported parent and child to compare |
+| U-105, U-106 | `gathoni` activates, `kimani` installs | the pending-payment account (`accounts.testerNewMeter`) with a spare meter `BWP-SPARE-001` to `003` |
+| U-107 to U-110 | `gathoni` | one clean account each (`accounts.tester*`) |
+| U-111 | `gathoni` | an account in arrears (`collections.testerTerminate`) |
+| U-200 to U-206 | owner | tariffs; August to October are closed periods |
+| U-207 | `wairimu`, `kimani`, `muthoni` | last reading + 301 on `tester.overBand` |
+| U-300, U-310 to U-313 | `kimani` | spare meters; `metering.missedVisits`, `metering.testerReplace`; disagreements on `collections.disagreement` (open) and `portal.demo` (resolved) |
+| U-301 to U-303, U-307 to U-309 | `wairimu`, `kimani`, `mwaura` | one clean account each (`metering.tester*`) |
+| U-304 to U-306 | `wairimu`, `kimani` | history `zero_two`; the 4-dial account |
+| U-400 to U-402 | `muthoni` | November cycle of any route |
+| U-403, U-408, U-409, U-415 | `muthoni` | an October bill (`billing.testerInvoice`) |
+| U-404 | `muthoni` | a history bill of 6 units on the first tariff (`billOf`). BWP's domestic bill adds 50.00 meter rent to the 150.00 standing charge, so the total is 695.00, not 645.00 |
+| U-405 | `wairimu`, `muthoni` | last reading + 2 on `tester.twoUnits`, bill November: 390.00 (2 x 95.00 + 200.00) |
+| U-406 | `muthoni` | history `estimate_september`, `estimate_october` |
+| U-407, U-410 | `muthoni`, `gathoni` | `billing.testerCreditNote`; issued credit and debit notes on `billing.creditIssued`, `debitIssued` |
+| U-411 to U-413 | `muthoni` (U-411); `gathoni` (U-412, U-413) | `accounts.disconnected`; `billing.testerDisconnect` |
+| U-414 | `muthoni` | the open case on `billing.revenueCase` |
+| U-500 to U-503, U-507, U-513 | `kariuki` | references `UATRCPT001`, `UATSUSP001`, `UATSUSP002`, `UATDUP001`, `UAT-USD-001`, `UAT-CHQ-001`, `UAT-CASH-001/002`, `UAT-BULK-001` |
+| U-504 to U-512 | `kariuki`, `muthoni`, owner | suspense, claims `UATCLAIM001` and `UATSUSP001`, the statement files, reconciliation runs for today and 18 November, the cancellation waiting |
+| U-600 to U-607 | `wairimu` (look), `gathoni` (resend U-601 and the rest), owner | campaign "October bill messages, route R-03", the failed (`messaging.failed`), held and opted-out (`messaging.optedOut`) messages, wallet top-up `BWP-UAT-TOPUP-001` |
+| U-700 to U-709 | `gathoni`, `njoki` (zone Z-02), `muthoni` | `collections.*`: commitments, dispute and rebate, exclusions, disconnection job, write-off waiting, pending final bill. A write-off is requested by `gathoni` (the accountant lacks `collections:manage`) |
+| U-800 to U-809 | `gitonga`, `kimani`, `mwaura` | stores `MAIN` and `DEPOT`, crews A and B, `VALVE-GATE-25` low, serials `BWP-STK-0001` to `0005`, the charged job on `jobs.materials` |
+| U-900 to U-902, U-1000 to U-1006 | `kimani`, `mwaura` | jobs in several states (`jobs.*`), two surveys waiting for review |
+| U-1100 to U-1113 | customer, `wairimu`, owner | two customers (`collections.disagreement`, `portal.demo`); claim codes for two no-phone accounts; sign-in code in the message list |
+| U-1200 to U-1203 | `muthoni`, `wambui`, `gathoni` | three months of data; exceptions with and without owners |
+| U-1300 to U-1308, U-1602 | `wangeci`, owner (rollback) | batch "UAT: legacy sample with differences"; batch "UAT: parallel run, October 2026"; the tester files |
+| U-1400 to U-1404 | owner | key "UAT read-only key" (token not kept: create one); the webhook endpoint |
+| U-1500 to U-1503 | `otieno@kilima.test` (run `pnpm db:seed` too); engineer | U-1503 has no screen |
+| U-1600, U-1601, U-1603 | engineer, `wairimu`, `muthoni` | start the worker; a November kiosk reading makes that account a cycle exception (flat-rate tariff) |
+
+Scenarios BWP cannot pass or only partly serves (product behaviour, not seed data):
+
+- U-206: only the simulation; nothing posts late fees or penalties.
+- U-404: see the meter rent above.
+- U-500: no payment can stay `received` or `initiated`; `matched` exists only as a posting that failed (a foreign-currency receipt, with its `JOB_FAILURE`).
+- U-504: a repeated M-Pesa notice is stored once and adds no duplicate row (a duplicate shows only for the repeated bank reference); sending one yourself needs a rotated callback secret.
+- U-105, U-111, U-411 to U-413, U-601, U-708: the persona in the script lacks the permission in BWP's default roles; use the one in the table.
+- U-806: install and removal appear only after a tester's meter job uses a serial.
+- U-901, U-309, U-1109 and other photo steps need the S3 settings.
+- U-1105: there is no fake M-Pesa provider for a portal payment; with the fake credentials it would call Daraja, so mark it blocked.
+- U-1108: from reading the code, the portal does not refuse a reading outside the window (not exercised); the inside-window case needs a recent reading.
+- U-1202: a scoped cashier sees few reports, and the reconciliation ones are empty for them; the collector has no `reports:read`.
+- U-1203: every seeded exception is fresh; age cannot be seeded.
+- U-1307: the parallel-run report also lists every other active account as missing from the legacy file.
+- U-1503: there is no licensing screen.
