@@ -6,7 +6,8 @@
   "scripts": {
     "lint": "eslint .",
     "check-types": "tsc --noEmit",
-    "db:seed": "tsx --env-file-if-exists=../../.env src/seed-dev.ts"
+    "db:seed": "tsx --env-file-if-exists=../../.env src/seed-dev.ts",
+    "db:seed:bwp": "tsx --env-file-if-exists=../../.env src/seed-bwp.ts"
   },
   "dependencies": {
     "@flowless/api": "workspace:*",
