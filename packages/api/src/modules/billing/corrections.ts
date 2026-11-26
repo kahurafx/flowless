@@ -113,7 +113,8 @@ export async function proposeCorrection(env: Reader, input: { accountId: string;
   let views: Awaited<ReturnType<typeof readingsFor>> = [];
   let servicePointId = points[0]!.servicePointId;
   for (const p of points) {
-    const found = await readingsFor(tx, { servicePointId: p.servicePointId, validOnly: true, actualOnly: true, limit: 300 });
+    // M-12: bulk and master meter readings are never priced, so a supply point has nothing to correct.
+    const found = (await readingsFor(tx, { servicePointId: p.servicePointId, validOnly: true, actualOnly: true, limit: 300 })).filter((v) => v.meterKind === "customer");
     if (found.length > views.length) {
       views = found;
       servicePointId = p.servicePointId;

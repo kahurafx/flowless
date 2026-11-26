@@ -1,5 +1,5 @@
 import type { Transaction } from "@flowless/db";
-import { consumptionBetween, type ReadingPurpose, type ReadingQuality, type ReadingSource, type ReadingStatus } from "@flowless/shared-types";
+import { consumptionBetween, type MeterKind, type ReadingPurpose, type ReadingQuality, type ReadingSource, type ReadingStatus } from "@flowless/shared-types";
 import { sql, type SQL } from "drizzle-orm";
 
 /*
@@ -35,6 +35,8 @@ export interface ReadingView {
   rolloverConfirmed: boolean;
   replacesReadingId: string | null;
   dialDigits: number;
+  /** M-12: only a customer meter is billed; bulk and master meters measure supply. Fixed at registration. */
+  meterKind: MeterKind;
   /** The baseline: value of the previous cleared valid actual of the same meter; null for a meter's first reading. */
   previousValue: number | null;
   /** Units since the previous reading, counting a confirmed wrap; null with no previous or when the drop is unconfirmed. */
@@ -83,6 +85,7 @@ function toView(r: Raw): ReadingView {
     rolloverConfirmed: rollover,
     replacesReadingId: (r.replaces_reading_id as string | null) ?? null,
     dialDigits: digits,
+    meterKind: r.meter_kind as MeterKind,
     previousValue: previous,
     units,
   };
@@ -103,7 +106,7 @@ export async function queryReadings(tx: Transaction, query: ReadingQuery = {}): 
   const rows: Raw[] = await tx.execute(sql`
     select r.id, r.meter_id, r.service_point_id, r.account_id, r.value, r.read_at, r.recorded_at, r.source, r.purpose,
            r.reader_user_id, r.photo_file_id, r.latitude, r.longitude, r.quality, r.note, r.flags, r.replaces_reading_id,
-           s.status, s.cleared, s.rollover_confirmed, m.dial_digits, prev.value as prev_value
+           s.status, s.cleared, s.rollover_confirmed, m.dial_digits, m.kind as meter_kind, prev.value as prev_value
     from metering.reading r
     join metering.meter m on m.organization_id = r.organization_id and m.id = r.meter_id
     ${latestStatus("r", "s")}

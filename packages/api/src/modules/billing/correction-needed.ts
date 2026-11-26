@@ -16,6 +16,8 @@ import { periodOfInstant } from "./run-input";
  * never posts a correction by itself: who may do that depends on the grace window and the
  * evidence (`correction-policy.ts`).
  *
+ * Only customer meters count: a bulk or master meter (M-12) is never billed.
+ *
  * Triggers: a routine reading recorded with the CLOSED_PERIOD flag (a late reading), a
  * correction of a reading (it supersedes the old one) whose period was billed, and a billed
  * reading voided.
@@ -43,6 +45,9 @@ export async function readingBillingFacts(tx: Transaction, f: { accountId: strin
   return { billed: rows.length > 0, invoiceNumber: rows[0]?.number ?? null };
 }
 
+/** M-12: nothing is billed on a bulk or master meter. Asked of Metering, not the payload, so events published earlier are covered. */
+const isBilledMeter = async (tx: Transaction, readingId: string) => (await readingById(tx, readingId))?.meterKind === "customer";
+
 async function raiseNeeded(tx: Transaction, organizationId: string, accountId: string, period: string, why: string) {
   await raiseException(tx, organizationId, {
     type: "CORRECTION_NEEDED",
@@ -64,7 +69,9 @@ export const correctionNeededOnRecorded = defineConsumer({
     // A customer reading waiting for review changes no bill: if it is accepted later, the status consumer below asks.
     if (e.source === "customer" && !e.cleared) return;
     const period = periodOfInstant(new Date(e.readAt), (await readSetting(ctx.tx, regionalSetting)).value.timeZone);
-    if (e.flags.includes("CLOSED_PERIOD")) {
+    const late = e.flags.includes("CLOSED_PERIOD");
+    if ((!late && !e.replacesReadingId) || !(await isBilledMeter(ctx.tx, e.readingId))) return;
+    if (late) {
       await raiseNeeded(ctx.tx, ctx.organizationId, e.accountId, period, `A reading dated ${e.readAt.slice(0, 10)} arrived for a closed period`);
     } else if (e.replacesReadingId && (await periodBilled(ctx.tx, e.accountId, period))) {
       await raiseNeeded(ctx.tx, ctx.organizationId, e.accountId, period, `A reading of ${period} that was already billed was corrected`);
@@ -81,7 +88,7 @@ export const correctionNeededOnStatus = defineConsumer({
     const accepted = e.status === "valid" && e.cleared;
     if (e.status !== "voided" && !accepted) return;
     const reading = await readingById(ctx.tx, e.readingId);
-    if (!reading || reading.purpose !== "routine" || reading.kind === "estimate") return;
+    if (!reading || reading.meterKind !== "customer" || reading.purpose !== "routine" || reading.kind === "estimate") return;
     // A customer's late reading (read inside a closed period) that a reviewer cleared now changes what the period should have cost.
     if (accepted && !(reading.source === "customer" && reading.flags.includes("CLOSED_PERIOD"))) return;
     const period = periodOfInstant(reading.readAt, (await readSetting(ctx.tx, regionalSetting)).value.timeZone);
