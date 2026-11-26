@@ -2,10 +2,12 @@ import { withTenant } from "@flowless/db";
 import { startTestDatabase, tenants, type TestDatabase } from "@flowless/db/testing";
 import { randomBytes, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
+import superjson from "superjson";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 process.env.COMMUNICATIONS_CREDENTIALS_KEY = randomBytes(32).toString("base64");
 
+import { createTrpcHandler } from "../../../http";
 import { setEntitlements } from "../../../kernel/entitlement-store";
 import { drainOutbox } from "../../../kernel/events";
 import { runJobs } from "../../../kernel/jobs";
@@ -171,6 +173,26 @@ describe("one-time code sign-in", () => {
 
     // Replay: the same code does nothing the second time.
     await expect(portalAs(null, ip).portal.public.otpVerify({ orgCode: CODE, challengeId: r.challengeId, code: otp })).resolves.toEqual({ ok: false });
+  });
+
+  it("signs in over HTTP, through the handler the web app mounts, with no staff session", async () => {
+    const handler = createTrpcHandler({ endpoint: "/api/trpc", getDb: () => t.app, getSession: async () => null });
+    const ip = freshIp();
+    const post = async (path: string, input: unknown) => {
+      const response = await handler(
+        new Request(`http://localhost:3000/api/trpc/${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-forwarded-for": ip },
+          body: JSON.stringify(superjson.serialize(input)),
+        }),
+      );
+      expect(response.status).toBe(200);
+      return superjson.deserialize(((await response.json()) as { result: { data: Parameters<typeof superjson.deserialize>[0] } }).result.data);
+    };
+    const phone = await fresh("Http Customer");
+    const { challengeId } = (await post("portal.public.otpRequest", { orgCode: CODE, phone: phone.typed })) as { challengeId: string };
+    await pipeline();
+    await expect(post("portal.public.otpVerify", { orgCode: CODE, challengeId, code: lastCode(phone.msisdn) })).resolves.toMatchObject({ ok: true });
   });
 
   it("answers the same for an unknown phone, sends nothing, and never verifies", async () => {
