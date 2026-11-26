@@ -4,7 +4,7 @@
  * one purpose. Pure, no I/O; `uat/*.ts` writes through the API.
  */
 import { createHash } from "node:crypto";
-import { baseUnits, HISTORY_MONTHS, profileOf, unitsUsed, type HistoryPlan, type PayerProfile } from "./history-plan";
+import { baseUnits, HISTORY_MONTHS, isEstimated, profileOf, unitsUsed, type HistoryMonth, type HistoryPlan, type PayerProfile } from "./history-plan";
 import type { Plan, PlannedAccount } from "./plan";
 
 /** The route whose October bill messages are sent, and where the contact gaps are (so they land in Fallback). */
@@ -158,10 +158,32 @@ export function pickScenarios(plan: Plan, history: HistoryPlan) {
     differs: one("parallel run, differing", paysInFull),
   };
 
-  return { migration, collections, dataQuality, messaging, payments, billing, portal, metering, accounts, jobs };
+  // Last, so adding to it moves no other pick.
+  const tester = {
+    /** For the over-300-unit reading (U-207). */
+    overBand: one("tester over the top band", clean),
+    /** Two units on the revised tariff (U-405). */
+    twoUnits: one("tester two units", clean),
+  };
+
+  return { migration, collections, dataQuality, messaging, payments, billing, portal, metering, accounts, jobs, tester };
 }
 
 export type Scenarios = ReturnType<typeof pickScenarios>;
+
+/**
+ * A billed domestic account that was read in August or September (the first tariff) with exactly this use:
+ * its bill shows scenario S-1 (U-404).
+ */
+export function billOf(history: HistoryPlan, units: number): { number: string; month: HistoryMonth } | null {
+  for (const number of history.billed) {
+    const account = history.read.get(number)!;
+    if (account.category !== "domestic") continue;
+    const month = HISTORY_MONTHS.find((m) => m !== "2026-10" && !isEstimated(account, m) && unitsUsed(account, m) === units);
+    if (month) return { number, month };
+  }
+  return null;
+}
 
 /** Every picked account number, for checks. */
 export const pickedNumbers = (picks: Scenarios): string[] => Object.values(picks).flatMap((group) => Object.values(group as Record<string, string | string[]>).flat());

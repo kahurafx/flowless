@@ -1,8 +1,8 @@
 // Synthetic data only: no value here comes from the real balances file.
 import { describe, expect, it } from "vitest";
-import { buildHistoryPlan, profileOf } from "./history-plan";
+import { buildHistoryPlan, profileOf, unitsUsed } from "./history-plan";
 import type { Plan, PlannedAccount } from "./plan";
-import { CAMPAIGN_ROUTE, COLLECTOR_ROUTE, pickScenarios, pickedNumbers, scenarioId } from "./scenarios-plan";
+import { billOf, CAMPAIGN_ROUTE,COLLECTOR_ROUTE, pickScenarios, pickedNumbers, scenarioId } from "./scenarios-plan";
 
 const ROUTES = ["ALPHA", "BRAVO", "CHARLIE", "DELTA"];
 
@@ -71,6 +71,13 @@ describe("BWP UAT scenario picks", () => {
   it("fails loudly when the data cannot serve a scenario", () => {
     const few = { ...plan, accounts: accounts.slice(0, 20) };
     expect(() => pickScenarios(few, buildHistoryPlan(few))).toThrow(/BWP UAT data/);
+  });
+
+  it("finds a bill of a given use on the first tariff", () => {
+    const found = billOf(history, 6)!;
+    expect(unitsUsed(history.read.get(found.number)!, found.month)).toBe(6);
+    expect(found.month).not.toBe("2026-10");
+    expect(billOf(history, 999)).toBeNull();
   });
 
   it("derives stable ids", () => {

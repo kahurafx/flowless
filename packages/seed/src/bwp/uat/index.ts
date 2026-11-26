@@ -18,6 +18,7 @@ import { seedPayments } from "./payments";
 import { seedPortal } from "./portal";
 import { uatContext, type Uat } from "./shared";
 import { createSheet, renderSheet } from "./sheet";
+import { seedTester } from "./tester";
 
 const SHEET = new URL("../../../data/bwp/uat-records.md", import.meta.url);
 
@@ -30,6 +31,7 @@ const AREAS: readonly (readonly [string, (uat: Uat) => Promise<void>])[] = [
   ["field work", seedField],
   ["portal", seedPortal],
   ["migration", seedMigrationDemo],
+  ["exception owners and tester records", seedTester],
 ];
 
 /** Seeds the scenarios and returns the lines to print: no name and no phone. */
