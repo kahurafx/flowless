@@ -36,8 +36,8 @@ function account(i: number, over: Partial<PlannedAccount> = {}): PlannedAccount 
     status: { commercial: "active", service: "connected" },
     openedDate: "2020-01-01",
     openingMinor: 0n,
-    latitude: 0,
-    longitude: 0,
+    latitude: "0",
+    longitude: "0",
     meter: { serial: `T-${number}`, dialDigits: i % 12 === 0 ? 4 : 5, lastReading: 500 + i },
     ...over,
   };

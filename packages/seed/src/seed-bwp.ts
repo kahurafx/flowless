@@ -9,6 +9,7 @@ import { ADMIN_ROLES, MODULE_KEYS, ORGANIZATION_CODE_HEADER, qualifiedUsername }
 import type { Api, BwpContext } from "./bwp/context";
 import { readBwpSource, seedBwpCustomers } from "./bwp/customers";
 import { fromMinor } from "./bwp/balances";
+import { assertHistoryPrerequisites, seedBwpHistory } from "./bwp/history";
 import { BWP_GRANTS, grantBwpPermissions, scopeBwpStaff } from "./bwp/staff";
 
 const authUrl = process.env.DATABASE_AUTH_URL;
@@ -20,6 +21,7 @@ const org = BWP_ORGANIZATION;
 const ownerName = org.owner.email.split("@")[0]!;
 // Read first: a missing or unreadable balances file stops the seed before it writes anything.
 const source = readBwpSource();
+assertHistoryPrerequisites();
 
 await seedDevIdentities(authUrl, [org]);
 
@@ -91,13 +93,8 @@ try {
   // Step 4: zone limits (K-03), on the zones of step 3.
   const scopes = await scopeBwpStaff(ctx);
 
-  // Step 5: billing history goes here. BWP is licensed for Communications, so avoid thousands of messages:
-  // - `billing.document_issued` asks for one bill-ready SMS per invoice (not on replay). Switch
-  //   `communications.triggers` billReady.enabled off, issue, `drain()` while it is still off (the setting is read
-  //   when the event is delivered), then switch it back on. Stop the worker (`pnpm dev`) while seeding.
-  // - That setting does not cover payment receipts: every payment with a payer phone sends an SMS (`notify()`),
-  //   so leave the phone off history payments. Collections reminders also send: evaluate after the history.
-  // - Rows written by the Migration import publish replay-only events and send no bill-ready message.
+  // Step 5: August to October 2026, read, billed and paid (docs/uat.md).
+  const history = await seedBwpHistory(ctx, source);
 
   // Step 6: UAT scenarios (docs/uat.md) go here.
   // Step 7: map, NRW and portal data go here.
@@ -118,6 +115,7 @@ try {
   console.log("  4-dial meter just under rollover (U-305): account %s", source.plan.rolloverAccount);
   console.log("  Metered accounts without a baseline (U-1306): %s", source.plan.noBaselineAccounts.join(", "));
   console.log("  %d account numbers repaired, renumbered or left out: %s", imported.changes, imported.reportPath);
+  for (const line of history) console.log(line);
 } finally {
   // Sign out, so a run leaves no sessions behind. The sign-ins stay in the audit log.
   for (const headers of sessions) await identity.auth.api.signOut({ headers }).catch((error: unknown) => console.warn("Sign-out failed", error));
