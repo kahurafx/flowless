@@ -165,6 +165,12 @@ export interface Plan {
   noBaselineAccounts: string[];
 }
 
+/** Where a route's cluster of service points is centred, about 2 km from the scheme's centre. */
+export function routeCentre(index: number, count: number): { lat: number; lng: number } {
+  const angle = (2 * Math.PI * index) / count;
+  return { lat: CENTRE.lat + 0.02 * Math.sin(angle), lng: CENTRE.lng + 0.02 * Math.cos(angle) };
+}
+
 /** Everything the import writes, from the repaired rows of the whole file. */
 export function buildPlan(rows: readonly RepairedRow[], size = PER_ROUTE): Plan {
   const sample = selectSample(rows, size);
@@ -178,8 +184,7 @@ export function buildPlan(rows: readonly RepairedRow[], size = PER_ROUTE): Plan 
     const status = mapStatus(row.status);
     const linked = families.get(n);
     const parent = linked && inSample.has(linked) ? linked : null;
-    const index = names.indexOf(row.route);
-    const angle = (2 * Math.PI * index) / names.length;
+    const centre = routeCentre(names.indexOf(row.route), names.length);
     const offset = (key: string) => between(`${key}:${n}`, -4000, 4000) / 1_000_000;
     const digits = hash(`dial:${n}`) % 12 === 0 ? 4 : 5;
     // Accounts waiting for payment were opened shortly before the cutover and have no meter yet.
@@ -197,8 +202,8 @@ export function buildPlan(rows: readonly RepairedRow[], size = PER_ROUTE): Plan 
       status,
       openedDate: opened.toISOString().slice(0, 10),
       openingMinor: row.balanceMinor,
-      latitude: (CENTRE.lat + 0.02 * Math.sin(angle) + offset("lat")).toFixed(6),
-      longitude: (CENTRE.lng + 0.02 * Math.cos(angle) + offset("lng")).toFixed(6),
+      latitude: (centre.lat + offset("lat")).toFixed(6),
+      longitude: (centre.lng + offset("lng")).toFixed(6),
       meter: pending ? null : { serial: `BWP-${n}`, dialDigits: digits, lastReading: between(`reading:${n}`, 100, digits === 4 ? 8000 : 60_000) },
     };
   });
