@@ -152,7 +152,13 @@ export function pickScenarios(plan: Plan, history: HistoryPlan) {
     testerMaterials: one("tester materials job", paysInFull),
   };
 
-  return { collections, dataQuality, messaging, payments, billing, portal, metering, accounts, jobs };
+  /** Compared with made-up legacy figures (U-1307); only read. */
+  const migration = {
+    agrees: take(2, "parallel run, matching", paysInFull),
+    differs: one("parallel run, differing", paysInFull),
+  };
+
+  return { migration, collections, dataQuality, messaging, payments, billing, portal, metering, accounts, jobs };
 }
 
 export type Scenarios = ReturnType<typeof pickScenarios>;

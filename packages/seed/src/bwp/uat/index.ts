@@ -13,7 +13,9 @@ import { seedField } from "./field";
 import { holdOneMessage, reportDeliveries, seedMessaging } from "./messaging";
 import { seedBilling } from "./billing";
 import { seedCollections } from "./collections";
+import { seedMigrationDemo } from "./migration";
 import { seedPayments } from "./payments";
+import { seedPortal } from "./portal";
 import { uatContext, type Uat } from "./shared";
 import { createSheet, renderSheet } from "./sheet";
 
@@ -26,6 +28,8 @@ const AREAS: readonly (readonly [string, (uat: Uat) => Promise<void>])[] = [
   ["billing", seedBilling],
   ["collections", seedCollections],
   ["field work", seedField],
+  ["portal", seedPortal],
+  ["migration", seedMigrationDemo],
 ];
 
 /** Seeds the scenarios and returns the lines to print: no name and no phone. */
