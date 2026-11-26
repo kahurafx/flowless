@@ -18,7 +18,7 @@ export const BWP_GRANTS: Record<string, readonly Permission[]> = {
  * Users limited to one zone, by username: an area code, or null for the first zone by code. Everyone else
  * stays unrestricted, so a tester can limit one of them (U-022).
  */
-export const BWP_ZONE_SCOPES: Record<string, string | null> = { wambui: null, njoki: null };
+export const BWP_ZONE_SCOPES: Record<string, string | null> = { wambui: "Z-01", njoki: "Z-02" };
 
 export async function grantBwpPermissions(ctx: BwpContext): Promise<void> {
   for (const [username, permissions] of Object.entries(BWP_GRANTS)) {

@@ -7,6 +7,8 @@ import { BWP_ORGANIZATION, DEV_PASSWORD, devStaffEmail, seedDevIdentities } from
 import { createDatabase } from "@flowless/db";
 import { ADMIN_ROLES, MODULE_KEYS, ORGANIZATION_CODE_HEADER, qualifiedUsername } from "@flowless/shared-types";
 import type { Api, BwpContext } from "./bwp/context";
+import { readBwpSource, seedBwpCustomers } from "./bwp/customers";
+import { fromMinor } from "./bwp/balances";
 import { BWP_GRANTS, grantBwpPermissions, scopeBwpStaff } from "./bwp/staff";
 
 const authUrl = process.env.DATABASE_AUTH_URL;
@@ -16,6 +18,8 @@ if (process.env.NODE_ENV === "production") throw new Error("Refusing to seed dev
 
 const org = BWP_ORGANIZATION;
 const ownerName = org.owner.email.split("@")[0]!;
+// Read first: a missing or unreadable balances file stops the seed before it writes anything.
+const source = readBwpSource();
 
 await seedDevIdentities(authUrl, [org]);
 
@@ -65,7 +69,8 @@ try {
     db: database.db,
     admin: admin?.db ?? null,
     api: owner.api,
-    as: (username) => {
+    session: owner.caller,
+    as:(username) => {
       const person = org.staff.find((s) => s.username === username);
       if (!person) throw new Error(`No staff ${username} in ${org.code}`);
       const who = ADMIN_ROLES.includes(person.role) ? { email: devStaffEmail(org.code, person) } : { username };
@@ -80,9 +85,10 @@ try {
   // Step 2: extra permissions (K-03).
   await grantBwpPermissions(ctx);
 
-  // Step 3: areas, routes, network and customers go here (import step), before the scopes below.
+  // Step 3: tariffs, areas, routes and customers (Q-01 to Q-04), before the scopes below.
+  const imported = await seedBwpCustomers(ctx, source);
 
-  // Step 4: zone limits (K-03). Waits for the zones of step 3.
+  // Step 4: zone limits (K-03), on the zones of step 3.
   const scopes = await scopeBwpStaff(ctx);
 
   // Step 5: billing history goes here. BWP is licensed for Communications, so avoid thousands of messages:
@@ -106,7 +112,12 @@ try {
     console.log("  %s (%s)%s", s.email ?? s.username, s.role, grants ? ` + ${grants.join(", ")}` : "");
   }
   for (const [username, zone] of Object.entries(scopes.applied)) console.log("  %s is now limited to zone %s", username, zone);
-  if (scopes.pending.length) console.log("  Not yet limited to a zone (none exists; run again after the areas are imported): %s", scopes.pending.join(", "));
+  if (scopes.pending.length) console.log("  Not limited to a zone (it does not exist): %s", scopes.pending.join(", "));
+  console.log("  %d accounts; opening balances at 31 July 2026, checked against the file:", imported.accounts);
+  for (const [route, sum] of imported.balances) console.log("    %s %s", route, fromMinor(sum));
+  console.log("  4-dial meter just under rollover (U-305): account %s", source.plan.rolloverAccount);
+  console.log("  Metered accounts without a baseline (U-1306): %s", source.plan.noBaselineAccounts.join(", "));
+  console.log("  %d account numbers repaired, renumbered or left out: %s", imported.changes, imported.reportPath);
 } finally {
   // Sign out, so a run leaves no sessions behind. The sign-ins stay in the audit log.
   for (const headers of sessions) await identity.auth.api.signOut({ headers }).catch((error: unknown) => console.warn("Sign-out failed", error));

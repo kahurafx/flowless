@@ -1,4 +1,4 @@
-import type { createCaller } from "@flowless/api";
+import type { createCaller, Session } from "@flowless/api";
 import type { Database } from "@flowless/db";
 
 export type Api = ReturnType<typeof createCaller>;
@@ -11,6 +11,8 @@ export interface BwpContext {
   admin: Database | null;
   /** The API as the organization's owner. */
   api: Api;
+  /** The owner's session, for callers that need their own context (file uploads to an in-memory store). */
+  session: Session;
   /** The API as a staff member, signed in the way their role signs in. For work the owner must not do alone (approvals). */
   as: (username: string) => Promise<Api>;
   /** User id by username; the owner is under the local part of their email. */
