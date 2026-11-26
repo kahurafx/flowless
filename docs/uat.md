@@ -24,7 +24,7 @@ Written for: utility staff who will accept the system (managers, accountants, cl
 
 **What "pass" means.** A scenario passes only if every "Expect" line is true. The round is accepted when no S1 or S2 remains open (or the owner has accepted it in writing on the sign-off sheet at the end).
 
-Roles such as storekeeper, collector, accountant, manager and migration lead have no seeded login: use the owner, or invite a user with that role (U-021), and write down which you used.
+MAJISAFI has no login for storekeeper, collector, accountant, manager or migration lead. The organization `bwp` (Bibirioni Water Project, `pnpm db:seed:bwp`, same password) has one for each: manager `gathoni`, accountant `muthoni`, collector `njoki`, storekeeper `gitonga`, migration lead `wangeci`, plus owner `mumbi@bwp.test`, admin `nyambura@bwp.test` (both by email), clerk `wairimu`, cashiers `kariuki` and `wambui` (`wambui` and `njoki` are limited to one zone once zones exist), supervisor `kimani`, GIS engineer `waithaka`, technician `mwaura` and member `kamande`. So far it holds users only, no areas or customers. Or use the owner, or invite a user with that role (U-021). Write down which organization and user you used.
 
 Account numbers: the seed creates several accounts; use the ones the screens show (Accounts list) and note the number you used in your sheet. Where a step says "an active metered account", pick any.
 

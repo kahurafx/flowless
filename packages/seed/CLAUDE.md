@@ -36,7 +36,7 @@ Dev data for local testing: `pnpm db:seed` (root) runs `src/seed-dev.ts`. Idempo
 
 `pnpm db:seed:bwp` runs `src/seed-bwp.ts`: Bibirioni Water Project, code `bwp`, KES, Africa/Nairobi, en-KE, for executing `docs/uat.md`. Separate from `pnpm db:seed` (either can run first), idempotent, refuses production, needs `pnpm db:migrate` and the same environment. It licenses every module, then runs its steps in order; each step lives in `src/bwp/`, takes a `BwpContext` (`src/bwp/context.ts`) and is called from the numbered slots in `seed-bwp.ts`. So far identities, grants and zone limits only: no areas, routes or customers. The history slot carries a note on avoiding thousands of messages.
 
-A second run changes no row counts except the audit log: signing in as the owner adds one `auth.sign_in` row per run (the run signs out again, so no session stays).
+A second run changes no row counts except the audit log: signing in as the owner adds one `auth.sign_in` row per run (the run signs out again, so it adds no session). Steps added later must keep that true, and sign other users in only through `ctx.as`, which signs them out too.
 
 Password `flowless-dev-password` for all. Owner and admin sign in by email, everyone else by username.
 
@@ -57,4 +57,4 @@ Password `flowless-dev-password` for all. Owner and admin sign in by email, ever
 | `gitonga` (storekeeper) | Gitonga Mburu | member | `inventory:read`, `inventory:issue`, `inventory:manage` | all |
 | `wangeci` (migration lead) | Wangeci Chege | manager | `migration:read`, `migration:run`, `migration:rollback`, `migration:accept_variance` | all (migration needs it) |
 
-(*) The first zone by code (or the code set in `BWP_ZONE_SCOPES`, `src/bwp/staff.ts`). **Until a zone exists these two are unrestricted**; the first run after the areas are imported limits them, and the run prints which zone. A member who already has a scope keeps it.
+(*) The first zone by code (or the code set in `BWP_ZONE_SCOPES`, `src/bwp/staff.ts`). **Until a zone exists these two are unrestricted**; the first run after the areas are imported limits them, and the run prints which zone. A member who already has a scope keeps it; one a tester made unrestricted is limited again by the next run.
