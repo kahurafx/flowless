@@ -51,7 +51,7 @@ Dial values are whole numbers (bigint); decimal dials are not modelled. An accou
 
 ## Gaps (after P5-1b)
 - Walking sequence is set by hand per route (`setRouteOrder`); there is no automatic ordering (for example by GPS) and a taken snapshot keeps the order it had.
-- Revisit and meter-check "tasks" are exceptions, not Work Orders jobs (no published job creation); no Work Orders kinds are registered by Metering.
+- Revisit and meter-check "tasks" are exceptions; nothing creates a Work Orders job for them automatically (Metering registers no kinds and does not call `raiseWorkOrder`). For the zero-consumption meter check only, a person with `work_orders:assign` may use "Raise job" on the exception in the web queue (M-10, W-01): the ordinary new-job form, kind `inspection_general`, on the meter's service point, with `source` "Zero-consumption exception" and the exception id in the details (`apps/web/src/lib/meter-check.ts`, told apart by the dedupe key `zero:<meter>`). Work Orders holds no structured link back; the exception stays open until consumption returns or someone resolves it, and a second job is not prevented.
 - The disposition on an attempt is looked up, not frozen at the time of the visit; a changed mapping changes how old attempts read.
 - Accounts' stored `closing_reading_pending` is not updated when the closing reading is linked later; read `metering.handovers.list` for the live answer.
 - `active_metered_no_meter` finds only service points that had a customer meter; it cannot find an account that should be metered and never was.

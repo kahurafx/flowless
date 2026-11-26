@@ -112,7 +112,7 @@ Requirements: M-01 to M-12.
 | U-301 | Clerk | Enter a normal reading for an active account. | Saved; "previous reading" is shown and you could not type it. Consumption is the difference. |
 | U-302 | Clerk | Enter a reading lower than the last one. | Refused or flagged as negative, not billed, an exception is created. |
 | U-303 | Clerk | Enter two readings on the same day for one meter. | The second is flagged as a duplicate. |
-| U-304 | Clerk | Enter a zero consumption reading. | Accepted but flagged; repeated zeros open a meter-check task. |
+| U-304 | Clerk, then supervisor | Enter a zero consumption reading, and repeat on later dates until the streak (3 by default). As the supervisor, open Exceptions, View all exceptions, the "Meter check" row, then Raise job, check the filled-in form and save. | Each reading is accepted but flagged; the streak opens a meter-check exception and no job by itself. With Work Orders licensed, Raise job opens an Inspection job filled in with the meter, account, service point and place; the saved job's source reads "Zero-consumption exception" and its details name the exception. Without Work Orders, or without permission to assign jobs, there is no button. |
 | U-305 | Clerk | On a 4-dial meter enter 9990 then 0015. | Offered as a rollover candidate (25 units) and waits for confirmation. |
 | U-306 | Supervisor | Confirm the rollover. | The reading becomes 25 units. |
 | U-307 | Clerk | Record an estimate. Then enter the next actual. | The estimate is shown as an estimate and was never used as the baseline. |
