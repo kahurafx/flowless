@@ -72,26 +72,6 @@ August, September and October 2026 are read, billed, paid and closed; November i
 - Self-check at the end of every run (throws): the 6-unit bill of U-404 is 645.00; per account the statement adds up to the balance, the opening balance is the file's, ledger rows agree with documents and posted payments, document and ledger dates match, every billed account has its three bills, 36 cycles are closed. It tolerates postings a tester added.
 - Not seeded by this step (step 5 adds most of them, below): suspense, reversed and claimed payments, credit and debit notes, disconnections, reconciliation runs, due dates, late fees. Collections is not evaluated.
 
-#### Debt ageing by date (U-700)
-
-Which buckets have accounts depends on the "as of" date, because the history bills are dated the 28th of August to October and November is left unbilled. No history bill can be dated later than 31 October, and moving them cannot cover December without charges backdated only to fill buckets, so the dates are left as they are. Collections, Ageing takes an as-of date. It counts days past due (cycle bills have no due date, so from the issue date) and keeps the imported opening balances out of the buckets (`collections.includeImportedArrears` is off). The report Receivables aging counts from the issue date, its first bucket is 0-30, and it includes the opening balances in 90+. The only other open debt is what the seed raises on its run day: one materials invoice (1,050.00, U-807).
-
-Measured on a database seeded on 27 November 2026, before anything else is posted (the bills in each bucket, "run day" being the materials invoice):
-
-| Collections, as of | Current | 1-30 | 31-60 | 61-90 | 90+ |
-| --- | --- | --- | --- | --- | --- |
-| 27 Nov | run day | October | September | empty | August |
-| 28 Nov to 27 Dec | empty | run day | October | September | August |
-| 28 to 31 Dec | empty | empty | run day | October | August, September |
-
-| Receivables aging, as of | 0-30 | 31-60 | 61-90 | 90+ |
-| --- | --- | --- | --- | --- |
-| 27 Nov | October, run day | September | empty | August, opening |
-| 28 Nov to 27 Dec | run day | October | September | August, opening |
-| 28 to 31 Dec | empty | run day | October | August, September, opening |
-
-So a bucket that holds only the run day is one account. A seed run on a later date moves only the run-day invoice: as of that day it is in Current (Collections) and 0-30 (report), then in 1-30 for the next 30 days (derived from the same rules, not measured). Billing November (U-400 to U-402) adds new debt to the first buckets.
-
 The run prints the account numbers per scenario (never commit them; they come from the file). For step 5 and the tester:
 
 | Printed as | What the accounts show |
@@ -127,6 +107,26 @@ Password `flowless-dev-password` for all. Owner and admin sign in by email, ever
 | `wangeci` (migration lead) | Wangeci Chege | manager | `migration:read`, `migration:run`, `migration:rollback`, `migration:accept_variance` | all (migration needs it) |
 
 (*) Set in `BWP_ZONE_SCOPES` (`src/bwp/staff.ts`): `wambui` Z-01, `njoki` Z-02 (the first two routes of the file), applied after the import on the same run, which prints them. A member who already has a scope keeps it; one a tester made unrestricted is limited again by the next run.
+
+#### Debt ageing by date (U-700)
+
+Which buckets have accounts depends on the "as of" date, because the history bills are dated the 28th of August to October and November is left unbilled. No history bill can be dated later than 31 October, and moving them cannot cover December without charges backdated only to fill buckets, so the dates are left as they are. Collections, Ageing takes an as-of date. It counts days past due (cycle bills have no due date, so from the issue date) and keeps the imported opening balances out of the buckets (`collections.includeImportedArrears` is off). The report Receivables aging counts from the issue date, its first bucket is 0-30, and it includes the opening balances in 90+. The only other open debt is what the seed raises on its run day: one materials invoice (1,050.00, U-807).
+
+Measured on a database seeded on 27 November 2026, before anything else is posted (the bills in each bucket, "run day" being the materials invoice):
+
+| Collections, as of | Current | 1-30 | 31-60 | 61-90 | 90+ |
+| --- | --- | --- | --- | --- | --- |
+| 27 Nov | run day | October | September | empty | August |
+| 28 Nov to 27 Dec | empty | run day | October | September | August |
+| 28 to 31 Dec | empty | empty | run day | October | August, September |
+
+| Receivables aging, as of | 0-30 | 31-60 | 61-90 | 90+ |
+| --- | --- | --- | --- | --- |
+| 27 Nov | October, run day | September | empty | August, opening |
+| 28 Nov to 27 Dec | run day | October | September | August, opening |
+| 28 to 31 Dec | empty | run day | October | August, September, opening |
+
+So a bucket that holds only the run day is one account. A seed run on a later date moves only the run-day invoice: as of that day it is in Current (Collections) and 0-30 (report), then in 1-30 for the next 30 days (derived from the same rules, not measured). Billing November (U-400 to U-402) adds new debt to the first buckets.
 
 ### UAT scenario data (step 5)
 
