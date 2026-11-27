@@ -162,7 +162,8 @@ So a bucket that holds only the run day is one account. A seed run on a later da
 | U-301 to U-303, U-307 to U-309 | `wairimu`, `kimani`, `mwaura` | one clean account each (`metering.tester*`) |
 | U-304 to U-306 | `wairimu`, `kimani` | history `zero_two`; the 4-dial account |
 | U-400 to U-402 | `muthoni` | November cycle of a route not kept for U-207, U-405 and U-1601 (the sheet names them; record those readings before running their cycles) |
-| U-403, U-408, U-409, U-415 | `muthoni` | an October bill (`billing.testerInvoice`) |
+| U-403, U-408, U-409 | `muthoni` | an October bill (`billing.testerInvoice`) |
+| U-415 | `mumbi` | the account of the same October bill; closed periods August to October |
 | U-404 | `muthoni` | a history bill of 6 units on the first tariff (`billOf`): 645.00 (6 x 82.50 + 150.00) |
 | U-405 | `wairimu`, `muthoni` | last reading + 2 on `tester.twoUnits`, bill November: 340.00 (2 x 95.00 + 150.00) |
 | U-406 | `muthoni` | history `estimate_september`, `estimate_october` |
@@ -195,10 +196,9 @@ Scenarios BWP cannot pass or only partly serves (product behaviour, not seed dat
 - U-105, U-111, U-411 to U-413, U-601, U-708: the persona in the script lacks the permission in BWP's default roles; use the one in the table.
 - U-806: install and removal appear only after a tester's meter job uses a serial.
 - U-901, U-309, U-1109 and other photo steps need the S3 settings.
-- U-1106: a wrong code is not refused: a claim for any code is recorded for staff, and the answer never says whether the code exists (by design in Payments).
 - U-1105: there is no fake M-Pesa provider for a portal payment; with the fake credentials it would call Daraja, so mark it blocked.
 - U-903: no BWP user has both a zone limit and the right to raise jobs, so "a DMA outside your scope" needs a user of your own (U-022).
-- U-1108: a dispute outside the window is not refused, by design (`modules/portal/CLAUDE.md`): the reading is taken at normal priority and the page says the bill is past the fast-check period. BWP's window is 45 days and a photo is optional (`portal.readingDispute`, set once), so the October bill is inside until 12 December.
+- U-1108: BWP's window is 45 days and a photo is optional (`portal.readingDispute`, set once), so the October bill is inside until 12 December.
 - U-1202: a scoped cashier sees few reports, and the reconciliation ones are empty for them; the collector has no `reports:read`.
 - U-1203: every seeded exception is fresh; age cannot be seeded.
 - U-1307: the parallel-run report also lists every other active account as missing from the legacy file.

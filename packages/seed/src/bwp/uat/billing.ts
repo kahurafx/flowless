@@ -86,5 +86,5 @@ export async function seedBilling(uat: Uat): Promise<void> {
   sheet.add("U-411", "muthoni", `Disconnected account ${picks.accounts.disconnected}`);
   sheet.add(["U-412", "U-413"], "gathoni", `Disconnect, then reconnect with a moved dial: account ${picks.billing.testerDisconnect}`);
   sheet.add("U-414", "muthoni", `Open case "Water running at a disconnected connection", account ${revenue.number}`);
-  sheet.add("U-415", "muthoni", `Anything dated August to October 2026 (closed), for example bill ${sample.number}`);
+  sheet.add("U-415", "mumbi", `August to October 2026 are closed: add a tariff version dated 15 October (refused), then record a reading dated 30 October for the account of bill ${sample.number}`);
 }
