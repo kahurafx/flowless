@@ -17,6 +17,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fromMinor } from "./balances";
 import type { Api, BwpContext } from "./context";
 import type { BwpSource } from "./customers";
+import { billOf } from "./scenarios-plan";
 import {
   buildHistoryPlan,
   darajaTime,
@@ -43,6 +44,8 @@ import {
 const SHORTCODE = "174379";
 /** Calls in flight at once: under the database pool, and writers of one kind queue on a few locks anyway. */
 const PARALLEL = 6;
+/** Scenario S-1 (U-404): 6 units at 82.50 and the 150.00 standing charge, nothing else. */
+const S1_TOTAL = 64_500n;
 const STATES = ["open", "reading_window", "validation", "estimation", "calculation", "review", "issue", "deliver", "completeness", "closed"] as const;
 type CycleState = (typeof STATES)[number];
 
@@ -369,6 +372,12 @@ async function check(run: Run, source: BwpSource): Promise<{ bills: number; owin
   for (const month of HISTORY_MONTHS) {
     const closed = (await api.billing.cycles.list({ period: month, state: "closed", limit: 200 })).length;
     if (closed !== source.plan.routes.length) problems.push(`${month}: ${closed} of ${source.plan.routes.length} cycles closed`);
+  }
+  const six = billOf(plan, 6);
+  if (six) {
+    const invoices = await api.billing.documents.list({ accountId: idOf(run, six.number), kind: "invoice", limit: 200 });
+    const total = invoices.find((d) => d.periodTo?.startsWith(six.month) && d.issuedOn === issueDate(six.month))?.total;
+    if (total !== S1_TOTAL) problems.push(`${six.number}: the 6-unit bill of ${six.month} is ${total === undefined ? "missing" : fromMinor(total)}, expected ${fromMinor(S1_TOTAL)}`);
   }
   if (problems.length) throw new Error(`BWP history self-check failed (${problems.length}):\n${problems.sort().slice(0, 20).join("\n")}`);
   return totals;

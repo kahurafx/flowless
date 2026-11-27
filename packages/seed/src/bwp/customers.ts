@@ -16,8 +16,11 @@ import { buildPlan, importFiles, toCsv, totalsByRoute, type Plan } from "./plan"
 /** Gitignored: the real balances file and the report about it live here. */
 const DATA_DIR = fileURLToPath(new URL("../../data/bwp/", import.meta.url));
 const BATCH = { id: "5eedb300-0000-4000-8000-000000000001", name: "BWP legacy balances at 31 July 2026", tier: "A" as const };
-/** Before August 2026, so August bills use the first versions; U-405 expects the second from October. */
-const TARIFF_DATES = { since: "2026-01-01", change: "2026-10-01" };
+/**
+ * Dated before August 2026, so August bills use the first versions; U-405 expects the second from October. BWP's
+ * fixed charge is the standing charge alone, with no meter rent (owner decision; U-404, U-405).
+ */
+const TARIFFS = { since: "2026-01-01", change: "2026-10-01", meterRent: false };
 const CATEGORY_CODES = ["domestic", "institution", "kiosk"] as const;
 
 export interface BwpSource {
@@ -65,7 +68,7 @@ export async function seedBwpCustomers(ctx: BwpContext, { plan, changes }: BwpSo
     if (batch.status !== "committed") throw new Error(`BWP import batch is ${batch.status}`);
   }
 
-  await seedTariffs(ctx.api, TARIFF_DATES);
+  await seedTariffs(ctx.api, TARIFFS);
   // Q-08: the accounts left without a baseline become NO_BASELINE exceptions. Only after the import, so a later
   // run (when readings have been recorded) changes nothing.
   if (status !== "committed") await ctx.api.migration.baseline.scan();

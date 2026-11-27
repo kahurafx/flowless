@@ -99,9 +99,9 @@ const CHARGE_AMOUNTS: Record<string, bigint> = {
 /**
  * MAJISAFI's tariffs, catalog prices, category assignments and invoice terms, also used by the BWP seed.
  * `since` dates the opening versions; `change` the later domestic tariff and connection fee (default: the next
- * period start).
+ * period start). `meterRent: false` assigns the categories a standing charge only (BWP).
  */
-export async function seedTariffs(api: Api, { since = monthsAgoStart(4), change }: { since?: string; change?: string } = {}) {
+export async function seedTariffs(api: Api, { since = monthsAgoStart(4), change, meterRent = true }: { since?: string; change?: string; meterRent?: boolean } = {}) {
   const existing = new Map((await api.tariffs.list()).map((t) => [t.name, t]));
 
   /** Creates a tariff (its first version in the past) unless it exists; `next` adds the version scheduled for the next period. */
@@ -161,7 +161,7 @@ export async function seedTariffs(api: Api, { since = monthsAgoStart(4), change 
       categoryId: category.id,
       tariffId: wanted.tariffId,
       standingChargeItemId: wanted.recurring ? standing : null,
-      meterRentItemId: wanted.recurring ? rent : null,
+      meterRentItemId: wanted.recurring && meterRent ? rent : null,
       effectiveFrom: since,
       reason: "Opening assignment",
     });
