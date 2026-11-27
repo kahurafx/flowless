@@ -91,6 +91,19 @@ describe("R-01: a missing input is unavailable, never zero", () => {
     expect(stored!.net_input).toBe("0.000");
   });
 
+  it("masks only the system input of an older run whose inlet was not read, keeping what was billed", async () => {
+    const dma = await env.newDma("Old unread");
+    const id = randomUUID();
+    await env.t.admin.execute(sql`insert into nrw.balance_run (id, organization_id, dma_id, window_from, window_to, trigger, inputs_hash, engine_version, system_input_inlet, system_input_outlet, net_input, billed_metered_actual, billed_estimated, billed_assumed, billed_authorised_total, coverage_share, actual_share, accounts_total, accounts_with_actual_span, accounts_assumed, status, flags, inputs)
+      values (${id}, ${env.orgA}, ${dma}, ${FEB.from}, ${FEB.to}, 'schedule', 'old', 3, 0, 0, 0, 10, 0, 0, 10, 1, 1, 1, 1, 0, 'incomplete', '["bulk_incomplete","bulk_stale"]'::jsonb, '{}'::jsonb)`);
+    const billed = { billedMeteredActual: "10.000", billedEstimated: "0.000", billedAssumed: "0.000", billedAuthorisedTotal: "10.000", coverageShare: "1.0000" };
+    const r = await readsOf(dma);
+    for (const row of [r.listed, r.got, r.history]) expect(row).toMatchObject({ ...NO_INPUT, ...billed });
+    expect(r.report).toMatchObject({ netInput: null, billedActual: "10.000", billedEstimated: "0.000", authorised: "10.000" });
+    expect(r.cell("Net system input")).toBe("");
+    expect(r.cell("Billed, metered actual")).toBe("10.000");
+  });
+
   it("without Billing, the billed figures and both shares are unavailable", async () => {
     const caller = env.noBilling();
     const scheme = await caller.hierarchy.createArea({ level: "scheme", code: "SD", name: "Scheme D" });
