@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getNrwOverview } from "@/data/nrw";
-import { flagReasons, coverageNote, formatCoverage, formatNrwPercent, formatVolume, runAge, statusLabel, windowLabel } from "@/lib/nrw-view";
+import { flagReasons, coverageNote, formatBalanceVolume, formatCoverage, formatNrwPercent, formatVolume, runAge, statusLabel, windowLabel } from "@/lib/nrw-view";
 import { RunNowButton } from "./run-button";
 
 export const metadata = { title: "Non-revenue water" };
@@ -86,11 +86,11 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/nrw">["sea
                       </Link>
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-sm">{windowLabel(b.windowFrom, b.windowTo, d.locale)}</TableCell>
-                    <TableCell className="text-right tabular whitespace-nowrap">{formatVolume(b.netInput, d.locale)}</TableCell>
+                    <TableCell className="text-right tabular whitespace-nowrap">{formatBalanceVolume(b.netInput, d.locale)}</TableCell>
                     <TableCell className="text-right tabular text-sm whitespace-nowrap">
-                      <span className="block">{formatVolume(b.billedMeteredActual, d.locale)}</span>
-                      <span className="block text-muted-foreground">{formatVolume(b.billedEstimated, d.locale)} est.</span>
-                      <span className="block text-muted-foreground">{formatVolume(b.billedAssumed, d.locale)} assumed</span>
+                      <span className="block">{formatBalanceVolume(b.billedMeteredActual, d.locale)}</span>
+                      <span className="block text-muted-foreground">{formatBalanceVolume(b.billedEstimated, d.locale)} est.</span>
+                      <span className="block text-muted-foreground">{formatBalanceVolume(b.billedAssumed, d.locale)} assumed</span>
                     </TableCell>
                     <TableCell className="text-right tabular whitespace-nowrap">{b.nrwVolume === null ? <span className="text-muted-foreground">n/a</span> : formatVolume(b.nrwVolume, d.locale)}</TableCell>
                     <TableCell className="text-right tabular whitespace-nowrap font-medium">{formatNrwPercent(b.nrwPercent, b.status, d.locale)}</TableCell>

@@ -1,4 +1,13 @@
-import type { NrwBalanceFlag, NrwBalanceStatus, NrwLossCode, NrwLossComponentView, NrwLossStatus, NrwTrendInput } from "@flowless/shared-types";
+import {
+  NRW_BILLED_MISSING_FLAGS,
+  NRW_SYSTEM_INPUT_MISSING_FLAGS,
+  type NrwBalanceFlag,
+  type NrwBalanceStatus,
+  type NrwLossCode,
+  type NrwLossComponentView,
+  type NrwLossStatus,
+  type NrwTrendInput,
+} from "@flowless/shared-types";
 
 /*
  * Non-revenue water screens (R-01, R-02): labels, plain-language reasons and number formatting. Pure.
@@ -77,6 +86,18 @@ const exact = (text: string) => text as unknown as number;
 export function formatVolume(value: string | null | undefined, locale: string): string {
   if (value === null || value === undefined) return "n/a";
   return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(exact(value))} m³`;
+}
+
+/** A volume of a balance: "Unavailable" when its input is missing, never 0. A measured zero is formatted as zero. */
+export function formatBalanceVolume(value: string | null, locale: string): string {
+  return value === null ? "Unavailable" : formatVolume(value, locale);
+}
+
+/** Why the system input or the billed figures of a balance are unavailable, naming the missing input; undefined when neither flag applies. */
+export function missingInputReason(flags: readonly string[], figure: "systemInput" | "billed"): string | undefined {
+  const set: readonly NrwBalanceFlag[] = figure === "systemInput" ? NRW_SYSTEM_INPUT_MISSING_FLAGS : NRW_BILLED_MISSING_FLAGS;
+  const found = set.filter((f) => flags.includes(f));
+  return found.length ? found.map((f) => NRW_FLAG_REASONS[f]).join(" ") : undefined;
 }
 
 /**
@@ -206,7 +227,8 @@ export function bulkMetersOf(inputs: unknown): BulkMeterView[] {
     return {
       serial: typeof r.serial === "string" ? r.serial : "Unknown meter",
       direction: typeof r.direction === "string" ? r.direction : "",
-      volume: typeof r.volume === "number" ? r.volume : null,
+      // No day measured is no volume, also where an older run stored 0.
+      volume: typeof r.volume === "number" && r.coveredDays !== 0 ? r.volume : null,
       coveredDays: typeof r.coveredDays === "number" ? r.coveredDays : null,
       flags: Array.isArray(r.flags) ? r.flags.filter((f): f is string => typeof f === "string") : [],
     };

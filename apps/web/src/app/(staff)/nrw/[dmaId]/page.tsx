@@ -17,12 +17,14 @@ import {
   detailFacts,
   directionLabel,
   flagReasons,
+  formatBalanceVolume,
   formatCoverage,
   formatNrwPercent,
   formatVolume,
   inputNotesOf,
   lossLabel,
   meterFlagLabel,
+  missingInputReason,
   NRW_STATUS_MEANINGS,
   runAge,
   trendPoints,
@@ -91,7 +93,9 @@ function Row({ label, value, note, strong }: { label: string; value: React.React
 }
 
 function Latest({ d, b }: { d: DmaPage; b: Latest }) {
-  const v = (x: string | null) => formatVolume(x, d.locale);
+  const v = (x: string | null) => formatBalanceVolume(x, d.locale);
+  const noInput = missingInputReason(b.flags, "systemInput");
+  const noBilled = missingInputReason(b.flags, "billed");
   const reasons = flagReasons(b.flags);
   const components = b.components as ComponentView[];
   const totals = componentTotals(components);
@@ -119,10 +123,10 @@ function Latest({ d, b }: { d: DmaPage; b: Latest }) {
           <Table>
             <caption className="sr-only">Water balance of {d.dma.name}</caption>
             <TableBody>
-              <Row label="System input at inlets" value={v(b.systemInputInlet)} />
+              <Row label="System input at inlets" value={v(b.systemInputInlet)} note={noInput} />
               <Row label="Less water leaving at outlets" value={v(b.systemInputOutlet)} />
               <Row label="Net system input" value={v(b.netInput)} strong />
-              <Row label="Billed, from actual readings" value={v(b.billedMeteredActual)} />
+              <Row label="Billed, from actual readings" value={v(b.billedMeteredActual)} note={noBilled} />
               <Row label="Billed, estimated" value={v(b.billedEstimated)} />
               <Row label="Assumed, accounts with no meter" value={v(b.billedAssumed)} note="From the organization's assumed consumption per category." />
               <Row label="Authorised consumption" value={v(b.billedAuthorisedTotal)} strong />
@@ -136,7 +140,7 @@ function Latest({ d, b }: { d: DmaPage; b: Latest }) {
               <Row
                 label={b.coverageCountsAssumed ? "Coverage (actual bill or assumed)" : "Billing coverage (actual bills only, older run)"}
                 value={formatCoverage(b.coverageShare, d.locale)}
-                note={`${b.accountsWithActualSpan} of ${b.accountsTotal} accounts have an actual bill for the whole window${b.coverageCountsAssumed && b.accountsAssumed ? `; ${b.accountsAssumed} more have an assumed consumption` : b.accountsAssumed ? `; ${b.accountsAssumed} are assumed (not counted in this older run)` : ""}. ${b.coverageCountsAssumed ? `Actual bills alone: ${formatCoverage(b.actualShare, d.locale)}. ` : ""}The minimum is ${notes.minimumShare === null ? "not recorded" : formatCoverage(String(notes.minimumShare), d.locale)}.${b.flags.includes("assumption_heavy") ? ` Assumed consumption is more than ${notes.assumptionHeavyShare === null ? "the configured" : formatCoverage(String(notes.assumptionHeavyShare), d.locale)} of the billed volume.` : ""}`}
+                note={b.flags.includes("billing_unlicensed") ? noBilled : `${b.accountsWithActualSpan} of ${b.accountsTotal} accounts have an actual bill for the whole window${b.coverageCountsAssumed && b.accountsAssumed ? `; ${b.accountsAssumed} more have an assumed consumption` : b.accountsAssumed ? `; ${b.accountsAssumed} are assumed (not counted in this older run)` : ""}. ${b.coverageCountsAssumed ? `Actual bills alone: ${formatCoverage(b.actualShare, d.locale)}. ` : ""}The minimum is ${notes.minimumShare === null ? "not recorded" : formatCoverage(String(notes.minimumShare), d.locale)}.${b.flags.includes("assumption_heavy") ? ` Assumed consumption is more than ${notes.assumptionHeavyShare === null ? "the configured" : formatCoverage(String(notes.assumptionHeavyShare), d.locale)} of the billed volume.` : ""}`}
               />
             </TableBody>
           </Table>
@@ -218,7 +222,7 @@ function Latest({ d, b }: { d: DmaPage; b: Latest }) {
                   <TableRow key={`${m.serial}-${m.direction}`}>
                     <TableCell className="font-medium">{m.serial}</TableCell>
                     <TableCell>{directionLabel(m.direction)}</TableCell>
-                    <TableCell className="text-right tabular">{m.volume === null ? "n/a" : formatVolume(String(m.volume), d.locale)}</TableCell>
+                    <TableCell className="text-right tabular">{m.volume === null ? <span className="text-muted-foreground">No reading in window</span> : formatVolume(String(m.volume), d.locale)}</TableCell>
                     <TableCell className="text-right tabular">{m.coveredDays ?? "n/a"}</TableCell>
                     <TableCell>
                       {m.flags.length === 0 ? <span className="text-muted-foreground">None</span> : <span className="flex flex-wrap gap-1">{m.flags.map((f) => <Badge key={f} variant="warning">{meterFlagLabel(f)}</Badge>)}</span>}
@@ -269,7 +273,7 @@ function History({ d }: { d: DmaPage }) {
                 <TableCell>
                   <NrwStatusBadge status={h.status} />
                 </TableCell>
-                <TableCell className="text-right tabular whitespace-nowrap">{formatVolume(h.netInput, d.locale)}</TableCell>
+                <TableCell className="text-right tabular whitespace-nowrap">{formatBalanceVolume(h.netInput, d.locale)}</TableCell>
                 <TableCell className="text-right tabular whitespace-nowrap">{formatVolume(h.nrwVolume, d.locale)}</TableCell>
                 <TableCell className="text-right tabular whitespace-nowrap font-medium">{formatNrwPercent(h.nrwPercent, h.status, d.locale)}</TableCell>
                 <TableCell className="text-right tabular whitespace-nowrap">{formatVolume(h.apparentVolume, d.locale)}</TableCell>

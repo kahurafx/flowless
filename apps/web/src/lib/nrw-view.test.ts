@@ -8,7 +8,9 @@ import {
   computeMessage,
   flagReasons,
   coverageNote,
+  formatBalanceVolume,
   formatCoverage,
+  missingInputReason,
   formatNrwPercent,
   formatVolume,
   LOSS_LABELS,
@@ -35,6 +37,22 @@ describe("labels", () => {
   });
   it("names a flag it does not know instead of dropping it", () => {
     expect(flagReasons(["low_coverage", "brand_new_flag"])).toEqual([NRW_FLAG_REASONS.low_coverage, "Noted: brand new flag."]);
+  });
+});
+
+describe("missing inputs (U-953)", () => {
+  it("says a missing volume is unavailable and formats a measured zero as zero", () => {
+    expect(formatBalanceVolume(null, "en")).toBe("Unavailable");
+    expect(formatBalanceVolume("0.000", "en")).toBe("0.000 m³");
+  });
+  it("names the missing input", () => {
+    expect(missingInputReason(["bulk_incomplete", "bulk_stale"], "systemInput")).toBe(NRW_FLAG_REASONS.bulk_incomplete);
+    expect(missingInputReason(["billing_unlicensed"], "billed")).toBe(NRW_FLAG_REASONS.billing_unlicensed);
+    expect(missingInputReason(["zero_net_input"], "systemInput")).toBeUndefined();
+  });
+  it("gives a bulk meter that measured no day no volume, also on an older run", () => {
+    const meters = bulkMetersOf({ bulkMeters: [{ serial: "a", volume: 0, coveredDays: 0 }, { serial: "b", volume: 0, coveredDays: 28 }] });
+    expect(meters.map((m) => m.volume)).toEqual([null, 0]);
   });
 });
 
