@@ -12,7 +12,7 @@ import { scaledRatio, toMilli } from "./balance-engine";
  * (never clamped) and `negativeReal` is raised so the assumptions get reviewed.
  */
 
-export const LOSS_ENGINE_VERSION = 1;
+export const LOSS_ENGINE_VERSION = 2;
 
 export interface LossCaseInput {
   caseId: string;
@@ -23,8 +23,9 @@ export interface LossCaseInput {
 export interface LossInput {
   /** The balance's NRW volume, milli; null when the balance is incomplete. */
   nrwVolume: number | null;
-  billedMeteredActual: number;
-  billedAuthorisedTotal: number;
+  /** Milli; null when there is no billed consumption to take a percentage of (Billing unlicensed, no accounts). */
+  billedMeteredActual: number | null;
+  billedAuthorisedTotal: number | null;
   billingLicensed: boolean;
   /** Percent, null = not set, 0 = an explicit zero. */
   meterUnderRegistrationPercent: number | null;
@@ -83,9 +84,10 @@ function unauthorised(input: LossInput): LossComponentFigure {
   return { code: "unauthorised_consumption", category: "apparent", volume: total, status: "estimated", source, detail: { ...detailBase, caseIds: input.cases.map((c) => c.caseId).sort() } };
 }
 
-function percentComponent(code: NrwLossCode, percent: number | null, base: number, billingLicensed: boolean, what: string, source: string): LossComponentFigure {
+function percentComponent(code: NrwLossCode, percent: number | null, base: number | null, billingLicensed: boolean, what: string, source: string): LossComponentFigure {
   if (!billingLicensed) return unavailable(code, "apparent", "Billing is not licensed");
   if (percent === null) return unavailable(code, "apparent", `${source}: not set in the loss assumptions`);
+  if (base === null) return unavailable(code, "apparent", `${source}: there is no ${what} to take a percentage of`);
   return { code, category: "apparent", volume: percentOf(base, percent), status: "assumed", source: `${source}: ${percent} percent of ${what}`, detail: { percent, baseMilli: base } };
 }
 

@@ -71,7 +71,7 @@ describe("water balance of a DMA (R-01)", () => {
       // Coverage counts the two assumed accounts; the estimated-only one still lowers it. The actual-only share is the second figure.
       coverageShare: "0.8333",
       actualShare: "0.5000",
-      engineVersion: 3,
+      engineVersion: 4,
       coverageCountsAssumed: true,
       status: "ok",
       replayed: false,
@@ -191,7 +191,7 @@ describe("water balance of a DMA (R-01)", () => {
     await env.meterAccount(c);
     await env.billActual(c, 10);
     const bare = await onlyRun(none);
-    expect(bare).toMatchObject({ status: "incomplete", nrwPercent: null, netInput: "0.000" });
+    expect(bare).toMatchObject({ status: "incomplete", nrwPercent: null, netInput: null });
     expect(bare.flags).toContain("no_bulk_meter");
     const info = (await openExceptions("NRW_NO_BULK_METER")).filter((e) => e.title.includes("Bare"));
     expect(info).toHaveLength(1);

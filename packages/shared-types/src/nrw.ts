@@ -32,6 +32,21 @@ export const NRW_BALANCE_FLAGS = [
 ] as const;
 export type NrwBalanceFlag = (typeof NRW_BALANCE_FLAGS)[number];
 
+/**
+ * The figures of a balance that its flags say are unavailable (null, never 0) because an input is missing: `systemInput` (inlet,
+ * outlet and net) when the bulk meters did not measure the whole window; `billed` (actual, estimated, authorised, and the two loss
+ * percentages' bases) when Billing is not licensed or there are no accounts; `assumed` when there are no accounts. The one rule for
+ * the engine and for reading runs stored before it (engine 1 to 3 stored 0 there). A net input of 0 over a fully measured window is
+ * none of these: it is a measured zero.
+ */
+export function nrwMissingInputs(flags: readonly string[]): { systemInput: boolean; billed: boolean; assumed: boolean } {
+  const has = (set: readonly string[]) => set.some((f) => flags.includes(f));
+  return { systemInput: has(NRW_SYSTEM_INPUT_MISSING_FLAGS), billed: has(NRW_BILLED_MISSING_FLAGS), assumed: has(NRW_ASSUMED_MISSING_FLAGS) };
+}
+export const NRW_SYSTEM_INPUT_MISSING_FLAGS = ["no_bulk_meter", "no_inlet", "bulk_incomplete"] as const satisfies readonly NrwBalanceFlag[];
+export const NRW_BILLED_MISSING_FLAGS = ["billing_unlicensed", "no_accounts"] as const satisfies readonly NrwBalanceFlag[];
+export const NRW_ASSUMED_MISSING_FLAGS = ["no_accounts"] as const satisfies readonly NrwBalanceFlag[];
+
 export const NRW_TRIGGERS = ["manual", "schedule"] as const;
 export type NrwTrigger = (typeof NRW_TRIGGERS)[number];
 

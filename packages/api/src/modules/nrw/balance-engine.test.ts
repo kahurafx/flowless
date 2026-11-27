@@ -125,8 +125,26 @@ describe("computeBalance (R-01)", () => {
     const part = computeBalance(input({ bulkMeters: [meter({ coveredDays: 20, flags: ["stale"] })], accounts: some }));
     expect(part).toMatchObject({ status: "incomplete", nrwPercentScaled: null });
     expect(part.flags).toEqual(expect.arrayContaining(["bulk_incomplete", "bulk_stale"]));
-    // Volumes are still shown so the reader sees what was measured.
-    expect(part.netInput).toBe(1_000_000);
+    // A partly measured system input is not the system input: unavailable, never a figure or a 0 in its place.
+    expect(part).toMatchObject({ systemInputInlet: null, systemInputOutlet: null, netInput: null });
+  });
+
+  it("states no volume for a missing input, and keeps a measured zero (U-953)", () => {
+    const unread = meter({ volume: 0, coveredDays: 0, flags: ["no_actual_reading"] });
+    for (const bulkMeters of [[], [unread], [meter({ direction: "outlet" })]]) {
+      expect(computeBalance(input({ bulkMeters, accounts: [account()] }))).toMatchObject({ systemInputInlet: null, systemInputOutlet: null, netInput: null, billedMeteredActual: 10_000 });
+    }
+    expect(computeBalance(input({ bulkMeters: [meter({ volume: 0 })], accounts: [account()] }))).toMatchObject({ systemInputInlet: 0, systemInputOutlet: 0, netInput: 0 });
+    expect(computeBalance(input({ accounts: [account({ billed: billed(0) })] }))).toMatchObject({ billedMeteredActual: 0, billedAuthorisedTotal: 0 });
+    expect(computeBalance(input({ accounts: [] }))).toMatchObject({ netInput: 1_000_000, billedMeteredActual: null, billedEstimated: null, billedAssumed: null, billedAuthorisedTotal: null });
+    expect(computeBalance(input({ billingLicensed: false, accounts: [account({ metered: false, billed: null, categoryCode: "flat" })], assumedPerMonth: { flat: 10 } }))).toMatchObject({
+      billedMeteredActual: null,
+      billedEstimated: null,
+      billedAssumed: 10_000,
+      billedAuthorisedTotal: null,
+      coverageScaled: null,
+      actualShareScaled: null,
+    });
   });
 
   it("is incomplete without Billing, with no accounts, or with no net input", () => {
@@ -194,9 +212,9 @@ describe("properties", () => {
         const r = computeBalance(input({ bulkMeters: bulk, accounts, minimumShare: 0 }));
         const inlet = ms.filter(([d]) => d === "inlet").reduce((s, [, v]) => s + v, 0);
         const outlet = ms.filter(([d]) => d === "outlet").reduce((s, [, v]) => s + v, 0);
-        expect(r.netInput).toBe(inlet - outlet);
-        expect(r.billedAuthorisedTotal).toBe(r.billedMeteredActual + r.billedEstimated + r.billedAssumed);
-        if (r.nrwVolume !== null) expect(r.nrwVolume + r.billedAuthorisedTotal).toBe(r.netInput);
+        expect(r.netInput).toBe(ms.some(([d]) => d === "inlet") ? inlet - outlet : null);
+        expect(r.billedAuthorisedTotal).toBe(r.billedMeteredActual! + r.billedEstimated! + r.billedAssumed!);
+        if (r.nrwVolume !== null) expect(r.nrwVolume + r.billedAuthorisedTotal!).toBe(r.netInput);
         if (r.status === "negative") expect(r.nrwVolume!).toBeLessThan(0);
       }),
     );
@@ -220,7 +238,7 @@ describe("properties", () => {
         const total = inA + inB;
         const a = computeBalance(input({ accounts: [account({ pointsInDma: inA, pointsTotal: total, billed: billed(milli / 1000) })], minimumShare: 0 }));
         const b = computeBalance(input({ accounts: [account({ pointsInDma: inB, pointsTotal: total, billed: billed(milli / 1000) })], minimumShare: 0 }));
-        expect(Math.abs(a.billedMeteredActual + b.billedMeteredActual - milli)).toBeLessThanOrEqual(1);
+        expect(Math.abs(a.billedMeteredActual! + b.billedMeteredActual! - milli)).toBeLessThanOrEqual(1);
       }),
     );
   });

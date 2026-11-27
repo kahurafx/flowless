@@ -11,7 +11,8 @@ import { area } from "./kernel";
  * - `balance_run`: insert-only snapshot of one DMA's water balance over one window (dates inclusive, organization time zone). A
  *   recomputation with the same inputs (`inputs_hash`) is not a new row; different inputs append another. Volumes are
  *   `numeric(20,3)` (units, three decimals, the scale of Metering's readings); the percent and the coverage share are ratios.
- *   `nrw_volume` and `nrw_percent` are null when the balance is `incomplete`. A negative NRW is `negative`, stored as it came out.
+ *   `nrw_volume` and `nrw_percent` are null when the balance is `incomplete`; from engine 4 an input volume that is missing is null
+ *   too (earlier engines stored 0, which reads treat as unavailable by the run's flags). A negative NRW is `negative`, stored as it came out.
  *   `flags` are reason codes (`NRW_BALANCE_FLAGS`); `inputs` keeps what the figures came from (bulk meters, settings versions,
  *   per-category assumed units) so a figure can be explained later. The loss breakdown (R-02) is `loss_component`.
  * - `loss_component`: insert-only rows under one run (R-02): the apparent components and the real-loss remainder. Written in the same
@@ -44,13 +45,13 @@ export const balanceRun = nrw.table(
     /** SHA-256 over the canonical inputs and the engine version: the same hash for the same DMA and window is the same run. */
     inputsHash: text("inputs_hash").notNull(),
     engineVersion: integer("engine_version").notNull(),
-    systemInputInlet: volume("system_input_inlet").notNull(),
-    systemInputOutlet: volume("system_input_outlet").notNull(),
-    netInput: volume("net_input").notNull(),
-    billedMeteredActual: volume("billed_metered_actual").notNull(),
-    billedEstimated: volume("billed_estimated").notNull(),
-    billedAssumed: volume("billed_assumed").notNull(),
-    billedAuthorisedTotal: volume("billed_authorised_total").notNull(),
+    systemInputInlet: volume("system_input_inlet"),
+    systemInputOutlet: volume("system_input_outlet"),
+    netInput: volume("net_input"),
+    billedMeteredActual: volume("billed_metered_actual"),
+    billedEstimated: volume("billed_estimated"),
+    billedAssumed: volume("billed_assumed"),
+    billedAuthorisedTotal: volume("billed_authorised_total"),
     nrwVolume: volume("nrw_volume"),
     /** Percent of net input, four decimals (12.3456); null when it cannot be computed. */
     nrwPercent: numeric("nrw_percent", { precision: 20, scale: 4 }),

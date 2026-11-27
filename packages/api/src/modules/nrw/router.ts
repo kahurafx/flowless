@@ -59,7 +59,7 @@ export const nrwRouter = router({
       const timeZone = (await readSetting(ctx.tx, regionalSetting)).value.timeZone;
       await syncNrwExceptions(env, todayIn(timeZone));
       const names = await areasById(ctx.tx, done.balances.map((b) => b.run.dmaId));
-      const comps = await componentsFor(ctx.tx, done.balances.map((b) => b.run.id));
+      const comps = await componentsFor(ctx.tx, done.balances.map((b) => b.run));
       return { window: done.window, balances: done.balances.map((b) => ({ ...present(b.run, names.get(b.run.dmaId)?.name ?? "DMA"), replayed: b.replayed, components: comps.get(b.run.id) ?? [] })) };
     }),
   }),

@@ -1,4 +1,4 @@
-import type { NrwBalanceFlag, NrwBalanceStatus } from "@flowless/shared-types";
+import { nrwMissingInputs, type NrwBalanceFlag, type NrwBalanceStatus } from "@flowless/shared-types";
 
 /*
  * The DMA water balance (R-01), pure: no I/O, no clock. `balance.ts` gathers the three published reads (Metering's bulk inflow,
@@ -17,8 +17,9 @@ import type { NrwBalanceFlag, NrwBalanceStatus } from "@flowless/shared-types";
  * 3: coverage counts accounts with an actual bill spanning the window AND accounts with an assumed-consumption figure; the actual-only
  * share is kept as `actualShare`, and `assumption_heavy` is flagged when assumed consumption is more than `assumptionHeavyShare` of the
  * billed authorised volume (of the accounts, when nothing is authorised). Runs of engine 1 and 2 measured coverage as the actual-only share.
+ * 4: a figure whose input is missing (`nrwMissingInputs`) is null, not 0.
  */
-export const ENGINE_VERSION = 3;
+export const ENGINE_VERSION = 4;
 
 export const toMilli = (units: number) => Math.round(units * 1000);
 
@@ -132,20 +133,21 @@ export interface CategoryAssumed {
 }
 
 export interface BalanceFigures {
-  systemInputInlet: number;
-  systemInputOutlet: number;
-  netInput: number;
-  billedMeteredActual: number;
-  billedEstimated: number;
-  billedAssumed: number;
-  billedAuthorisedTotal: number;
+  /** The seven volumes are null when their input is missing (`nrwMissingInputs`): never a 0 in its place. */
+  systemInputInlet: number | null;
+  systemInputOutlet: number | null;
+  netInput: number | null;
+  billedMeteredActual: number | null;
+  billedEstimated: number | null;
+  billedAssumed: number | null;
+  billedAuthorisedTotal: number | null;
   /** Null when the balance is `incomplete`. */
   nrwVolume: number | null;
   /** Percent of net input x 10^4, null when not computable. */
   nrwPercentScaled: number | null;
-  /** Accounts with an actual bill spanning the window or an assumed figure, over all accounts, x 10^4; null when the DMA has no accounts. */
+  /** Accounts with an actual bill spanning the window or an assumed figure, over all accounts, x 10^4; null with no accounts or no Billing. */
   coverageScaled: number | null;
-  /** Accounts with an actual bill spanning the window, over all accounts, x 10^4; null when the DMA has no accounts. */
+  /** Accounts with an actual bill spanning the window, over all accounts, x 10^4; null with no accounts or no Billing. */
   actualShareScaled: number | null;
   accountsTotal: number;
   accountsWithActualSpan: number;
@@ -246,16 +248,19 @@ export function computeBalance(input: EngineInput): BalanceFigures {
   const heavy = authorised > 0 ? scaledRatio(assumed, authorised, 10_000) : total > 0 ? scaledRatio(assumedAccounts, total, 10_000) : 0;
   if (assumedAccounts > 0 && heavy > Math.round(input.assumptionHeavyShare * 10_000)) flags.add("assumption_heavy");
 
+  const missing = nrwMissingInputs([...flags]);
+  const unless = (gone: boolean, v: number) => (gone ? null : v);
   const base = {
-    systemInputInlet: inlet,
-    systemInputOutlet: outlet,
-    netInput: net,
-    billedMeteredActual: actual,
-    billedEstimated: estimated,
-    billedAssumed: assumed,
-    billedAuthorisedTotal: authorised,
-    coverageScaled,
-    actualShareScaled,
+    systemInputInlet: unless(missing.systemInput, inlet),
+    systemInputOutlet: unless(missing.systemInput, outlet),
+    netInput: unless(missing.systemInput, net),
+    billedMeteredActual: unless(missing.billed, actual),
+    billedEstimated: unless(missing.billed, estimated),
+    billedAssumed: unless(missing.assumed, assumed),
+    billedAuthorisedTotal: unless(missing.billed, authorised),
+    // Without Billing no actual bill can be seen, so neither share is known.
+    coverageScaled: input.billingLicensed ? coverageScaled : null,
+    actualShareScaled: input.billingLicensed ? actualShareScaled : null,
     accountsTotal: total,
     accountsWithActualSpan: withSpan,
     accountsAssumed: assumedAccounts,

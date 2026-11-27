@@ -17,8 +17,9 @@ export const balanceComputed = defineEvent(
     windowTo: z.iso.date(),
     status: z.enum(NRW_BALANCE_STATUSES),
     trigger: z.enum(NRW_TRIGGERS),
-    netInput: z.string(),
-    billedAuthorisedTotal: z.string(),
+    /** Null (also `billedAuthorisedTotal`) when the input is missing (engine 4). */
+    netInput: z.string().nullable(),
+    billedAuthorisedTotal: z.string().nullable(),
     nrwVolume: z.string().nullable(),
     nrwPercent: z.string().nullable(),
     /** From engine 3: accounts with an actual bill spanning the window or an assumed figure. Before: the actual-only share. */

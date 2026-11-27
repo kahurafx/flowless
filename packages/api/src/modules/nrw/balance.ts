@@ -189,7 +189,7 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
     const inputsHash = createHash("sha256").update(JSON.stringify({ engine: ENGINE_VERSION, lossEngine: LOSS_ENGINE_VERSION, input, lossInput })).digest("hex");
     const inputs = {
       engineVersion: ENGINE_VERSION,
-      bulkMeters: flow.meters.map((m) => ({ meterId: m.meterId, serial: m.serial, direction: m.direction, installed: m.installed, volume: m.volume, coveredDays: m.coveredDays, spanFrom: m.spanFrom, spanTo: m.spanTo, flags: m.flags })),
+      bulkMeters: flow.meters.map((m) => ({ meterId: m.meterId, serial: m.serial, direction: m.direction, installed: m.installed, volume: m.coveredDays > 0 ? m.volume : null, coveredDays: m.coveredDays, spanFrom: m.spanFrom, spanTo: m.spanTo, flags: m.flags })),
       minimumShare: coverage.minimumShare,
       assumptionHeavyShare: coverage.assumptionHeavyShare,
       billingLicensed,
@@ -200,6 +200,7 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
       lossAssumptions,
       ambiguousCases,
     };
+    const milliText = (v: number | null) => (v === null ? null : formatMilli(v));
     const values = {
       organizationId,
       dmaId,
@@ -211,14 +212,14 @@ export async function computeBalances(env: ActionEnv, req: ComputeRequest): Prom
       trigger: req.trigger,
       inputsHash,
       engineVersion: ENGINE_VERSION,
-      systemInputInlet: formatMilli(figures.systemInputInlet),
-      systemInputOutlet: formatMilli(figures.systemInputOutlet),
-      netInput: formatMilli(figures.netInput),
-      billedMeteredActual: formatMilli(figures.billedMeteredActual),
-      billedEstimated: formatMilli(figures.billedEstimated),
-      billedAssumed: formatMilli(figures.billedAssumed),
-      billedAuthorisedTotal: formatMilli(figures.billedAuthorisedTotal),
-      nrwVolume: figures.nrwVolume === null ? null : formatMilli(figures.nrwVolume),
+      systemInputInlet: milliText(figures.systemInputInlet),
+      systemInputOutlet: milliText(figures.systemInputOutlet),
+      netInput: milliText(figures.netInput),
+      billedMeteredActual: milliText(figures.billedMeteredActual),
+      billedEstimated: milliText(figures.billedEstimated),
+      billedAssumed: milliText(figures.billedAssumed),
+      billedAuthorisedTotal: milliText(figures.billedAuthorisedTotal),
+      nrwVolume: milliText(figures.nrwVolume),
       nrwPercent: figures.nrwPercentScaled === null ? null : formatScaled4(figures.nrwPercentScaled),
       coverageShare: figures.coverageScaled === null ? null : formatScaled4(figures.coverageScaled),
       actualShare: figures.actualShareScaled === null ? null : formatScaled4(figures.actualShareScaled),

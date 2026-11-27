@@ -35,6 +35,11 @@ describe("loss components (R-02)", () => {
     expect(by(f, "data_handling")).toMatchObject({ status: "unavailable", volume: null });
   });
 
+  it("is unavailable, not zero, when there is no billed consumption to take a percent of", () => {
+    const f = computeLosses(base({ nrwVolume: null, billedMeteredActual: null, billedAuthorisedTotal: null, meterUnderRegistrationPercent: 2, dataHandlingErrorPercent: 1 }));
+    for (const code of ["meter_inaccuracy", "data_handling"]) expect(by(f, code)).toMatchObject({ status: "unavailable", volume: null });
+  });
+
   it("applies the percents to the right bases", () => {
     const f = computeLosses(base({ meterUnderRegistrationPercent: 2, dataHandlingErrorPercent: 1.5 }));
     expect(by(f, "meter_inaccuracy").volume).toBe(10_000); // 2% of 500
