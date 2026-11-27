@@ -170,9 +170,12 @@ export async function seedPayments(uat: Uat): Promise<void> {
     });
   }
   const today = nairobiDay(new Date());
-  // The statement day last: it is the latest run, the one with differences.
-  for (const runDay of [today, day]) {
-    if (!(await api.payments.reconciliation.runs({ from: runDay, to: runDay, limit: 1 })).length) {
+  // The statement day last: it is the latest run, the one with differences, and it marks the pair as made, so a
+  // re-run on a later day adds no run for that day.
+  const ran = async (runDay: string) => (await api.payments.reconciliation.runs({ from: runDay, to: runDay, limit: 1 })).length > 0;
+  if (!(await ran(day))) {
+    for (const runDay of [today, day]) {
+      if (await ran(runDay)) continue;
       await (await ctx.as("muthoni")).payments.reconciliation.run({ day: runDay });
       await ctx.drain();
     }
@@ -196,7 +199,7 @@ export async function seedPayments(uat: Uat): Promise<void> {
   sheet.add("U-507", "kariuki", `Overpay account ${cashier.number}; accounts already in credit show under Reports`);
   sheet.add("U-508", "muthoni", `Pending claims: UATCLAIM001 on account ${picks.collections.claimed}, UATSUSP001 on account ${p.claimWrongAccount}`);
   sheet.add("U-509", "muthoni", `Upload packages/seed/data/bwp/uat-statement.csv (accounts ${p.testerStatement.join(", ")} and one unknown), then upload it again`);
-  sheet.add("U-510", "muthoni", `Run for ${day}: UATBANK001 (account ${p.bankNotInStatement}) missing at the bank, ${anchor.providerReference} repeated with another amount. Run for ${today} also there`);
+  sheet.add("U-510", "muthoni", `Run for ${day}: UATBANK001 (account ${p.bankNotInStatement}) missing at the bank, ${anchor.providerReference} repeated with another amount. The run for the day of the first seed is also there`);
   sheet.add("U-511", "muthoni", `Waiting for approval: cancel UAT-CASH-001 (account ${p.cancellationPending}). Already reversed: UAT-CASH-002 (account ${p.cancellationDone})`);
   sheet.add("U-512", "mumbi@bwp.test", "M-Pesa and bank credentials are saved (fake values)");
   sheet.add("U-513", "kariuki", `Account ${p.receiptSms}: payer phone ${receiptSms.phone}, receipt message for UATRCPT001`);
