@@ -103,7 +103,7 @@ export async function seedCollections(uat: Uat): Promise<void> {
   const tasks = await api.collections.tasks.list({ limit: 500, offset: 0 });
   const owes = async (number: string) => fromMinor((await api.billing.balance({ accountId: (await uat.account(number)).id })).balance);
 
-  sheet.add("U-700", "gathoni / njoki", `Ageing by zone, category and collector. Compare with account ${c.dispute}, which owes ${await owes(c.dispute)}`);
+  sheet.add("U-700", "gathoni / njoki", `Ageing by zone, category and collector. Compare with account ${c.dispute}, which owes ${await owes(c.dispute)} (imported opening balances are shown apart from the buckets). Buckets depend on the as-of date: as of 28 November to 27 December 2026, 31-60 is October, 61-90 September, 90+ August, and 1-30 only what was raised on the seed day (from the day after); other dates: packages/seed/CLAUDE.md`);
   sheet.add("U-701", "njoki", `Collector tasks (njoki works zone Z-02): ${tasks.filter((t) => t.action === "collector_task").length} collector visits, ${list.eligible.length + list.excluded.length} on the disconnection list`);
   sheet.add("U-702", "gathoni", "The evaluation run the seed made; run another to see that nothing is raised twice");
   sheet.add("U-703", "njoki", `Good standing: account ${c.commitmentGood}. Defaulted: account ${c.commitmentDefaulted}`);
