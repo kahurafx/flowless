@@ -24,6 +24,8 @@ export function readProcedures(p: ReturnType<typeof workOrderProcedures>) {
           gis: k.gis,
           evidence: { photos: k.evidence?.photos ?? 0, gps: k.evidence?.gps ?? false },
           hasCapture: k.capture !== undefined,
+          /** A job not finished `done` needs no capture. */
+          captureOnlyWhenDone: k.captureOnlyWhenDone ?? false,
           /** The capture form as JSON Schema (input side), so a client can draw it; null when the kind has none. */
           captureSchema: k.capture ? (z.toJSONSchema(k.capture, { io: "input", unrepresentable: "any" }) as Record<string, unknown>) : null,
           defaultPriority: k.defaultPriority ?? "normal",

@@ -29,6 +29,11 @@ export interface WorkKindDef {
   readonly selfRaise?: boolean;
   /** What completing the job records (W-03), e.g. a meter serial and its first reading. */
   readonly capture?: z.ZodType<unknown>;
+  /**
+   * The capture is what doing the job produces (a meter reading), so a job closed `partial` or `no_fault` may be
+   * finished without it. Capture data that is sent is checked either way.
+   */
+  readonly captureOnlyWhenDone?: boolean;
   /** Evidence required to complete: at least `photos` photos, and a GPS fix (W-02). */
   readonly evidence?: { photos?: number; gps?: boolean };
   /** Published on the outbox when a job of this kind completes (W-03), with its capture. */

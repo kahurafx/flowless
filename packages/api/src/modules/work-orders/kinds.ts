@@ -149,6 +149,7 @@ export const WORK_ORDER_KINDS: readonly WorkKindDef[] = [
     tier: "full",
     gis: "none",
     capture: bulkReadingCapture,
+    captureOnlyWhenDone: true,
     evidence: { gps: true },
     completionEvent: bulkReadingCompleted,
     slaHours: 24,

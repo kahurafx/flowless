@@ -7,7 +7,7 @@ import {
   workOrderCounter,
   workOrderEvent,
 } from "@flowless/db/schema/work-orders";
-import type { GeoPoint, ModuleKey, WorkLevel, WorkOrderEventOutcome, WorkOrderEventType, WorkOrderStatus } from "@flowless/shared-types";
+import type { GeoPoint, ModuleKey, WorkLevel, WorkOrderOutcome, WorkOrderEventOutcome, WorkOrderEventType, WorkOrderStatus } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { and, asc, count, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -430,7 +430,7 @@ export async function completionProblem(
   ctx: WoCtx,
   order: OrderRow,
   kind: WorkKindDef | undefined,
-  input: { position?: GeoPoint | undefined; capture?: unknown },
+  input: { outcome: WorkOrderOutcome; position?: GeoPoint | undefined; capture?: unknown },
 ): Promise<{ problem: string } | { problem: null; capture: { data: unknown; fresh: boolean } | null }> {
   const photosNeeded = kind?.evidence?.photos ?? 0;
   if (photosNeeded > 0) {
@@ -441,6 +441,7 @@ export async function completionProblem(
   }
   if (kind?.evidence?.gps && !input.position) return { problem: "This kind of job needs your position: turn on location and try again" };
   if (!kind?.capture) return { problem: null, capture: null };
+  if (kind.captureOnlyWhenDone && input.outcome !== "done" && input.capture === undefined) return { problem: null, capture: null };
   const fresh = input.capture !== undefined;
   const raw = fresh ? input.capture : await captureOf(ctx.tx, order.id);
   const parsed = kind.capture.safeParse(raw ?? undefined);

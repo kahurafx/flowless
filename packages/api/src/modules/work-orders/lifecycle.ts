@@ -370,7 +370,7 @@ export function lifecycleProcedures(p: ReturnType<typeof workOrderProcedures>) {
 
       if (plan.kind === "apply" && finishing) {
         const kind = ctx.work.getWorkKind(order.kind);
-        const check = await completionProblem(ctx, order, kind, { position: input.position, capture: captureInput });
+        const check = await completionProblem(ctx, order, kind, { outcome: action.outcome, position: input.position, capture: captureInput });
         if (check.problem !== null) {
           outcome = "rejected";
           reason = check.problem;
