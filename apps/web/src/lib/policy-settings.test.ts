@@ -130,6 +130,12 @@ describe("policy settings forms", () => {
     expect(schedulesFromForm([...rows, { dmaId: "a", everyDays: "0", startDate: "" }]).ok).toBe(false);
   });
 
+  it("saving the bulk schedules form keeps the task mode, end date and assignee it does not edit", () => {
+    const stored = { schedules: [{ dmaId: "a", everyDays: 1, startDate: "2026-01-01", mode: "repeating", endDate: "2026-03-01", assigneeUserId: "u" }] };
+    const rows = schedulesToForm(stored);
+    expect(schedulesFromForm(rows.map((r) => ({ ...r, everyDays: "2" })))).toEqual({ ok: true, value: { schedules: [{ ...stored.schedules[0], everyDays: 2 }] } });
+  });
+
   it("summarises a version in a line", () => {
     expect(summarizePolicy(POLICY_KEYS.billingCycle, DEFAULTS[POLICY_KEYS.billingCycle])).toContain("trigger: Batch");
     expect(summarizePolicy(POLICY_KEYS.meteringOutcomes, { meter_faulty: "estimate" })).toBe("1 outcome changed from the default");

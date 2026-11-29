@@ -71,17 +71,37 @@ export const meteringZeroSetting = defineSetting({
   default: { streakAfter: 3 },
 });
 
-/** M-12 (S): how often each DMA's bulk meters are read, in days from a start date; a DMA with no entry has no schedule. */
-export const meteringBulkSchema = z.object({
-  schedules: z.array(z.object({ dmaId: z.uuid(), everyDays: z.number().int().min(1).max(366), startDate: z.iso.date() })).max(500).default([]),
-});
+/**
+ * What the schedule does beyond saying when a reading is due (M-12): nothing (`off`), one reading job on the start date
+ * (`one_off`), or a job every `everyDays` from the start date (`repeating`; 1 is daily).
+ */
+export const BULK_TASK_MODES = ["off", "one_off", "repeating"] as const;
+export type BulkTaskMode = (typeof BULK_TASK_MODES)[number];
+
+const bulkScheduleSchema = z
+  .object({
+    dmaId: z.uuid(),
+    /** Days between readings; ignored for `one_off`. */
+    everyDays: z.number().int().min(1).max(366),
+    startDate: z.iso.date(),
+    mode: z.enum(BULK_TASK_MODES).default("off"),
+    /** The last date a reading may fall due, for `repeating`; null for no end. */
+    endDate: z.iso.date().nullable().default(null),
+    /** The member the jobs are assigned to; checked when each job is raised, not when saved. */
+    assigneeUserId: z.uuid().nullable().default(null),
+  })
+  .refine((s) => s.mode !== "repeating" || s.endDate === null || s.endDate >= s.startDate, { message: "The end date cannot be before the start date", path: ["endDate"] });
+
+/** M-12 (S): how often each DMA's bulk meters are read, in days from a start date, and the reading jobs; a DMA with no entry has no schedule. */
+export const meteringBulkSchema = z.object({ schedules: z.array(bulkScheduleSchema).max(500).default([]) });
 export type MeteringBulk = z.infer<typeof meteringBulkSchema>;
+export type BulkScheduleEntry = MeteringBulk["schedules"][number];
 
 export const meteringBulkSetting = defineSetting({
   key: "metering.bulk_schedules",
   module: "metering",
   label: "Bulk meter schedules",
-  description: "How often the bulk meters of each DMA are read, counted in days from a start date.",
+  description: "How often the bulk meters of each DMA are read, counted in days from a start date, and whether a reading job is raised for them.",
   schema: meteringBulkSchema,
   default: { schedules: [] },
 });

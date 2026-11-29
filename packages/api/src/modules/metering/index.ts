@@ -32,7 +32,7 @@ export { eligibilityOf, readingTasks, snapshotById, snapshotFor, takeSnapshot, t
 export { bulkSchedule, type BulkDue } from "./bulk";
 export { listHandovers, type HandoverView } from "./handover";
 export { activeMeteredNoMeter, closeAndOpenOnRelocation, initialReadingSource, registerPorts } from "./ports";
-export { meteringBulkSchema, meteringMissesSchema, meteringOutcomesSchema, meteringZeroSchema } from "./policy-settings";
+export { BULK_TASK_MODES, type BulkTaskMode, meteringBulkSchema, meteringMissesSchema, meteringOutcomesSchema, meteringZeroSchema } from "./policy-settings";
 export { eligibilitySnapshotTaken, estimateCapReached, missThresholdReached, readingAttempted, readingHandoverOpened, selfReadPromptDue, zeroConsumptionStreak } from "./events-policy";
 
 /** Adds Metering's setting and file subject to the kernel's registries; called in `wiring.ts`. */

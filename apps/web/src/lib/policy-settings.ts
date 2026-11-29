@@ -621,12 +621,18 @@ export interface ScheduleRow {
   dmaId: string;
   everyDays: string;
   startDate: string;
+  /** Fields this form does not edit yet (the task mode, end date and assignee, M-12), carried through so a save keeps them. */
+  rest?: Record<string, unknown>;
 }
 export const emptySchedule: ScheduleRow = { dmaId: "", everyDays: "30", startDate: "" };
 
 export function schedulesToForm(value: unknown): ScheduleRow[] {
   const list = isObject(value) && Array.isArray(value.schedules) ? value.schedules : [];
-  return list.flatMap((s) => (isObject(s) ? [{ dmaId: String(s.dmaId ?? ""), everyDays: String(s.everyDays ?? ""), startDate: String(s.startDate ?? "") }] : []));
+  return list.flatMap((s) => {
+    if (!isObject(s)) return [];
+    const { dmaId, everyDays, startDate, ...rest } = s;
+    return [{ dmaId: String(dmaId ?? ""), everyDays: String(everyDays ?? ""), startDate: String(startDate ?? ""), ...(Object.keys(rest).length ? { rest } : {}) }];
+  });
 }
 
 export function schedulesFromForm(rows: readonly ScheduleRow[]): FormResult<{ schedules: { dmaId: string; everyDays: number; startDate: string }[] }> {
@@ -639,7 +645,7 @@ export function schedulesFromForm(rows: readonly ScheduleRow[]): FormResult<{ sc
     seen.add(r.dmaId);
     if (!Number.isInteger(n) || n < 1 || n > 366) problems.push(`Schedule ${i + 1}: days between readings, 1 to 366`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.startDate)) problems.push(`Schedule ${i + 1}: choose a start date`);
-    return { dmaId: r.dmaId, everyDays: n, startDate: r.startDate };
+    return { ...r.rest, dmaId: r.dmaId, everyDays: n, startDate: r.startDate };
   });
   return problems.length ? { ok: false, problems } : { ok: true, value: { schedules } };
 }
