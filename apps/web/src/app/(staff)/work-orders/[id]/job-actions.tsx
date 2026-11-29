@@ -14,10 +14,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { JobPage } from "@/data/work-orders";
+import { asksForCapture, captureValue, type CaptureSchema } from "@/lib/capture";
 import { formatPosition } from "@/lib/position-format";
 import { usePosition } from "@/lib/use-position";
 import { assignJob, cancelJob, finalizeJob, openJobBranch, reviewJob, scheduleJob, transitionJob } from "../actions";
-import { captureValue, CaptureForm, type CaptureSchema } from "./capture-form";
+import { CaptureForm } from "./capture-form";
 
 /** `datetime-local` wants local wall time without a zone. */
 const toLocalInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
@@ -120,6 +121,7 @@ function Finish({ page, schema }: { page: JobPage; schema: CaptureSchema | null 
   const needGps = kind?.evidence.gps ?? false;
   const missingPhotos = Math.max(0, needPhotos - job.photoCount);
   const submitting = route === "submit";
+  const captured = schema && asksForCapture(kind, outcome) ? schema : null;
 
   return (
     <ActionDialog
@@ -142,7 +144,7 @@ function Finish({ page, schema }: { page: JobPage; schema: CaptureSchema | null 
             eventId: crypto.randomUUID(),
             workOrderId: job.id,
             ...(position ? { position: { latitude: position.latitude, longitude: position.longitude } } : {}),
-            action: { type: route, outcome, note, ...(schema ? { capture: captureValue(schema, capture) } : {}) },
+            action: { type: route, outcome, note, ...(captured ? { capture: captureValue(captured, capture) } : {}) },
           }),
         )
       }
@@ -167,7 +169,7 @@ function Finish({ page, schema }: { page: JobPage; schema: CaptureSchema | null 
           placeholder="Choose a result"
         />
       </div>
-      {schema && <CaptureForm schema={schema} value={capture} onChange={setCapture} />}
+      {captured && <CaptureForm schema={captured} value={capture} onChange={setCapture} />}
       <div className="grid gap-2">
         <Label htmlFor="finish-note">Note (optional)</Label>
         <Textarea id="finish-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={2000} />
