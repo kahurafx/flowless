@@ -25,8 +25,10 @@ export function AppSidebar({
   organization: { name: string; code: string };
   user: { name: string; email: string };
 }) {
+  
   const pathname = usePathname();
   const items = navFor(entitlements, permissions);
+
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>

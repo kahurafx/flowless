@@ -180,9 +180,9 @@ const NAV: readonly NavItem[] = [
   { href: "/work-orders/crews", group: "network", label: "Crews", icon: UsersRoundIcon, module: "work-orders", anyPermission: WORK_PERMISSIONS },
   { href: "/map", group: "network", label: "Network map", icon: MapPinnedIcon, module: "gis", permission: "gis:read" },
   { href: "/map/assets", group: "network", label: "Asset register", icon: ListTreeIcon, module: "gis", permission: "gis:read" },
-  { href: "/map/dmas", group: "network", label: "DMAs", icon: HexagonIcon, module: "gis", permission: "gis:read" },
+  { href: "/map/dmas", group: "network", label: "DMAs | Zones", icon: HexagonIcon, module: "gis", permission: "gis:read" },
   { href: "/map/tiers", group: "network", label: "Tiers and subnetworks", icon: WorkflowIcon, module: "gis", permission: "gis:configure" },
-  { href: "/map/reconcile", group: "network", label: "Pending changes", icon: GitMergeIcon, module: "gis", permission: "gis:post" },
+  { href: "/map/reconcile", group: "network", label: "Network Pending changes", icon: GitMergeIcon, module: "gis", permission: "gis:post" },
   // Non-revenue water (Phase 11): the DMA water balances.
   { href: "/nrw", group: "network", label: "Non-revenue water", icon: DropletsIcon, module: "nrw", permission: "nrw:read" },
   // Reports are a kernel screen (X-01): the API lists only those the member may run.

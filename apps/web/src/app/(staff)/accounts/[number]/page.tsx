@@ -13,8 +13,9 @@ import { CommandsSection, CustomerSection, HoldersSection, Overview, ServicePoin
 import { LifecycleActions } from "./lifecycle-actions";
 import { RelocationsPanel } from "./relocations-panel";
 import { StatementSection } from "./statement-section";
+import {Metadata} from "next";
 
-export const metadata = { title: "Account" };
+export const metadata: Metadata = { title: "Account" };
 
 export default function AccountPage({ params }: PageProps<"/accounts/[number]">) {
   return (

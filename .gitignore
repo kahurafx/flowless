@@ -11,3 +11,5 @@ build
 __pycache__
 # BWP source data (real personal data) and the reports about it: never committed.
 packages/seed/data/bwp/
+docs/issues.md
+docs/img.png

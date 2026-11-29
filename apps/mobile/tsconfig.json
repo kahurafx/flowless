@@ -3,11 +3,17 @@
   "compilerOptions": {
     "strict": true,
     "noUncheckedIndexedAccess": true,
-    // TypeScript 6 includes no @types by default. The server's source (read for `AppRouter`) uses Node globals.
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": [
+        "./src/*"
+      ]
     }
   },
-  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx"
+  ]
 }
