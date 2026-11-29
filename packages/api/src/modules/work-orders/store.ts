@@ -469,7 +469,7 @@ export async function saveCapture(ctx: WoCtx, order: OrderRow, id: string, data:
 export async function announceCompletion(
   ctx: WoCtx,
   order: OrderRow,
-  c: Pick<WorkOrderCompleted, "outcome" | "completedByUserId" | "approvedByUserId" | "finalized">,
+  { occurredAt, ...c }: Pick<WorkOrderCompleted, "outcome" | "completedByUserId" | "approvedByUserId" | "finalized"> & { occurredAt: Date },
 ) {
   const payload: WorkOrderCompleted = {
     workOrderId: order.id,
@@ -481,6 +481,7 @@ export async function announceCompletion(
     routeId: order.routeId,
     capture: await captureOf(ctx.tx, order.id),
     completedAt: new Date().toISOString(),
+    occurredAt: occurredAt.toISOString(),
     ...c,
   };
   await ctx.publish(workOrderCompleted, payload);

@@ -64,6 +64,11 @@ export const workOrderCompletedSchema = z.object({
   capture: z.unknown().nullable(),
   /** When the completion was announced (ISO). A consumer that dates a record by it (the final reading) stays stable on replay. Absent on events published before this field. */
   completedAt: z.string().optional(),
+  /**
+   * When the work was finished on the device (ISO): the completing event's time, or the submission's for a reviewed job.
+   * A device clock may run ahead; `completedAt` is the server's. Absent on events published before this field.
+   */
+  occurredAt: z.string().optional(),
 });
 export type WorkOrderCompleted = z.infer<typeof workOrderCompletedSchema>;
 export const workOrderCompleted = defineEvent("work_order.completed", workOrderCompletedSchema);
@@ -76,3 +81,5 @@ export const disconnectionCompleted = defineEvent("work_order.disconnection_comp
 export const reconnectionCompleted = defineEvent("work_order.reconnection_completed", workOrderCompletedSchema);
 /** A meter change job finished: the old meter comes off and the new one goes on at the same service point. */
 export const meterChangeCompleted = defineEvent("work_order.meter_change_completed", workOrderCompletedSchema);
+/** A bulk meter reading job finished (M-12). Outcome done = the meter was read; Metering records the reading. */
+export const bulkReadingCompleted = defineEvent("work_order.bulk_reading_completed", workOrderCompletedSchema);

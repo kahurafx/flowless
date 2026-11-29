@@ -379,7 +379,7 @@ export function lifecycleProcedures(p: ReturnType<typeof workOrderProcedures>) {
           if (check.capture?.fresh) await saveCapture(ctx, order, input.eventId, check.capture.data, when);
           const event = { organizationId: ctx.organizationId, workOrderId: order.id, kind: order.kind, actorUserId: ctx.session.user.id, branch: await branchOf(ctx.tx, order.id) };
           if (action.type === "complete") {
-            await announceCompletion(ctx, order, { outcome: action.outcome, completedByUserId: ctx.session.user.id, approvedByUserId: null, finalized: false });
+            await announceCompletion(ctx, order, { outcome: action.outcome, completedByUserId: ctx.session.user.id, approvedByUserId: null, finalized: false, occurredAt: when });
           } else {
             await ctx.work.runEffects("onSubmit", ctx.tx, event, ctx.licensed);
           }
@@ -417,6 +417,8 @@ export function lifecycleProcedures(p: ReturnType<typeof workOrderProcedures>) {
               completedByUserId: order.submittedByUserId,
               approvedByUserId: ctx.session.user.id,
               finalized: false,
+              // The work was done when it was submitted, not when it was approved.
+              occurredAt: order.submittedAt ?? when,
             });
             const event = { organizationId: ctx.organizationId, workOrderId: order.id, kind: order.kind, actorUserId: ctx.session.user.id, branch: await branchOf(ctx.tx, order.id) };
             await ctx.work.runEffects("onApprove", ctx.tx, event, ctx.licensed);
@@ -451,7 +453,7 @@ export function lifecycleProcedures(p: ReturnType<typeof workOrderProcedures>) {
         const plan = planTransition(order, action, ctx.session.user.id, when, { openItems: 0, childCount: kids.total, actorIsManager: true });
         if (plan.kind === "apply") {
           await updateOrder(ctx, order.id, plan.patch);
-          await announceCompletion(ctx, order, { outcome: input.outcome, completedByUserId: ctx.session.user.id, approvedByUserId: null, finalized: true });
+          await announceCompletion(ctx, order, { outcome: input.outcome, completedByUserId: ctx.session.user.id, approvedByUserId: null, finalized: true, occurredAt: when });
         }
         return settle(ctx, order, {
           id: input.eventId,

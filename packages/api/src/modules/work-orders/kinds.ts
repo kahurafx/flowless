@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineWorkKind, type WorkKindDef } from "../../kernel/work";
-import { disconnectionCompleted, meterChangeCompleted, meterInstallationCompleted, reconnectionCompleted } from "./events";
+import { bulkReadingCompleted, disconnectionCompleted, meterChangeCompleted, meterInstallationCompleted, reconnectionCompleted } from "./events";
 
 const dial = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const serial = z.string().trim().min(1, "Enter the meter serial").max(64);
@@ -24,6 +24,16 @@ export const meterChangeCapture = z.object({
   /** The store the old meter is handed in to; without one it stays in the technician's custody until returned. */
   storeId: z.uuid().optional(),
   notes: z.string().trim().max(2000).default(""),
+});
+
+/**
+ * What a technician records at a bulk or master meter (M-12): the dial, the confirmation that it went round when it
+ * did, and notes. The job's asset is the meter's service point; Work Orders knows nothing of the meter.
+ */
+export const bulkReadingCapture = z.object({
+  dial,
+  rollover: z.boolean().optional(),
+  notes: z.string().trim().max(1000).default(""),
 });
 
 /** How the supply was cut (D-03). Outcome `done` of the job means it was; anything else means it was not. */
@@ -127,6 +137,21 @@ export const WORK_ORDER_KINDS: readonly WorkKindDef[] = [
     evidence: { gps: true },
     completionEvent: meterChangeCompleted,
     slaHours: 72,
+  }),
+  // M-12: raised by Metering's bulk schedule (or by the office); Metering records the reading from the completion event.
+  // Outcome `done` of the job means the meter was read.
+  defineWorkKind({
+    key: "bulk_reading",
+    module: "work-orders",
+    label: "Bulk meter reading",
+    target: "asset",
+    review: "optional",
+    tier: "full",
+    gis: "none",
+    capture: bulkReadingCapture,
+    evidence: { gps: true },
+    completionEvent: bulkReadingCompleted,
+    slaHours: 24,
   }),
   // Phase 10 N5 (D-03): the supply is cut or restored at a service point; Accounts applies it from the completion event.
   defineWorkKind({

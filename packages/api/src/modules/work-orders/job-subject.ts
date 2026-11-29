@@ -16,12 +16,13 @@ export interface JobSubject {
   assetId: string | null;
   areaId: string | null;
   routeId: string | null;
+  createdAt: Date;
 }
 
 export async function jobSubject(tx: Transaction, workOrderId: string): Promise<JobSubject | null> {
   const [row] = await tx
-    .select({ id: workOrder.id, code: workOrder.code, kind: workOrder.kind, status: workOrder.status, assetModule: workOrder.assetModule, assetId: workOrder.assetId, areaId: workOrder.areaId, routeId: workOrder.routeId })
+    .select({ id: workOrder.id, code: workOrder.code, kind: workOrder.kind, status: workOrder.status, assetModule: workOrder.assetModule, assetId: workOrder.assetId, areaId: workOrder.areaId, routeId: workOrder.routeId, createdAt: workOrder.createdAt })
     .from(workOrder)
     .where(eq(workOrder.id, workOrderId));
-  return row ? { workOrderId: row.id, code: row.code, kind: row.kind, status: row.status, assetModule: row.assetModule, assetId: row.assetId, areaId: row.areaId, routeId: row.routeId } : null;
+  return row ? { workOrderId: row.id, code: row.code, kind: row.kind, status: row.status, assetModule: row.assetModule, assetId: row.assetId, areaId: row.areaId, routeId: row.routeId, createdAt: row.createdAt } : null;
 }

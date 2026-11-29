@@ -42,3 +42,21 @@ export async function jobsOfKinds(
      order by w.id`);
   return rows.map((r) => ({ id: r.id, kind: r.kind, status: r.status, areaId: r.area_id, assetId: r.asset_id, createdAt: new Date(r.created_at), completedAt: r.completed_at ? new Date(r.completed_at) : null, finding: r.finding }));
 }
+
+/**
+ * Published for schedulers (M-12): is a new job for this asset not needed? True when the job `jobId` already exists (in
+ * any state), when a job of this kind on the asset is still open, or when one was finished `done` on or after the date
+ * `doneSince` (organization time zone; the submission's date for a reviewed job), so the work has been done and its
+ * result may still be on the way.
+ */
+export async function jobCovers(tx: Transaction, f: { kind: string; assetId: string; jobId: string; doneSince: string; timeZone: string }): Promise<boolean> {
+  const rows = await tx.execute(sql`
+    select 1 from work_orders.work_order w
+     where w.id = ${f.jobId}
+        or (w.kind = ${f.kind} and w.asset_id = ${f.assetId}
+            and (w.status not in ('completed', 'cancelled')
+                 or (w.status = 'completed' and coalesce(w.outcome, 'done') = 'done'
+                     and (coalesce(w.submitted_at, w.completed_at) at time zone ${f.timeZone})::date >= ${f.doneSince}::date)))
+     limit 1`);
+  return rows.length > 0;
+}
