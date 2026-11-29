@@ -373,7 +373,8 @@ describe("a job that cannot be raised is an exception with an owner, until it ca
     const next = (await env.admin.config.list()).find((c) => c.key === "metering.bulk_schedules")!.latestVersion + 1;
     await env.t.admin.execute(sql`insert into kernel.config_version (organization_id, key, version, value, effective_from, created_by_user_id) values (${env.orgA}, 'metering.bulk_schedules', ${next}, '{"schedules": "broken"}'::jsonb, now(), ${env.members.admin.userId})`);
     expect(await sweep()).toBe(0);
-    expect(await only()).toMatchObject({ dedupe_key: "bulk_job:sweep", owner_user_id: env.members.admin.userId });
+    expect(await sweep()).toBe(0);
+    expect(await only()).toMatchObject({ dedupe_key: "bulk_job:sweep", owner_user_id: env.members.admin.userId, occurrences: 1 });
     await env.t.admin.execute(sql`delete from kernel.config_version where organization_id = ${env.orgA} and key = 'metering.bulk_schedules' and version = ${next}`);
     await schedule([{ dmaId: i.dmaId }]);
     expect(await sweep()).toBe(1);

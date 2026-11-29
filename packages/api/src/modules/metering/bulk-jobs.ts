@@ -193,6 +193,7 @@ export async function sweepBulkReadingJobs(db: Database, work: WorkRegistry, now
         raised += await withTenant(db, organizationId, (tx) => sweepOrganization(tx, organizationId, work, now));
       } catch (error) {
         await withTenant(db, organizationId, async (tx) => {
+          if ((await openDedupeKeys(tx, SWEEP_KEY)).size) return; // already in the queue: raising again would count every pass
           const author = (await tx.execute<{ id: string | null }>(sql`select created_by_user_id as id from kernel.config_version where key = ${meteringBulkSetting.key} order by version desc limit 1`))[0]?.id;
           await raiseException(tx, organizationId, {
             type: "BULK_READING_JOB_NOT_RAISED",
