@@ -95,7 +95,7 @@ Each section says what the module is for, what you can do in it, where it is in 
 - **Outcomes and dispositions** (M-06): what the technician found (read, gate locked and so on) and what Billing does about it (bill actual, estimate, hold, standing only, skip).
 - **Rollover and meter change** (M-07): dial rollover is confirmed by the technician; a meter change records the old final and new initial reading together.
 - **Reading rounds** (M-08, M-09): one eligibility snapshot per route drives both the reading tasks and billing; consecutive misses trigger a revisit, a customer self-read prompt and escalation. Screens: Metering → Rounds, Visits.
-- **Late customer readings** (M-11), **bulk and master meters** (M-12).
+- **Late customer readings** (M-11), **bulk and master meters** (M-12): each DMA can have a reading schedule, one-off or repeating, that raises a reading job per due meter for an assignee (Work Orders); the completed job records the reading. Screen: Settings → Metering settings.
 - **Reading disagreements**: a customer disputes a reading; staff review, accept or resolve it. Screen: Metering → Disagreements. Handovers at a change of name appear under Handovers.
 
 **Needs:** Accounts. **Gives others:** readings, current meter, snapshots, open disagreements (Collections will not disconnect such an account).
