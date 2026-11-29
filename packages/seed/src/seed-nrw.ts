@@ -1,5 +1,8 @@
 // Dev data for non-revenue water (Phase 11, R-01, R-02), for MAJISAFI. Written through the real API as the owner. It needs
 // Metering (NRW requires it); Accounts is always licensed with it, Billing and Tariffs make the balance computable. Contents:
+//  - bulk reading jobs (M-12, W-01, W-02): DMA-KW1 has a daily repeating reading task assigned to the technician (only if
+//    Metering lists them as someone who can be given the DMA's jobs; roles and scopes are never changed), and the worker's
+//    sweep runs at the end, so each KW1 bulk meter has a job as soon as the seed is done. DMA-G1 has no task;
 //  - settings: `nrw.assumedConsumption` (the `kiosk` category, 120 units a month), `nrw.coverage` (0.6, assumed above 0.5 of the volume is too much), `nrw.lossAssumptions`
 //    (meter under-registration 2%, data handling 1%) and `nrw.schedule` (monthly, day 2, the owner is the exception owner);
 //  - DMA-KW1 (Kahawa West): an inlet and an outlet bulk meter (the outlet feeds DMA-G1), each on its own supply-point account,
@@ -14,7 +17,7 @@
 //    and DMA-G1 for last month (`incomplete`).
 // Keys for "already there": fixed ids (`5eed1200-...`) for meters, readings and the case, the supply-point customers' names, and
 // the balance's own inputs hash (the same inputs are the same run). A second run on the same day changes nothing.
-import { createCaller } from "@flowless/api";
+import { createCaller, sweepBulkReadingJobs, work } from "@flowless/api";
 import type { Database } from "@flowless/db";
 import { addDays, todayIn } from "@flowless/shared-types";
 import { sql } from "drizzle-orm";
@@ -27,6 +30,10 @@ export interface NrwSeedContext {
   routes: Map<string, string>;
   drain: () => Promise<unknown>;
   ownerUserId: string | null;
+  /** The app connection, for the bulk reading job sweep. */
+  db: Database;
+  /** Who is given DMA-KW1's reading jobs. */
+  technicianId: string | null;
   /** The owner-role connection, only to date the revenue case into last month; without it the case is skipped with a log line. */
   admin: Database | null;
 }
@@ -37,6 +44,8 @@ export interface NrwSeedOutcome {
   bills: number;
   balances: number;
   openExceptions: number;
+  /** Bulk reading jobs this run's sweep raised (in every organization, as the worker's pass does). */
+  jobs: number;
   skipped: string | null;
 }
 
@@ -57,7 +66,7 @@ function monthRange(today: string, back: number) {
 
 export async function seedNrwData(cx: NrwSeedContext): Promise<NrwSeedOutcome> {
   const { api } = cx;
-  const outcome: NrwSeedOutcome = { meters: 0, readings: 0, bills: 0, balances: 0, openExceptions: 0, skipped: null };
+  const outcome: NrwSeedOutcome = { meters: 0, readings: 0, bills: 0, balances: 0, openExceptions: 0, jobs: 0, skipped: null };
   const licensed = await api.entitlements.list();
   if (!licensed.includes("nrw")) return { ...outcome, skipped: "nrw is not licensed" };
   const kw1 = cx.areas.get("DMA-KW1");
@@ -78,7 +87,20 @@ export async function seedNrwData(cx: NrwSeedContext): Promise<NrwSeedOutcome> {
   await setting("nrw.coverage", { minimumShare: 0.6, assumptionHeavyShare: 0.5 });
   await setting("nrw.lossAssumptions", { meterUnderRegistrationPercent: 2, dataHandlingErrorPercent: 1 });
   await setting("nrw.schedule", { mode: "monthly", dayOfMonth: 2, ...(cx.ownerUserId ? { ownerUserId: cx.ownerUserId } : {}) });
-  await setting("metering.bulk_schedules", { schedules: [{ dmaId: g1, everyDays: 30, startDate: third.from }] });
+  // One setting holds every DMA's schedule. An entry that is there is left as it is (a later run, or a tester who changed
+  // it, keeps its dates and mode); only a missing one is added.
+  const saved = (await api.config.list()).find((s) => s.key === "metering.bulk_schedules");
+  const schedules = [...((saved?.value as { schedules?: { dmaId: string }[] } | undefined)?.schedules ?? [])];
+  const missing = (dmaId: string) => !schedules.some((s) => s.dmaId === dmaId);
+  if (missing(g1)) schedules.push({ dmaId: g1, everyDays: 30, startDate: third.from } as never);
+  if (missing(kw1) && licensed.includes("work-orders")) {
+    const { userIds } = await api.metering.bulk.assignees({ dmaId: kw1 });
+    // Daily from the first seed: due the day it is saved whatever the date, so there is a job to try at once.
+    if (cx.technicianId && userIds.includes(cx.technicianId)) {
+      schedules.push({ dmaId: kw1, everyDays: 1, startDate: today, mode: "repeating", assigneeUserId: cx.technicianId } as never);
+    } else console.log("NRW seed: no bulk reading jobs for DMA-KW1 (the technician cannot be given its jobs)");
+  }
+  await setting("metering.bulk_schedules", { schedules });
 
   /* ---------- bulk meters on their own supply points ---------- */
   const accountsByName = new Map((await api.accounts.list({ limit: 200 })).map((a) => [a.customerName, a]));
@@ -103,10 +125,15 @@ export async function seedNrwData(cx: NrwSeedContext): Promise<NrwSeedOutcome> {
       await api.metering.installations.install({ meterId: id, servicePointId: point, installedAt: at(addDays(dates[0]!, -2)), initialReading: { value: base - 20 } });
       outcome.meters += 1;
     }
+    // A reading that is there stays as first written: in a later month the dates here have moved on, and the same id
+    // with another date would be refused.
+    const have = new Set((await api.metering.readings.list({ meterId: id, limit: 200 })).map((r) => r.id));
     let dial = base;
     for (const [i, date] of dates.entries()) {
       if (i > 0) dial += volumes[i - 1]!;
-      const recorded = await api.metering.readings.record({ id: ID(Number(id.slice(-4)) * 10 + i), meterId: id, value: dial, readAt: at(date), source: "technician", note: "Dev seed: bulk meter reading" });
+      const readingId = ID(Number(id.slice(-4)) * 10 + i);
+      if (have.has(readingId)) continue;
+      const recorded = await api.metering.readings.record({ id: readingId, meterId: id, value: dial, readAt: at(date), source: "technician", note: "Dev seed: bulk meter reading" });
       if (!recorded.replayed) outcome.readings += 1;
     }
   };
@@ -172,6 +199,10 @@ export async function seedNrwData(cx: NrwSeedContext): Promise<NrwSeedOutcome> {
   await compute(kw1, before); // no bills that month: low coverage, shown as it is
   await compute(kw1, last);
   await compute(g1, last);
+  await cx.drain();
+  // The worker would do this within a minute; here the jobs exist as soon as the seed ends. It covers every organization,
+  // and raises nothing while a meter's job is open.
+  outcome.jobs = await sweepBulkReadingJobs(cx.db, work);
   await cx.drain();
   outcome.openExceptions = (await api.exceptions.list({ view: "active" })).filter((e) => e.type.startsWith("NRW_")).length;
   return outcome;

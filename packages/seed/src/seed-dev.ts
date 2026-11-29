@@ -238,9 +238,11 @@ try {
         drain: () => drainOutbox(database.db, consumers),
         ownerUserId: members.find((m) => m.user.email === org.owner.email)?.userId ?? null,
         admin: admin?.db ?? null,
+        db: database.db,
+        technicianId: members.find((m) => m.user.email.startsWith("juma@"))?.userId ?? null,
       });
       if (nrw.skipped) console.log("NRW seed: skipped (%s)", nrw.skipped);
-      else console.log("NRW seed: %d bulk meter(s) and %d reading(s) written, %d bill(s), %d balance(s) computed, %d NRW exception(s) open", nrw.meters, nrw.readings, nrw.bills, nrw.balances, nrw.openExceptions);
+      else console.log("NRW seed: %d bulk meter(s) and %d reading(s) written, %d bill(s), %d balance(s) computed, %d bulk reading job(s) raised, %d NRW exception(s) open", nrw.meters, nrw.readings, nrw.bills, nrw.balances, nrw.jobs, nrw.openExceptions);
     }
     // Let whatever the seed published (approvals, status changes) settle, as the worker would.
     await drainOutbox(database.db, consumers);
