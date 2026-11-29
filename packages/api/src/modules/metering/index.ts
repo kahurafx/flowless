@@ -5,6 +5,7 @@ import { meteringImportLoaders } from "./import";
 import { attemptFileSubject, readingFileSubject } from "./files";
 import { meteringBulkSetting, meteringMissesSetting, meteringOutcomesSetting, meteringZeroSetting } from "./policy-settings";
 import { closeAndOpenOnRelocation, registerPorts } from "./ports";
+import { recordFromBulkJob } from "./bulk-jobs";
 import { changeFromJob, installFromJob } from "./work-jobs";
 import { meteringValidationSetting } from "./settings";
 
@@ -30,7 +31,7 @@ export { attemptsFor, dispositionFor, outcomeMapping, type AttemptView } from ".
 export { consecutiveEstimates, consecutiveMisses } from "./policy";
 export { eligibilityOf, readingTasks, snapshotById, snapshotFor, takeSnapshot, type ReadingTask, type SnapshotRow, type SnapshotView } from "./eligibility";
 export { bulkSchedule, type BulkDue } from "./bulk";
-export { bulkJobId, sweepBulkReadingJobs } from "./bulk-jobs";
+export { bulkJobId, recordFromBulkJob, sweepBulkReadingJobs } from "./bulk-jobs";
 export { listHandovers, type HandoverView } from "./handover";
 export { activeMeteredNoMeter, closeAndOpenOnRelocation, initialReadingSource, registerPorts } from "./ports";
 export { BULK_TASK_MODES, type BulkTaskMode, meteringBulkSchema, meteringMissesSchema, meteringOutcomesSchema, meteringZeroSchema } from "./policy-settings";
@@ -50,6 +51,7 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.consumer(closeAndOpenOnRelocation);
   kernel.consumer(installFromJob);
   kernel.consumer(changeFromJob);
+  kernel.consumer(recordFromBulkJob);
   for (const loader of meteringImportLoaders) kernel.importLoader(loader);
   registerPorts();
 }

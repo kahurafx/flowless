@@ -1,17 +1,23 @@
 import { withTenant, type Database, type Transaction } from "@flowless/db";
 import { startOfDayIn, todayIn, workLevel } from "@flowless/shared-types";
+import { TRPCError } from "@trpc/server";
 import { sql } from "drizzle-orm";
-import { onBehalfEnv } from "../../kernel/action-env";
+import { onBehalfEnv, systemEnv } from "../../kernel/action-env";
 import { areasById } from "../../kernel/areas";
 import { readSetting } from "../../kernel/config-store";
 import { loadEntitlements } from "../../kernel/entitlement-store";
+import { defineConsumer } from "../../kernel/events";
 import { openDedupeKeys, raiseException, resolveByDedupeKey, type RaiseException } from "../../kernel/exception-store";
 import { regionalSetting } from "../../kernel/regional";
 import type { WorkRegistry } from "../../kernel/work";
-import { jobCovers, raiseWorkOrder, staffCovering } from "../work-orders";
+import { bulkReadingCapture, bulkReadingCompleted, jobCovers, jobSubject, raiseWorkOrder, staffCovering } from "../work-orders";
 import { addDays, bulkSchedule, type BulkDue } from "./bulk";
+import { meterOnPointAt } from "./installed";
 import { derivedId } from "./outcomes";
 import { meteringBulkSetting, type BulkScheduleEntry } from "./policy-settings";
+import { recordReading } from "./readings";
+import { readingById } from "./reads";
+import { attempt, notApplied } from "./work-jobs";
 
 /*
  * Scheduled bulk meter reading jobs (M-12, W-01, W-02). For a DMA whose schedule has a task mode, the worker raises one
@@ -33,7 +39,47 @@ import { meteringBulkSetting, type BulkScheduleEntry } from "./policy-settings";
  *                   one for a pass that failed altogether. Each resolves on the first pass that no longer finds it.
  *
  * Work Orders is used only through its index; it knows nothing of meters or schedules.
+ *
+ * The result (`metering.record_from_bulk_job`): a bulk reading job finished `done` records the dial as a technician's
+ * reading of the meter that was on the service point when the job was raised, read when the device finished the job (never
+ * later than the server heard of it), with an id derived from the job. It is validated like any reading: a flagged one is
+ * kept uncleared for review. Any other outcome records nothing. What cannot be applied (the meter was changed in between,
+ * not a bulk or master meter, a dial the meter cannot show) is a METER_JOB_NOT_APPLIED exception.
  */
+
+export const recordFromBulkJob = defineConsumer({
+  name: "metering.record_from_bulk_job",
+  module: "metering",
+  event: bulkReadingCompleted,
+  async handle(ctx, job) {
+    if (job.outcome && job.outcome !== "done") return;
+    const capture = bulkReadingCapture.safeParse(job.capture);
+    const finished = job.occurredAt ?? job.completedAt;
+    if (!capture.success || job.assetModule !== "accounts" || !job.assetId || !finished) return notApplied(ctx.tx, ctx.organizationId, job, "The job has no service point or no reading to record");
+    const servicePointId = job.assetId;
+    // A device clock running ahead must not date the reading after the server heard of it.
+    const readAt = new Date(Math.min(Date.parse(finished), Date.parse(job.completedAt ?? finished)));
+    await attempt(ctx.tx, ctx.organizationId, job, async (sp) => {
+      const id = derivedId(`work_order:${job.workOrderId}:reading`);
+      if (await readingById(sp, id)) return; // already recorded: nothing to decide again
+      const refuse = (message: string) => new TRPCError({ code: "PRECONDITION_FAILED", message });
+      const raisedAt = (await jobSubject(sp, job.workOrderId))?.createdAt;
+      const raisedFor = raisedAt ? await meterOnPointAt(sp, servicePointId, raisedAt) : null;
+      const read = await meterOnPointAt(sp, servicePointId, readAt);
+      if (!read) throw refuse("No meter was installed on the service point when it was read");
+      if (read.kind === "customer") throw refuse(`${read.serial} is not a bulk or master meter: record the reading in Metering`);
+      if (raisedFor && raisedFor.meterId !== read.meterId) {
+        throw refuse(`The meter was changed after the job was raised (${raisedFor.serial} then, ${read.serial} when it was read): check which was read and record it in Metering`);
+      }
+      const system = systemEnv(sp, ctx.organizationId);
+      await recordReading(
+        { ...system, actor: { userId: job.completedByUserId } },
+        { id, meterId: read.meterId, value: capture.data.dial, readAt, quality: "good", note: capture.data.notes, rolloverConfirmed: capture.data.rollover ?? false },
+        { source: "technician" },
+      );
+    });
+  },
+});
 
 const PREFIX = "bulk_job:";
 const SWEEP_KEY = `${PREFIX}sweep`;
@@ -90,7 +136,7 @@ async function sweepOrganization(tx: Transaction, organizationId: string, work: 
     const problem = !full
       ? { code: "unlicensed", detail: "Work orders are not licensed for this organization, so no reading job can be raised. License Work orders, or switch the schedule's reading jobs off." }
       : !author
-        ? { code: "no_author", detail: "It is not known who saved the bulk meter schedules, and a job is raised in that person's name. Save the schedules again." }
+        ? { code: "no_author", detail: "It is not known who saved the bulk meter schedules, and a job is raised in that person's name. Change a schedule and save it." }
         : !assignee
           ? { code: "no_assignee", detail: "The schedule has nobody to assign the reading job to. Choose an assignee in the bulk meter schedules." }
           : !covering.get(meter.dmaId)!.includes(assignee)

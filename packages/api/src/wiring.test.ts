@@ -23,6 +23,7 @@ describe("wiring", () => {
       "metering.close_and_open_on_relocation",
       "metering.install_from_job",
       "metering.change_from_job",
+      "metering.record_from_bulk_job",
       "payments.record_approved_receipt",
       "payments.cancel_approved_receipt",
       "communications.deliver_notification",

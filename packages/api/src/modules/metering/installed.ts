@@ -1,6 +1,6 @@
 import type { Transaction } from "@flowless/db";
 import { installation, meter } from "@flowless/db/schema/metering";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { inIds } from "../../kernel/report-builder";
 
 /*
@@ -38,6 +38,18 @@ export async function supplyMeterPoints(tx: Transaction, servicePointIds: readon
     .innerJoin(meter, and(eq(meter.organizationId, installation.organizationId), eq(meter.id, installation.meterId)))
     .where(and(inIds(sql`${installation.servicePointId}`, servicePointIds), isNull(installation.removedAt), inArray(meter.kind, ["bulk", "master"])));
   return new Set(rows.map((r) => r.servicePointId));
+}
+
+/** The meter that was installed on a service point at an instant (the newer one at the moment of a change), or null. */
+export async function meterOnPointAt(tx: Transaction, servicePointId: string, at: Date): Promise<{ meterId: string; serial: string; kind: string } | null> {
+  const [row] = await tx
+    .select({ meterId: meter.id, serial: meter.serial, kind: meter.kind })
+    .from(installation)
+    .innerJoin(meter, and(eq(meter.organizationId, installation.organizationId), eq(meter.id, installation.meterId)))
+    .where(and(eq(installation.servicePointId, servicePointId), lte(installation.installedAt, at), or(isNull(installation.removedAt), gte(installation.removedAt, at))))
+    .orderBy(desc(installation.installedAt))
+    .limit(1);
+  return row ?? null;
 }
 
 /** The register's meter for a serial (any case), or null. */

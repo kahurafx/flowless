@@ -18,7 +18,7 @@ import { derivedId } from "./outcomes";
  * from the same events; Metering knows nothing of Inventory.
  */
 
-async function notApplied(tx: Transaction, organizationId: string, job: WorkOrderCompleted, detail: string) {
+export async function notApplied(tx: Transaction, organizationId: string, job: WorkOrderCompleted, detail: string) {
   await raiseException(tx, organizationId, {
     type: "METER_JOB_NOT_APPLIED",
     source: "metering",
@@ -35,7 +35,7 @@ async function notApplied(tx: Transaction, organizationId: string, job: WorkOrde
 const messageOf = (error: unknown) => (error instanceof TRPCError ? error.message : null);
 
 /** Runs `apply` in a savepoint so a refusal leaves the event's transaction intact. */
-async function attempt(tx: Transaction, organizationId: string, job: WorkOrderCompleted, apply: (sp: Transaction) => Promise<void>) {
+export async function attempt(tx: Transaction, organizationId: string, job: WorkOrderCompleted, apply: (sp: Transaction) => Promise<void>) {
   try {
     await tx.transaction((sp) => apply(sp as Transaction));
   } catch (error) {
