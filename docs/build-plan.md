@@ -661,6 +661,8 @@ Not proven in this repository: the `/nrw`, `/nrw/[dmaId]` and `/settings/nrw` sc
 - The under-registration percent is applied at face value (billed x p/100), not the IWA form (billed x p/(100-p)); a stored 0 in a setting version scheduled for the future still means an explicit zero.
 - No browser pass of the NRW screens.
 
+**Scheduled bulk meter reading work orders (M-12, W-01, W-02, W-03), in four steps. Step 1 (API, built):** `metering.bulk_schedules` gained a task mode (off, one-off, repeating), an end date and an assignee; the work order kind `bulk_reading`; a worker sweep that raises one job per due meter without pile-up, with `BULK_READING_JOB_NOT_RAISED` for whatever stops it; and a Metering consumer that records the reading from the completed job. Migration `0104` (the sweep's finder). Behaviour and gaps: `modules/metering/CLAUDE.md`. Acceptance: `packages/api/src/bulk-reading-flow.test.ts`. Still to do: step 2 the web schedule form (today it carries the new fields through a save without editing them), step 3 mobile capture, step 4 seed.
+
 **Open items for the owner after NRW (not code):**
 
 - **Manual browser pass:** `/nrw` (filters, a DMA with no balance, Run now), `/nrw/[dmaId]` (the balance, loss components with their status and source, bulk meters, the trend chart and table, history, exceptions), `/settings/nrw` (assumed consumption with the category picker, coverage, loss assumptions, schedule and owner), and the "Assessed units" field in the open-case and evidence dialogs on a revenue case. Use the seeded DMA Kahawa West 1 and DMA Githurai 1.
