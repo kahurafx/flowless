@@ -137,7 +137,7 @@ So a bucket that holds only the run day is one account. A seed run on a later da
 - **Which record serves which UAT id:** every run writes `data/bwp/uat-records.md` (sign-in and real account numbers per id). Also written, all gitignored: `uat-claim-codes.txt` (appended when codes are issued; 72 hours), `uat-statement.csv` and `uat-statement-broken.csv` (U-509, U-1602), `uat-migration/good` and `bad` (U-1301 to U-1308). Never commit any of it.
 - **A record is spent once a tester acts on it.** The seed does not restore it; for a clean round use a fresh database.
 - What a tester's worker does on first start: sends the held message, and fails the webhook deliveries to `https://uat.invalid/hooks/bwp` (U-1403, U-1404). Messages a tester causes get no delivery report from the fake provider and fail after 72 hours.
-- Scheduled bulk reading jobs (U-314 to U-321) are not seeded here: the only BWP schedule is DMA-03's, with reading jobs off (U-954). The tester sets one up on DMA-01 or DMA-02 with `mwaura`, after U-950 to U-954; `uat-records.md` has no line for these ids.
+- Scheduled bulk reading jobs (U-314 to U-321) are not seeded here: the only BWP schedule is DMA-03's, with reading jobs off (U-954). The tester sets them up with `mwaura` (DMA-01, then DMA-02 and DMA-03), after U-950 to U-954; `uat-records.md` has no line for these ids.
 - Two portal customers get November readings, and one account two missed visits; the "active without a meter" account (U-112) has had its meter removed. Allow for them in the November cycle.
 
 #### Map, branches and water balances
@@ -181,7 +181,7 @@ So a bucket that holds only the run day is one account. A seed run on a later da
 | U-903 | `kimani` | bulk jobs over `DMA-01` to `DMA-03` |
 | U-904 to U-907, U-910 | `waithaka` | the map; the sheet links assets and names the trace start points; tiers Transmission, Distribution, DMA |
 | U-908, U-909, U-1007 | `waithaka` | the job branches named in the sheet (each can be posted once); the deleted chamber "Old valve chamber (empty)" |
-| U-314 to U-321 | owner `mumbi`, `mwaura`, `kimani` | no seeded schedule: DMA-01 (U-314 to U-319, U-321), DMA-02 (U-320); run after U-950 to U-954 |
+| U-314 to U-321 | owner `mumbi`, `mwaura`, `kimani` | no seeded schedule: set one on DMA-01, do U-320 on DMA-02, then also DMA-03; seven jobs over about three days; run after U-950 to U-954 |
 | U-950 to U-953 | `gathoni` | DMA-01 October `ok` (the script's DMA-KW1; the revenue case is on `nrw.revenueCase`), DMA-02 November `low_coverage`, DMA-03 October `incomplete` |
 | U-954, U-955 | `gathoni`; owner | the overdue bulk reading of `BWP-BULK-DMA-03`; change the kiosk units, recompute DMA-01 for October |
 | U-1100 to U-1113 | customer, `wairimu`, owner | two customers: use `collections.disagreement` for the lockout and disabling (U-1101, U-1111), `portal.demo` for the rest; `UATSUSP003` is the code to claim (U-1106); claim codes for two no-phone accounts; sign-in code in the message list |
