@@ -123,7 +123,8 @@ describe("disconnection (B-12)", () => {
     } finally {
       await plain.t.stop();
     }
-  });
+    // This test sets up its own environment, so setup counts against it: allow what `hookTimeout` allows.
+  }, 120_000);
 
   describe("reconnection", () => {
     it("restarts from the final reading: the same dial reconnects with no case and no new reading", async () => {
