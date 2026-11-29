@@ -20,6 +20,7 @@ const KIND_ICON: Record<string, LucideIcon> = {
   asset_update: Pencil,
   repair: Wrench,
   survey: Radar,
+  bulk_reading: Gauge,
 };
 /** Kinds are strings (a module can add one without an app update), so an unknown one still gets an icon. */
 export function KindIcon({ kind, size, color }: { kind: string; size: number; color: string }) {

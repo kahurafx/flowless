@@ -1,4 +1,4 @@
-import { parseDialValue, splitFlags, validateReadingEntry, type WorkOrderOutcome, type WorkOrderStatus } from "@flowless/shared-types";
+import { MAX_DIAL_DIGITS, parseDialValue, splitFlags, validateReadingEntry, type WorkOrderOutcome, type WorkOrderStatus } from "@flowless/shared-types";
 import { approxMetres, sortKey, titleCase } from "./format";
 import type { RoundTask } from "./readings";
 import type { AppNode, JobAsset, LatLng, WorkKind, WorkOrder } from "./types";
@@ -18,6 +18,7 @@ const KIND_SHORT: Record<string, string> = {
   connection_capture: "New connection",
   asset_update: "Fix a record",
   repair: "Repair",
+  bulk_reading: "Meter reading",
   inspection_general: "Inspection",
   survey: "Survey",
 };
@@ -91,16 +92,21 @@ export type CaptureField = {
   required: boolean;
   multiline?: boolean;
   placeholder?: string;
-  /** `text` (default), `select` (one of `options`) or `dial` (a meter dial reading, sent as `{ dial, rollover? }`). */
+  /** `text` (default), `select` (one of `options`) or `dial` (a meter dial reading, sent as `{ dial, rollover? }` unless `flat`). */
   type?: "text" | "select" | "dial";
   options?: { value: string; label: string }[];
   hint?: string;
   /** A dial that B-12 makes mandatory for a METERED account only: required when the cached round shows a meter at the job's service point, otherwise optional. */
   requiredWhenMetered?: boolean;
+  /**
+   * A dial the kind takes as a plain number under this key, with `rollover` beside it. The job's meter is not on a reading
+   * round, so the phone knows no digit count or last reading: the "went round" switch is always offered.
+   */
+  flat?: boolean;
+  /** The server's limit for a text field, when it is under 2000. */
+  maxLength?: number;
 };
 
-/** The meter dial width assumed when the phone does not know the meter (the round is not cached). */
-const DEFAULT_DIAL_DIGITS = 12;
 /** The "dial went round" answer for a dial field is kept next to it in the same map. */
 export const rolloverKey = (fieldKey: string) => `${fieldKey}.rollover`;
 
@@ -115,6 +121,11 @@ export const CAPTURE_FIELDS: Record<string, CaptureField[]> = {
     { key: "materials", label: "Materials used", required: false, multiline: true, placeholder: "Fittings, lengths of pipe…" },
   ],
   survey: [{ key: "summary", label: "What the survey found", required: true, multiline: true }],
+  // M-12: a bulk or master meter. The server validates the dial against the meter and holds a doubtful one for review.
+  bulk_reading: [
+    { key: "dial", label: "Dial reading", required: true, type: "dial", flat: true, hint: "The whole number on the dial. The office checks it against the last reading." },
+    { key: "notes", label: "Meter notes", required: false, multiline: true, maxLength: 1000 },
+  ],
   // B-12: the final dial is billed with the disconnection; the dial found at reconnection is compared with it.
   disconnection: [
     {
@@ -157,7 +168,8 @@ export type DialCheck =
  * only question asked.
  */
 export function checkDial(task: DialContext, text: string, rolloverConfirmed: boolean, now: Date = new Date()): DialCheck {
-  const digits = task?.meter?.dialDigits ?? DEFAULT_DIAL_DIGITS;
+  // An unknown meter gets the widest dial there is, so a real reading is never refused here.
+  const digits = task?.meter?.dialDigits ?? MAX_DIAL_DIGITS;
   const parsed = parseDialValue(text, digits);
   if (!parsed.ok) return parsed;
   if (!task?.meter) return { ok: true, value: parsed.value, needsRollover: false, blocking: [] };
@@ -184,6 +196,16 @@ export const unknownMeterHint = "The phone doesn't know if this service point ha
 
 const hasText = (v: string | undefined) => !!v && v.trim() !== "";
 
+/**
+ * The kind to ask completion data of for this result: none for a `captureOnlyWhenDone` kind whose work was not done (the
+ * action's note says why). The server skips the check only when no capture at all is sent.
+ */
+export const captureKind = <K extends Pick<WorkKind, "captureOnlyWhenDone">>(kind: K | undefined, outcome: WorkOrderOutcome) =>
+  kind?.captureOnlyWhenDone && outcome !== "done" ? undefined : kind;
+
+/** The meter to check a dial field against: the cached round's, never for a `flat` dial. */
+export const dialMeter = (f: CaptureField, task: DialContext) => (f.flat ? null : task);
+
 export function captureProblem(kind: Pick<WorkKind, "key" | "hasCapture"> | undefined, values: Record<string, string>, dialTask?: DialContext): string | null {
   if (!kind?.hasCapture) return null;
   const fields = CAPTURE_FIELDS[kind.key];
@@ -193,14 +215,14 @@ export function captureProblem(kind: Pick<WorkKind, "key" | "hasCapture"> | unde
   for (const f of fields) {
     if (f.type === "select" && hasText(values[f.key]) && !f.options?.some((o) => o.value === values[f.key])) return `Choose: ${f.label.toLowerCase()}`;
     if (f.type === "dial" && hasText(values[f.key])) {
-      const checked = checkDial(dialTask, values[f.key]!, values[rolloverKey(f.key)] === "1");
+      const checked = checkDial(dialMeter(f, dialTask), values[f.key]!, values[rolloverKey(f.key)] === "1");
       if (!checked.ok) return `${f.label}: ${checked.error}`;
     }
   }
   return null;
 }
 
-/** The capture as the server's schema takes it: text as trimmed strings, a dial as `{ dial, rollover? }` (left out when empty). */
+/** The capture as the server's schema takes it: text as trimmed strings, a dial as `{ dial, rollover? }` or, `flat`, as a number with `rollover` beside it (left out when empty). */
 export function captureValue(kind: Pick<WorkKind, "key" | "hasCapture"> | undefined, values: Record<string, string>, dialTask?: DialContext): Record<string, unknown> | undefined {
   const fields = kind?.hasCapture ? CAPTURE_FIELDS[kind.key] : undefined;
   if (!fields) return undefined;
@@ -208,8 +230,11 @@ export function captureValue(kind: Pick<WorkKind, "key" | "hasCapture"> | undefi
   for (const f of fields) {
     if (f.type === "dial") {
       if (!hasText(values[f.key])) continue;
-      const checked = checkDial(dialTask, values[f.key]!, values[rolloverKey(f.key)] === "1");
-      if (checked.ok) out[f.key] = { dial: checked.value, ...(values[rolloverKey(f.key)] === "1" ? { rollover: true } : {}) };
+      const checked = checkDial(dialMeter(f, dialTask), values[f.key]!, values[rolloverKey(f.key)] === "1");
+      if (!checked.ok) continue;
+      const rollover = values[rolloverKey(f.key)] === "1" ? { rollover: true } : {};
+      if (f.flat) Object.assign(out, { [f.key]: checked.value, ...rollover });
+      else out[f.key] = { dial: checked.value, ...rollover };
       continue;
     }
     out[f.key] = (values[f.key] ?? "").trim();

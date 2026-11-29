@@ -8,7 +8,7 @@ import { useLocation } from "../../../../lib/location";
 import { photosStillNeeded } from "../../../../lib/sync/build";
 import { radius, useTheme } from "../../../../lib/theme";
 import type { LocalFile, WorkOrderOutcome } from "../../../../lib/types";
-import { CAPTURE_FIELDS, captureProblem, checkDial, fieldRequired, finishOutcomes, HOLD_REASONS, kindInfo, OUTCOME_LABEL, rolloverKey, unknownMeterHint } from "../../../../lib/work-orders";
+import { CAPTURE_FIELDS, captureKind, captureProblem, checkDial, dialMeter, fieldRequired, finishOutcomes, HOLD_REASONS, kindInfo, OUTCOME_LABEL, rolloverKey, unknownMeterHint } from "../../../../lib/work-orders";
 import { useJobs, useReadings } from "../../../../state/app";
 
 type Mode = "complete" | "incomplete" | "finalize";
@@ -56,7 +56,8 @@ export default function FinishWorkOrder() {
   const needPhotos = mode === "complete" ? photosStillNeeded(info?.evidence, order.photoCount, 0) : 0;
   const missingPhotos = mode === "complete" ? photosStillNeeded(info?.evidence, order.photoCount, photoCount) : 0;
   const needsGps = mode === "complete" && !!info?.evidence.gps;
-  const fields = info?.hasCapture ? (CAPTURE_FIELDS[info.key] ?? []) : [];
+  const captured = captureKind(info, chosen);
+  const fields = captured?.hasCapture ? (CAPTURE_FIELDS[captured.key] ?? []) : [];
   // The reading round's task at this service point (when cached) tells the dial width and the last reading (B-12).
   const dialTask = order.assetId ? readingTasks.find((t) => t.servicePointId === order.assetId) : undefined;
   const noteNeeded = mode === "complete" ? chosen !== "done" : mode === "incomplete" ? reason === "Other" : false;
@@ -65,7 +66,7 @@ export default function FinishWorkOrder() {
     mode === "complete"
       ? missingPhotos > 0
         ? `Add ${missingPhotos} more photo${missingPhotos === 1 ? "" : "s"} of the work`
-        : captureProblem(info, capture, dialTask) ?? (noteNeeded && !note.trim() ? "Say what you did or found" : null)
+        : captureProblem(captured, capture, dialTask) ?? (noteNeeded && !note.trim() ? "Say what you did or found" : null)
       : mode === "incomplete"
         ? !reason
           ? "Choose a reason"
@@ -131,6 +132,11 @@ export default function FinishWorkOrder() {
                   </Text>
                 ) : null,
               )}
+              {mode === "complete" && info?.captureOnlyWhenDone && chosen !== "done" ? (
+                <Text v="small" tone="warning">
+                  No reading is recorded and this reading is skipped. If you can come back to it, use Couldn&apos;t finish.
+                </Text>
+              ) : null}
             </View>
           ) : (
             <View style={{ gap: 8 }}>
@@ -175,7 +181,8 @@ export default function FinishWorkOrder() {
               if (f.type === "dial") {
                 const text = capture[f.key] ?? "";
                 const rolled = capture[rolloverKey(f.key)] === "1";
-                const checked = text.trim() === "" ? null : checkDial(dialTask, text, rolled);
+                const meterTask = dialMeter(f, dialTask);
+                const checked = text.trim() === "" ? null : checkDial(meterTask, text, rolled);
                 return (
                   <View key={f.key} style={{ gap: 10 }}>
                     <Field
@@ -183,17 +190,17 @@ export default function FinishWorkOrder() {
                       value={text}
                       onChangeText={(t) => setCapture((prev) => ({ ...prev, [f.key]: t }))}
                       keyboardType="number-pad"
-                      placeholder={dialTask?.meter ? `${dialTask.meter.dialDigits}-digit dial` : "The number on the dial"}
+                      placeholder={meterTask?.meter ? `${meterTask.meter.dialDigits}-digit dial` : "The number on the dial"}
                       maxLength={15}
                       hint={f.requiredWhenMetered && !dialTask ? `${f.hint} ${unknownMeterHint}` : f.hint}
                       error={checked && !checked.ok ? checked.error : undefined}
                     />
-                    {checked?.ok && (checked.needsRollover || rolled) && (
+                    {checked?.ok && (f.flat || checked.needsRollover || rolled) && (
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radius["2xl"], borderWidth: 1, borderColor: c.border, backgroundColor: c.card, paddingHorizontal: 16, minHeight: 64 }}>
                         <View style={{ flex: 1 }}>
                           <Text>Did the dial go round past zero?</Text>
                           <Text v="small" tone="muted">
-                            This is lower than the last reading.
+                            {f.flat ? "Only if it passed its highest number since the last reading." : "This is lower than the last reading."}
                           </Text>
                         </View>
                         <Switch value={rolled} onValueChange={(v) => setCapture((prev) => ({ ...prev, [rolloverKey(f.key)]: v ? "1" : "" }))} accessibilityLabel="The dial went round past zero" />
@@ -203,7 +210,7 @@ export default function FinishWorkOrder() {
                 );
               }
               return (
-                <Field key={f.key} label={label} value={capture[f.key] ?? ""} onChangeText={(t) => setCapture((prev) => ({ ...prev, [f.key]: t }))} multiline={f.multiline} placeholder={f.placeholder} maxLength={2000} />
+                <Field key={f.key} label={label} value={capture[f.key] ?? ""} onChangeText={(t) => setCapture((prev) => ({ ...prev, [f.key]: t }))} multiline={f.multiline} placeholder={f.placeholder} maxLength={f.maxLength ?? 2000} />
               );
             })}
 

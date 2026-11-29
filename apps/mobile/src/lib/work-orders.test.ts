@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { captureProblem, captureValue, checkDial, dueLabel, finishOutcomes, rankOrders, usesJobBranch } from "./work-orders";
+import { captureKind, captureProblem, captureValue, checkDial, dueLabel, finishOutcomes, rankOrders, usesJobBranch } from "./work-orders";
 import type { WorkKind, WorkOrder } from "./types";
 
 const order = (over: Partial<WorkOrder>): WorkOrder =>
@@ -91,6 +91,38 @@ describe("finishing", () => {
     expect(usesJobBranch({ gis: "logs" } as WorkKind)).toBe(true);
     expect(usesJobBranch({ gis: "none" } as WorkKind)).toBe(false);
     expect(usesJobBranch(undefined)).toBe(false);
+  });
+});
+
+describe("bulk meter reading capture (M-12)", () => {
+  const bulk = { key: "bulk_reading", hasCapture: true, captureOnlyWhenDone: true };
+
+  it("sends the dial as a plain number, with rollover beside it only when confirmed", () => {
+    expect(captureValue(bulk, { dial: " 001500 ", notes: " Chamber dry " })).toStrictEqual({ dial: 1500, notes: "Chamber dry" });
+    expect(captureValue(bulk, { dial: "12", "dial.rollover": "1" })).toStrictEqual({ dial: 12, rollover: true, notes: "" });
+    expect(captureValue(bulk, { dial: "12", "dial.rollover": "" })).toStrictEqual({ dial: 12, notes: "" });
+    expect(captureValue(bulk, { dial: "0" })).toStrictEqual({ dial: 0, notes: "" });
+  });
+
+  it("needs a dial when done, up to the widest dial there is, whatever the cached round says", () => {
+    expect(captureProblem(bulk, {})).toBe("Fill in: dial reading");
+    expect(captureProblem(bulk, { dial: "12.5" })).toMatch(/^Dial reading: Digits only/);
+    expect(captureProblem(bulk, { dial: "123456789012" })).toBeNull();
+    expect(captureProblem(bulk, { dial: "1234567890123" })).toMatch(/12 digits/);
+    const narrow = { meter: { serial: "A", dialDigits: 4 }, previous: null, history: [] };
+    expect(captureProblem(bulk, { dial: "123456" }, narrow)).toBeNull();
+    expect(captureValue(bulk, { dial: "123456" }, narrow)).toStrictEqual({ dial: 123456, notes: "" });
+  });
+
+  it("asks for nothing and sends nothing unless the work was done", () => {
+    for (const outcome of ["no_fault", "partial"] as const) {
+      expect(captureProblem(captureKind(bulk, outcome), {})).toBeNull();
+      expect(captureValue(captureKind(bulk, outcome), { dial: "1500", notes: "typed, then changed the result" })).toBeUndefined();
+    }
+    expect(captureKind(bulk, "done")).toBe(bulk);
+    // Other kinds still collect their data whatever the result.
+    const repair = { key: "repair", hasCapture: true, captureOnlyWhenDone: false };
+    expect(captureKind(repair, "no_fault")).toBe(repair);
   });
 });
 
