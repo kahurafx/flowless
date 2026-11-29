@@ -50,6 +50,8 @@ export const EXCEPTION_TYPES = [
   "WRITE_OFF_NOT_POSTED",
   // D-04: an approved dispute rebate could not be posted to Billing as a credit.
   "DISPUTE_REBATE_FAILED",
+  // M-12: a reading job the bulk meter schedule asks for could not be raised.
+  "BULK_READING_JOB_NOT_RAISED",
   // R-01 NRW: a DMA's water balance cannot be trusted or is not being measured.
   "NRW_BULK_READING_MISSING",
   "NRW_NEGATIVE_BALANCE",

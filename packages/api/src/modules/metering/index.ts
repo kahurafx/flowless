@@ -30,6 +30,7 @@ export { attemptsFor, dispositionFor, outcomeMapping, type AttemptView } from ".
 export { consecutiveEstimates, consecutiveMisses } from "./policy";
 export { eligibilityOf, readingTasks, snapshotById, snapshotFor, takeSnapshot, type ReadingTask, type SnapshotRow, type SnapshotView } from "./eligibility";
 export { bulkSchedule, type BulkDue } from "./bulk";
+export { bulkJobId, sweepBulkReadingJobs } from "./bulk-jobs";
 export { listHandovers, type HandoverView } from "./handover";
 export { activeMeteredNoMeter, closeAndOpenOnRelocation, initialReadingSource, registerPorts } from "./ports";
 export { BULK_TASK_MODES, type BulkTaskMode, meteringBulkSchema, meteringMissesSchema, meteringOutcomesSchema, meteringZeroSchema } from "./policy-settings";

@@ -161,4 +161,13 @@ describe("nrw.balance_run (R-01)", () => {
     expect(orgs.map((o) => o.organization_id)).toContain(tenants.a.id);
     expect(orgs.map((o) => o.organization_id)).not.toContain(tenants.b.id);
   });
+
+  it("finds organizations licensed for Metering with bulk schedules through the worker's finder (M-12)", async () => {
+    for (const org of [tenants.a.id, tenants.b.id]) {
+      await t.admin.execute(sql`insert into kernel.organization_module (organization_id, module) values (${org}, 'metering') on conflict do nothing`);
+    }
+    await t.admin.execute(sql`insert into kernel.config_version (organization_id, key, version, value, effective_from) values (${tenants.a.id}, 'metering.bulk_schedules', 1, '{"schedules": []}'::jsonb, now())`);
+    const orgs = await t.app.execute<{ organization_id: string }>(sql`select * from metering.bulk_task_organizations(null::uuid, 100)`);
+    expect(orgs.map((o) => o.organization_id)).toEqual([tenants.a.id]);
+  });
 });

@@ -58,6 +58,18 @@ export function systemEnv(tx: Transaction, organizationId: string): ActionEnv {
 }
 
 /**
+ * The env for work the system does on a person's standing instruction (a schedule they saved): the change is recorded
+ * as that person's, with `label` saying what did it, and the audit source stays `system`.
+ */
+export function onBehalfEnv(tx: Transaction, organizationId: string, actor: { userId: string; label: string }): UserActionEnv {
+  return {
+    ...systemEnv(tx, organizationId),
+    actor: { userId: actor.userId },
+    audit: (note) => recordAudit(tx, { ...note, organizationId, source: "system", actorUserId: actor.userId, actorLabel: actor.label }),
+  };
+}
+
+/**
  * The env for rows an import writes (Q-05): the person who ran it acts, the audit source is `import`, and the
  * module's own audit and event steps apply unchanged. Its events are replay-only (`outbox_event.replay_only`).
  */

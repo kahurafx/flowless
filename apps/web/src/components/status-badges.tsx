@@ -84,6 +84,7 @@ export const exceptionTypeLabel: Record<ExceptionType, string> = {
   DISCONNECTION_NOT_EXECUTED: "Disconnection not carried out",
   WRITE_OFF_NOT_POSTED: "Write-off not posted",
   DISPUTE_REBATE_FAILED: "Dispute rebate not posted",
+  BULK_READING_JOB_NOT_RAISED: "Bulk reading job not raised",
   NRW_BULK_READING_MISSING: "Bulk reading overdue",
   NRW_NEGATIVE_BALANCE: "Negative water balance",
   NRW_NO_BULK_METER: "DMA without a bulk meter",

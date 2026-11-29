@@ -29,6 +29,8 @@ export interface SettingValue<T> {
   /** 0 while the default applies. */
   version: number;
   effectiveFrom: Date | null;
+  /** Who saved the version in force; null for the default, or when no person did. */
+  createdByUserId: string | null;
 }
 
 function parse<T>(def: SettingDef<T>, stored: unknown): T {
@@ -40,13 +42,13 @@ function parse<T>(def: SettingDef<T>, stored: unknown): T {
 /** The value in force at `at` (default now) for the transaction's organization. */
 export async function readSetting<T>(tx: Transaction, def: SettingDef<T>, at: Date = new Date()): Promise<SettingValue<T>> {
   const [row] = await tx
-    .select({ value: configVersion.value, version: configVersion.version, effectiveFrom: configVersion.effectiveFrom })
+    .select({ value: configVersion.value, version: configVersion.version, effectiveFrom: configVersion.effectiveFrom, createdByUserId: configVersion.createdByUserId })
     .from(configVersion)
     .where(and(eq(configVersion.key, def.key), lte(configVersion.effectiveFrom, at)))
     .orderBy(desc(configVersion.effectiveFrom), desc(configVersion.version))
     .limit(1);
-  if (!row) return { value: def.default, version: 0, effectiveFrom: null };
-  return { value: parse(def, row.value), version: row.version, effectiveFrom: row.effectiveFrom };
+  if (!row) return { value: def.default, version: 0, effectiveFrom: null, createdByUserId: null };
+  return { value: parse(def, row.value), version: row.version, effectiveFrom: row.effectiveFrom, createdByUserId: row.createdByUserId };
 }
 
 /** The newest version number for a key, whether in force yet or scheduled; 0 if none. */
