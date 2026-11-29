@@ -201,7 +201,12 @@ export function BulkSchedulesForm({
                   <Label htmlFor={`sched-dma-${i}`}>DMA</Label>
                   <FieldSelect id={`sched-dma-${i}`} value={r.dmaId} onChange={(v) => set(i, { dmaId: v })} options={[...dmas, ...archivedDmas.filter((d) => d.value === r.dmaId)]} placeholder="Choose a DMA" />
                 </div>
-                <div className="grid min-w-56 flex-1 gap-1.5">
+                <Button type="button" variant="ghost" size="icon" aria-label={`Remove schedule ${i + 1}`} onClick={() => draft.set(rows.filter((_, j) => j !== i))}>
+                  <Trash2Icon />
+                </Button>
+              </div>
+              <div className="flex flex-wrap items-start gap-3">
+                <div className="grid w-full gap-1.5 sm:w-72">
                   <Label htmlFor={`sched-mode-${i}`}>Reading jobs</Label>
                   <FieldSelect
                     id={`sched-mode-${i}`}
@@ -211,11 +216,6 @@ export function BulkSchedulesForm({
                     placeholder="Choose"
                   />
                 </div>
-                <Button type="button" variant="ghost" size="icon" aria-label={`Remove schedule ${i + 1}`} onClick={() => draft.set(rows.filter((_, j) => j !== i))}>
-                  <Trash2Icon />
-                </Button>
-              </div>
-              <div className="flex flex-wrap items-start gap-3">
                 {r.mode !== "one_off" && (
                   <div className="grid gap-1.5">
                     <Label htmlFor={`sched-days-${i}`}>Every (days)</Label>
