@@ -1,6 +1,7 @@
 import { withTenant, type Database } from "@flowless/db";
 import { todayIn } from "@flowless/shared-types";
-import { sql } from "drizzle-orm";
+import { balanceRun } from "@flowless/db/schema/nrw";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { systemEnv } from "../../kernel/action-env";
 import { readSetting } from "../../kernel/config-store";
@@ -23,14 +24,23 @@ export const computeJob = defineJob({
   schema: z.object({
     day: z.iso.date(),
     compute: z.boolean().default(true),
-    /** Recompute exactly this window, for these DMAs when named (queued when a correction lands in a window already computed); the default window otherwise. `day` stays today. */
-    window: z.object({ from: z.iso.date(), to: z.iso.date(), dmaIds: z.array(z.uuid()).optional() }).optional(),
+    /**
+     * Recompute exactly this window (queued when a Billing document reaches a window already computed); the default window
+     * otherwise. DMAs: those named; with `computedDmas` those that have a run in exactly this window when the job RUNS, and today
+     * is then taken at run time too (the grouped hourly job, whose payload later events do not update); with neither, every DMA.
+     */
+    window: z.object({ from: z.iso.date(), to: z.iso.date(), dmaIds: z.array(z.uuid()).optional(), computedDmas: z.boolean().optional() }).optional(),
   }),
   async run(ctx, { day, compute, window }) {
     return ctx.withTenant(async (tx) => {
       const env = systemEnv(tx, ctx.organizationId);
-      const computed = window ? await computeBalances(env, { trigger: "schedule", today: day, from: window.from, to: window.to, ...(window.dmaIds ? { dmaIds: window.dmaIds } : {}) }) : compute ? await computeBalances(env, { trigger: "schedule", today: day }) : null;
-      const exceptions = await syncNrwExceptions(env, day);
+      // A grouped job runs after the hour it was queued in (later still on a retry): the payload's day may have passed.
+      const today = window?.computedDmas ? todayIn((await readSetting(tx, regionalSetting)).value.timeZone) : day;
+      const dmaIds = window?.computedDmas
+        ? (await tx.selectDistinct({ dmaId: balanceRun.dmaId }).from(balanceRun).where(and(eq(balanceRun.windowFrom, window.from), eq(balanceRun.windowTo, window.to)))).map((r) => r.dmaId)
+        : window?.dmaIds;
+      const computed = window ? await computeBalances(env, { trigger: "schedule", today, from: window.from, to: window.to, ...(dmaIds ? { dmaIds } : {}) }) : compute ? await computeBalances(env, { trigger: "schedule", today }) : null;
+      const exceptions = await syncNrwExceptions(env, today);
       return { window: computed?.window ?? null, stored: computed?.balances.filter((b) => !b.replayed).length ?? 0, unchanged: computed?.balances.filter((b) => b.replayed).length ?? 0, exceptions };
     });
   },
