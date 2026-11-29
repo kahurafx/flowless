@@ -11,6 +11,7 @@ import { bulkInflow, bulkSchedule, recordFromBulkJob, sweepBulkReadingJobs } fro
 import { ago, expectCode, setupMeteringEnv, type MeteringEnv } from "./modules/metering/test/test-support";
 import { syncNrwExceptions } from "./modules/nrw/exceptions";
 import { addMember, type Member } from "./test-support";
+import { staffCovering } from "./modules/work-orders";
 import { consumers, work } from "./wiring";
 
 /* Scheduled bulk meter reading jobs (M-12, W-01, W-02, W-03): the worker's sweep, the job in the field and the reading. */
@@ -81,6 +82,50 @@ const finish = (
     ...(o.occurredAt ? { occurredAt: o.occurredAt } : {}),
     position: { latitude: -1.2, longitude: 36.9 },
   });
+
+describe("who a schedule can be assigned to (metering.bulk.assignees)", () => {
+  const assignees = (dmaId: string, who: Member = env.members.admin) => env.as(who).metering.bulk.assignees({ dmaId });
+
+  it("lists the staff who carry out jobs and cover the DMA, as the sweep checks them", async () => {
+    const i = await inlet();
+    // `env.members.limited` is a technician restricted to a route, so no DMA is theirs.
+    const got = await assignees(i.dmaId);
+    expect(got.available).toBe(true);
+    expect(got.userIds).toContain(reader.userId);
+    expect(got.userIds).toContain(env.members.technician.userId);
+    expect(got.userIds).not.toContain(env.members.limited.userId);
+    expect(got.userIds).not.toContain(env.members.clerk.userId);
+    expect(got.userIds).not.toContain(env.members.outsider.userId);
+    expect([...got.userIds].sort()).toEqual([...(await withTenant(env.t.app, env.orgA, (tx) => staffCovering(tx, i.dmaId)))].sort());
+  });
+
+  it("answers with nobody, not an error, while Work Orders is not licensed in full", async () => {
+    const i = await inlet();
+    for (const modules of [["accounts", "metering"], ["accounts", "metering", "gis"]] as const) {
+      await setEntitlements(env.t.app, env.orgA, [...modules]);
+      expect(await assignees(i.dmaId)).toEqual({ available: false, userIds: [] });
+    }
+    await setEntitlements(env.t.app, env.orgA, ["accounts", "work-orders"]);
+    await expectCode(assignees(i.dmaId), "NOT_FOUND", /not licensed/);
+  });
+
+  it("needs settings:manage and a live DMA inside the caller's scope", async () => {
+    const i = await inlet();
+    await expectCode(assignees(i.dmaId, env.members.supervisor), "FORBIDDEN", /settings:manage/);
+    await expectCode(assignees(scheme), "NOT_FOUND");
+    await expectCode(assignees(randomUUID()), "NOT_FOUND");
+    await expectCode(assignees(i.dmaId, env.members.outsider), "NOT_FOUND");
+
+    const other = await inlet();
+    const scoped = await addMember(env.t, env.orgA, "owner");
+    await env.admin.access.setScope({ userId: scoped.userId, areaIds: [i.dmaId], routeIds: [] });
+    expect((await assignees(i.dmaId, scoped)).available).toBe(true);
+    await expectCode(assignees(other.dmaId, scoped), "NOT_FOUND");
+
+    await env.admin.hierarchy.archiveArea({ id: other.dmaId });
+    await expectCode(assignees(other.dmaId), "NOT_FOUND");
+  });
+});
 
 describe("the sweep raises the jobs a schedule asks for", () => {
   it("raises one daily job in the saver's name, never piles up, records the completed reading and raises the next one", async () => {

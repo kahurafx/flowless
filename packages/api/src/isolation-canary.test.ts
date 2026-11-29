@@ -1151,6 +1151,7 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "metering.handovers.list": () => [{}, { pending: true }],
   "metering.handovers.linkClosing": (b) => [{ handoverId: b.metering.handover, readingId: b.metering.reading }],
   "metering.bulk.schedule": () => [{}],
+  "metering.bulk.assignees": (b) => [{ dmaId: b.gis.dma.id }],
   "communications.messages.list": (b) => [undefined, { campaignId: b.communications.campaign }, { statuses: ["queued"], channels: ["sms"], purposes: ["campaign"], limit: 5 }],
   "communications.messages.get": (b) => [{ messageId: b.communications.message }],
   "communications.wallet.balance": () => [undefined],

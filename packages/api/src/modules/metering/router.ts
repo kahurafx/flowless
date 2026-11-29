@@ -1,9 +1,11 @@
-import { READING_STATUSES } from "@flowless/shared-types";
+import { READING_STATUSES, workLevel } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { procedureEnv } from "../../kernel/action-env";
+import { areasById } from "../../kernel/areas";
 import { accountVisibleTo, servicePointCards, servicePointOf, visibleAccountIds, type Viewer } from "../accounts";
+import { staffCovering } from "../work-orders";
 import { router } from "../../trpc";
 import { bulkDueInputSchema, bulkSchedule } from "./bulk";
 import { disagreementOfAnyReading } from "./disagreement";
@@ -236,8 +238,22 @@ export const meteringRouter = router({
     }),
   }),
 
-  /** M-12: bulk and master meters due for reading by their DMA's schedule. */
+  /** M-12: bulk and master meters due for reading by their DMA's schedule, and who a schedule's jobs can go to. */
   bulk: router({
     schedule: p.meters.input(bulkDueInputSchema.default({})).query(({ ctx, input }) => bulkSchedule(ctx.tx, input.asOf)),
+    /**
+     * Who a DMA's schedule can assign its reading jobs to (user ids; the client names them): exactly Work Orders'
+     * `staffCovering`, which the sweep checks again at each raise. `available` is false, with nobody, while Work Orders
+     * is not licensed in full. A DMA that is not a live one inside the caller's scope is not found.
+     */
+    assignees: p.settings.input(z.object({ dmaId: z.uuid() })).query(async ({ ctx, input }) => {
+      const dma = (await areasById(ctx.tx, [input.dmaId])).get(input.dmaId);
+      const scope = ctx.viewer.scope;
+      if (!dma || dma.level !== "dma" || dma.archivedAt || (scope.kind === "limited" && !scope.areaIds.has(dma.id))) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "DMA not found" });
+      }
+      const available = workLevel(await ctx.entitlements()) === "full";
+      return { available, userIds: available ? await staffCovering(ctx.tx, dma.id) : [] };
+    }),
   }),
 });
