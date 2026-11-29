@@ -617,37 +617,122 @@ export function outcomesFromForm(form: OutcomeForm): FormResult<Partial<Record<R
 
 /* ---------- bulk meter schedules (M-12) ---------- */
 
+/** The API's `BULK_TASK_MODES`: whether reading jobs are raised, besides saying when a reading is due. */
+export const BULK_TASK_MODES = ["off", "one_off", "repeating"] as const;
+export type BulkTaskMode = (typeof BULK_TASK_MODES)[number];
+export const BULK_MODE_LABELS: Record<BulkTaskMode, string> = {
+  off: "Off: no reading jobs",
+  one_off: "One-off: one job on the start date",
+  repeating: "Repeating: a job every few days",
+};
+const DEFAULT_EVERY_DAYS = 30;
+
 export interface ScheduleRow {
   dmaId: string;
   everyDays: string;
   startDate: string;
-  /** Fields this form does not edit yet (the task mode, end date and assignee, M-12), carried through so a save keeps them. */
-  rest?: Record<string, unknown>;
+  mode: BulkTaskMode;
+  /** "" for no end. Used only while repeating, but kept whatever the mode. */
+  endDate: string;
+  /** "" for nobody. Used only while jobs are on, but kept whatever the mode. */
+  assigneeUserId: string;
 }
-export const emptySchedule: ScheduleRow = { dmaId: "", everyDays: "30", startDate: "" };
+export const emptySchedule: ScheduleRow = { dmaId: "", everyDays: String(DEFAULT_EVERY_DAYS), startDate: "", mode: "off", endDate: "", assigneeUserId: "" };
 
+/** The stored value as rows. Versions saved before reading jobs have no mode, end date or assignee. */
 export function schedulesToForm(value: unknown): ScheduleRow[] {
   const list = isObject(value) && Array.isArray(value.schedules) ? value.schedules : [];
   return list.flatMap((s) => {
     if (!isObject(s)) return [];
-    const { dmaId, everyDays, startDate, ...rest } = s;
-    return [{ dmaId: String(dmaId ?? ""), everyDays: String(everyDays ?? ""), startDate: String(startDate ?? ""), ...(Object.keys(rest).length ? { rest } : {}) }];
+    return [
+      {
+        dmaId: String(s.dmaId ?? ""),
+        everyDays: String(s.everyDays ?? ""),
+        startDate: String(s.startDate ?? ""),
+        mode: BULK_TASK_MODES.find((m) => m === s.mode) ?? "off",
+        endDate: String(s.endDate ?? ""),
+        assigneeUserId: String(s.assigneeUserId ?? ""),
+      },
+    ];
   });
 }
 
-export function schedulesFromForm(rows: readonly ScheduleRow[]): FormResult<{ schedules: { dmaId: string; everyDays: number; startDate: string }[] }> {
+export interface StoredSchedule {
+  dmaId: string;
+  everyDays: number;
+  startDate: string;
+  mode: BulkTaskMode;
+  endDate: string | null;
+  assigneeUserId: string | null;
+}
+
+export function schedulesFromForm(rows: readonly ScheduleRow[]): FormResult<{ schedules: StoredSchedule[] }> {
   const problems: string[] = [];
   const seen = new Set<string>();
-  const schedules = rows.map((r, i) => {
-    const n = Number(r.everyDays);
+  const schedules = rows.map((r, i): StoredSchedule => {
+    let everyDays = Number(r.everyDays);
     if (!r.dmaId) problems.push(`Schedule ${i + 1}: choose a DMA`);
     else if (seen.has(r.dmaId)) problems.push(`Schedule ${i + 1}: that DMA already has a schedule`);
     seen.add(r.dmaId);
-    if (!Number.isInteger(n) || n < 1 || n > 366) problems.push(`Schedule ${i + 1}: days between readings, 1 to 366`);
+    if (!Number.isInteger(everyDays) || everyDays < 1 || everyDays > 366) {
+      // A one-off hides the interval (it is ignored), so a bad one there must not block the save.
+      if (r.mode === "one_off") everyDays = DEFAULT_EVERY_DAYS;
+      else problems.push(`Schedule ${i + 1}: days between readings, 1 to 366`);
+    }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.startDate)) problems.push(`Schedule ${i + 1}: choose a start date`);
-    return { ...r.rest, dmaId: r.dmaId, everyDays: n, startDate: r.startDate };
+    if (r.mode === "repeating" && r.endDate !== "" && r.endDate < r.startDate) problems.push(`Schedule ${i + 1}: the end date cannot be before the start date`);
+    return { dmaId: r.dmaId, everyDays, startDate: r.startDate, mode: r.mode, endDate: r.endDate || null, assigneeUserId: r.assigneeUserId || null };
   });
   return problems.length ? { ok: false, problems } : { ok: true, value: { schedules } };
+}
+
+/**
+ * The assignee choice of one schedule: the staff who can be given the DMA's jobs (`eligible`; null when that is not
+ * known), plus the stored assignee when they are not among them, so they are shown and kept rather than dropped. The
+ * warning never blocks a save: the API accepts any assignee and checks when each job is raised.
+ */
+export function assigneeChoice(
+  row: Pick<ScheduleRow, "dmaId" | "mode" | "assigneeUserId">,
+  { jobsAvailable, eligible, people }: { jobsAvailable: boolean; eligible: readonly string[] | null; people: readonly { value: string; label: string }[] },
+): { options: { value: string; label: string }[]; warning: string | null } {
+  const chosen = row.assigneeUserId;
+  const nameFor = (id: string) => people.find((p) => p.value === id)?.label ?? "A colleague";
+  const known = jobsAvailable ? eligible : null;
+  const options = (known ?? []).map((id) => ({ value: id, label: nameFor(id) })).sort((a, b) => a.label.localeCompare(b.label));
+  const outside = chosen !== "" && !options.some((o) => o.value === chosen);
+  if (outside) options.push({ value: chosen, label: known ? `${nameFor(chosen)} (not eligible)` : nameFor(chosen) });
+
+  let warning: string | null = null;
+  if (row.mode !== "off" && jobsAvailable) {
+    if (!row.dmaId) warning = "Choose a DMA to see who can be assigned.";
+    else if (!known) warning = "Who can be assigned in this DMA could not be checked.";
+    else if (outside) warning = `${nameFor(chosen)} cannot be given this DMA's jobs (not a member, does not carry out jobs, or their coverage leaves it out). No job is raised until that changes or you choose someone else.`;
+    else if (known.length === 0) warning = "Nobody who carries out jobs covers this DMA, so no job can be raised.";
+    else if (!chosen) warning = "No assignee: no job is raised, and an exception is opened, until you choose one.";
+  }
+  return { options, warning };
+}
+
+/** Ids as names in a version's summary; without them the line still says whether somebody is assigned. */
+export interface SummaryNames {
+  dma?: (id: string) => string | undefined;
+  person?: (id: string) => string | undefined;
+}
+
+function summarizeSchedules(value: unknown, names: SummaryNames): string {
+  const rows = schedulesToForm(value);
+  if (!rows.length) return "No schedules";
+  const jobs = rows
+    .filter((r) => r.mode !== "off")
+    .map((r) => {
+      const who = r.assigneeUserId ? (names.person?.(r.assigneeUserId) ?? "assigned") : "no assignee";
+      const when =
+        r.mode === "one_off"
+          ? `one job on ${r.startDate}`
+          : `a job ${r.everyDays === "1" ? "daily" : `every ${r.everyDays} days`} from ${r.startDate}${r.endDate ? ` to ${r.endDate}` : ""}`;
+      return `${names.dma?.(r.dmaId) ?? "a DMA"}: ${when}, ${who}`;
+    });
+  return [`${rows.length} DMA schedule${rows.length === 1 ? "" : "s"}`, ...(jobs.length ? jobs : ["no reading jobs"])].join("; ");
 }
 
 /* ---------- assumed consumption per tariff category code (R-02) ---------- */
@@ -690,7 +775,7 @@ export function lossAssumptionStates(value: unknown): { label: string; set: bool
 }
 
 /** A short line for the version history. */
-export function summarizePolicy(key: string, value: unknown): string {
+export function summarizePolicy(key: string, value: unknown, names: SummaryNames = {}): string {
   if (key === POLICY_KEYS.nrwLoss) return lossAssumptionStates(value).map((s) => `${s.label.toLowerCase()}: ${s.set ? s.text.split(":")[0] : "not set"}`).join("; ");
   if (key === POLICY_KEYS.nrwAssumed) {
     const n = assumedToForm(value).length;
@@ -701,10 +786,7 @@ export function summarizePolicy(key: string, value: unknown): string {
     const changed = READING_OUTCOMES.filter((o) => n[o]);
     return changed.length ? `${changed.length} outcome${changed.length === 1 ? "" : "s"} changed from the default` : "Engine defaults";
   }
-  if (key === POLICY_KEYS.meteringBulk) {
-    const n = schedulesToForm(value).length;
-    return n ? `${n} DMA schedule${n === 1 ? "" : "s"}` : "No schedules";
-  }
+  if (key === POLICY_KEYS.meteringBulk) return summarizeSchedules(value, names);
   const spec = POLICY_SPECS[key];
   if (!spec) return "";
   const parts = spec.fields

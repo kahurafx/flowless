@@ -9,10 +9,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  BULK_MODE_LABELS,
+  BULK_TASK_MODES,
   DISPOSITION_LABELS,
   OUTCOME_FIELD_LABELS,
   POLICY_KEYS,
   POLICY_SPECS,
+  assigneeChoice,
   assumedFromForm,
   assumedToForm,
   emptyAssumed,
@@ -140,42 +143,121 @@ export function OutcomesSettingForm({ meta, value, frame }: { meta: SettingMeta;
   );
 }
 
-/** M-12: how often each DMA's bulk meters are read. */
-export function BulkSchedulesForm({ meta, value, frame, dmas }: { meta: SettingMeta; value: unknown; frame: FormFrame; dmas: { value: string; label: string }[] }) {
+/** M-12: when each DMA's bulk meters are due, and the reading jobs raised for them (W-01, W-02). */
+export function BulkSchedulesForm({
+  meta,
+  value,
+  frame,
+  dmas,
+  archivedDmas,
+  people,
+  assignees,
+  jobsAvailable,
+}: {
+  meta: SettingMeta;
+  value: unknown;
+  frame: FormFrame;
+  dmas: { value: string; label: string }[];
+  archivedDmas: { value: string; label: string }[];
+  people: { value: string; label: string }[];
+  /** Per DMA id, who can be given its jobs; null or missing when not known. */
+  assignees: Record<string, string[] | null>;
+  /** Work Orders is licensed in full. */
+  jobsAvailable: boolean;
+}) {
   const draft = useDraft<ScheduleRow[]>(schedulesToForm(value));
   const rows = draft.value;
+  const stored = schedulesToForm(value);
   const set = (i: number, patch: Partial<ScheduleRow>) => draft.set(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
     <SettingShell
       title="Bulk meter schedules"
-      description="How often the bulk meters of each DMA are read, counted in days from a start date. A DMA with no schedule has none."
+      description="When the bulk meters of each DMA are due for reading, and whether a reading job is raised for them. A DMA with no schedule has none."
       meta={meta}
       dirty={draft.dirty}
       build={() => schedulesFromForm(rows)}
       onDiscard={draft.reset}
       {...frame}
     >
+      <div className="grid gap-1 rounded-lg bg-muted p-3 text-sm text-muted-foreground">
+        <p>With reading jobs on, each due meter gets its own job, assigned to the person you choose and due the same day. No new job is raised for a meter while one is open.</p>
+        <p>Jobs are raised in the name of whoever last saved these schedules. Saving without a change makes no new version, so it does not change that name. A change does not reassign or cancel open jobs.</p>
+        {!jobsAvailable && (
+          <p className="text-warning">Reading jobs need the Work Orders module, which this organization does not license, so none are raised. Stored choices are kept, and a schedule&apos;s jobs can be switched off here.</p>
+        )}
+      </div>
       {rows.length === 0 && <p className="text-sm text-muted-foreground">No schedules yet.</p>}
       <div className="grid gap-3">
-        {rows.map((r, i) => (
-          <div key={i} className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
-            <div className="grid min-w-48 flex-1 gap-1.5">
-              <Label htmlFor={`sched-dma-${i}`}>DMA</Label>
-              <FieldSelect id={`sched-dma-${i}`} value={r.dmaId} onChange={(v) => set(i, { dmaId: v })} options={dmas} placeholder="Choose a DMA" />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={`sched-days-${i}`}>Every (days)</Label>
-              <Input id={`sched-days-${i}`} value={r.everyDays} onChange={(e) => set(i, { everyDays: e.target.value })} inputMode="numeric" className="w-24" />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={`sched-start-${i}`}>From</Label>
-              <Input id={`sched-start-${i}`} type="date" value={r.startDate} onChange={(e) => set(i, { startDate: e.target.value })} className="w-auto" />
-            </div>
-            <Button type="button" variant="ghost" size="icon" aria-label={`Remove schedule ${i + 1}`} onClick={() => draft.set(rows.filter((_, j) => j !== i))}>
-              <Trash2Icon />
-            </Button>
-          </div>
-        ))}
+        {rows.map((r, i) => {
+          const choice = assigneeChoice(r, { jobsAvailable, eligible: assignees[r.dmaId] ?? null, people });
+          // Without Work Orders jobs can only be switched off, or back to what is stored.
+          const storedMode = stored.find((s) => s.dmaId === r.dmaId)?.mode;
+          const modes = BULK_TASK_MODES.filter((m) => jobsAvailable || m === "off" || m === r.mode || m === storedMode);
+          return (
+            <fieldset key={i} className="grid gap-3 rounded-lg border p-3">
+              <legend className="sr-only">Schedule {i + 1}</legend>
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="grid min-w-48 flex-1 gap-1.5">
+                  <Label htmlFor={`sched-dma-${i}`}>DMA</Label>
+                  <FieldSelect id={`sched-dma-${i}`} value={r.dmaId} onChange={(v) => set(i, { dmaId: v })} options={[...dmas, ...archivedDmas.filter((d) => d.value === r.dmaId)]} placeholder="Choose a DMA" />
+                </div>
+                <div className="grid min-w-56 flex-1 gap-1.5">
+                  <Label htmlFor={`sched-mode-${i}`}>Reading jobs</Label>
+                  <FieldSelect
+                    id={`sched-mode-${i}`}
+                    value={r.mode}
+                    onChange={(v) => set(i, { mode: BULK_TASK_MODES.find((m) => m === v) ?? "off" })}
+                    options={modes.map((m) => ({ value: m, label: BULK_MODE_LABELS[m] }))}
+                    placeholder="Choose"
+                  />
+                </div>
+                <Button type="button" variant="ghost" size="icon" aria-label={`Remove schedule ${i + 1}`} onClick={() => draft.set(rows.filter((_, j) => j !== i))}>
+                  <Trash2Icon />
+                </Button>
+              </div>
+              <div className="flex flex-wrap items-start gap-3">
+                {r.mode !== "one_off" && (
+                  <div className="grid gap-1.5">
+                    <Label htmlFor={`sched-days-${i}`}>Every (days)</Label>
+                    <Input id={`sched-days-${i}`} value={r.everyDays} onChange={(e) => set(i, { everyDays: e.target.value })} inputMode="numeric" className="w-24" aria-describedby={`sched-days-hint-${i}`} />
+                    <span id={`sched-days-hint-${i}`} className="text-xs text-muted-foreground">
+                      1 = daily
+                    </span>
+                  </div>
+                )}
+                <div className="grid gap-1.5">
+                  <Label htmlFor={`sched-start-${i}`}>{r.mode === "one_off" ? "On" : "From"}</Label>
+                  <Input id={`sched-start-${i}`} type="date" value={r.startDate} onChange={(e) => set(i, { startDate: e.target.value })} className="w-auto" />
+                </div>
+                {r.mode === "repeating" && (
+                  <div className="grid gap-1.5">
+                    <Label htmlFor={`sched-end-${i}`}>Until (optional)</Label>
+                    <Input id={`sched-end-${i}`} type="date" min={r.startDate || undefined} value={r.endDate} onChange={(e) => set(i, { endDate: e.target.value })} className="w-auto" />
+                  </div>
+                )}
+                {r.mode !== "off" && (
+                  <div className="grid min-w-48 flex-1 gap-1.5">
+                    <Label htmlFor={`sched-who-${i}`}>Assign jobs to</Label>
+                    <FieldSelect
+                      id={`sched-who-${i}`}
+                      value={r.assigneeUserId}
+                      onChange={(v) => set(i, { assigneeUserId: v })}
+                      options={choice.options}
+                      placeholder="Nobody"
+                      none="Nobody"
+                      disabled={!jobsAvailable}
+                    />
+                  </div>
+                )}
+              </div>
+              {choice.warning && (
+                <p role="status" className="text-xs text-warning">
+                  {choice.warning}
+                </p>
+              )}
+            </fieldset>
+          );
+        })}
       </div>
       <div>
         <Button type="button" variant="outline" onClick={() => draft.set([...rows, emptySchedule])}>

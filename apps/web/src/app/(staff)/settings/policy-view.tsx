@@ -21,7 +21,7 @@ async function Settings({ area }: { area: "billing" | "metering" | "payments" | 
         const formKey = `${key}@${s.latestVersion}`;
         if (key === POLICY_KEYS.meteringOutcomes) return <OutcomesSettingForm key={formKey} meta={metaOf(s)} value={s.value} frame={frame} />;
         if (key === POLICY_KEYS.portalComplaints) return <ComplaintsSettingForm key={formKey} meta={metaOf(s)} value={s.value} frame={frame} />;
-        if (key === POLICY_KEYS.meteringBulk) return <BulkSchedulesForm key={formKey} meta={metaOf(s)} value={s.value} frame={frame} dmas={data.dmas} />;
+        if (key === POLICY_KEYS.meteringBulk) return <BulkSchedulesForm key={formKey} meta={metaOf(s)} value={s.value} frame={frame} dmas={data.dmas} archivedDmas={data.archivedDmas} people={data.people} assignees={data.assignees} jobsAvailable={data.jobsAvailable} />;
         return <PolicySettingForm key={formKey} settingKey={key} meta={metaOf(s)} value={s.value} frame={frame} invoiceTypes={data.invoiceTypes} />;
       })}
     </div>

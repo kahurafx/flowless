@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { POLICY_KEYS, POLICY_SPECS, triggersSpecFor, triggersValueFor, outcomesFromForm, outcomesToForm, schedulesFromForm, schedulesToForm, summarizePolicy, valueFromForm, valueToForm } from "./policy-settings";
+import { assigneeChoice, emptySchedule, POLICY_KEYS, POLICY_SPECS, triggersSpecFor, triggersValueFor, outcomesFromForm, outcomesToForm, schedulesFromForm, schedulesToForm, summarizePolicy, valueFromForm, valueToForm } from "./policy-settings";
 
 // The defaults the API registers (packages/api/src/modules/billing and metering settings).
 const DEFAULTS: Record<string, unknown> = {
@@ -124,16 +124,70 @@ describe("policy settings forms", () => {
     expect(outcomesFromForm(outcomesToForm({}))).toEqual({ ok: true, value: {} });
   });
 
-  it("bulk schedules check the DMA, days and date, one schedule per DMA", () => {
-    const rows = schedulesToForm({ schedules: [{ dmaId: "a", everyDays: 30, startDate: "2026-01-01" }] });
-    expect(schedulesFromForm(rows)).toEqual({ ok: true, value: { schedules: [{ dmaId: "a", everyDays: 30, startDate: "2026-01-01" }] } });
-    expect(schedulesFromForm([...rows, { dmaId: "a", everyDays: "0", startDate: "" }]).ok).toBe(false);
+  it("bulk schedules check the DMA, days, date and end date, one schedule per DMA", () => {
+    const row = { ...emptySchedule, dmaId: "a", startDate: "2026-01-10" };
+    expect(schedulesFromForm([row])).toEqual({ ok: true, value: { schedules: [{ dmaId: "a", everyDays: 30, startDate: "2026-01-10", mode: "off", endDate: null, assigneeUserId: null }] } });
+    expect(schedulesFromForm([row, { ...row, everyDays: "0", startDate: "" }]).ok).toBe(false);
+    expect(schedulesFromForm([{ ...row, everyDays: "367" }]).ok).toBe(false);
+    expect(schedulesFromForm([{ ...row, mode: "repeating", endDate: "2026-01-09" }])).toEqual({ ok: false, problems: ["Schedule 1: the end date cannot be before the start date"] });
+    expect(schedulesFromForm([{ ...row, mode: "repeating", endDate: "2026-01-10" }]).ok).toBe(true);
+    // Only a repeating schedule uses the end date, so elsewhere it is kept and not checked.
+    expect(schedulesFromForm([{ ...row, mode: "off", endDate: "2026-01-09" }]).ok).toBe(true);
   });
 
-  it("saving the bulk schedules form keeps the task mode, end date and assignee it does not edit", () => {
-    const stored = { schedules: [{ dmaId: "a", everyDays: 1, startDate: "2026-01-01", mode: "repeating", endDate: "2026-03-01", assigneeUserId: "u" }] };
+  it("bulk schedules: a one-off needs no interval, and no assignee is allowed", () => {
+    const got = schedulesFromForm([{ ...emptySchedule, dmaId: "a", startDate: "2026-01-10", mode: "one_off", everyDays: "" }]);
+    expect(got).toMatchObject({ ok: true, value: { schedules: [{ everyDays: 30, mode: "one_off", assigneeUserId: null }] } });
+  });
+
+  it("bulk schedules round-trip: an untouched form sends what is stored, and switching jobs off loses nothing", () => {
+    const stored = {
+      schedules: [
+        { dmaId: "a", everyDays: 1, startDate: "2026-01-01", mode: "repeating", endDate: "2026-03-01", assigneeUserId: "u" },
+        { dmaId: "b", everyDays: 7, startDate: "2026-02-01", mode: "one_off", endDate: null, assigneeUserId: null },
+      ],
+    };
     const rows = schedulesToForm(stored);
-    expect(schedulesFromForm(rows.map((r) => ({ ...r, everyDays: "2" })))).toEqual({ ok: true, value: { schedules: [{ ...stored.schedules[0], everyDays: 2 }] } });
+    expect(schedulesFromForm(rows)).toEqual({ ok: true, value: stored });
+    expect(schedulesFromForm(rows.map((r) => ({ ...r, mode: "off" as const })))).toEqual({ ok: true, value: { schedules: stored.schedules.map((s) => ({ ...s, mode: "off" })) } });
+    // A version saved before reading jobs.
+    expect(schedulesToForm({ schedules: [{ dmaId: "a", everyDays: 30, startDate: "2026-01-01" }] })[0]).toMatchObject({ mode: "off", endDate: "", assigneeUserId: "" });
+  });
+
+  it("offers the DMA's eligible staff and keeps a stored assignee who is not among them", () => {
+    const people = [
+      { value: "u1", label: "Wanjiru" },
+      { value: "u2", label: "Achieng" },
+      { value: "u3", label: "Baraka" },
+    ];
+    const row = { dmaId: "a", mode: "repeating" as const, assigneeUserId: "u3" };
+    const ok = { jobsAvailable: true, eligible: ["u1", "u2"], people };
+    const outside = assigneeChoice(row, ok);
+    expect(outside.options).toEqual([
+      { value: "u2", label: "Achieng" },
+      { value: "u1", label: "Wanjiru" },
+      { value: "u3", label: "Baraka (not eligible)" },
+    ]);
+    expect(outside.warning).toContain("Baraka cannot be given");
+    expect(assigneeChoice({ ...row, assigneeUserId: "u1" }, ok).warning).toBeNull();
+    expect(assigneeChoice({ ...row, assigneeUserId: "" }, ok).warning).toContain("No assignee");
+    expect(assigneeChoice({ ...row, mode: "off", assigneeUserId: "" }, ok).warning).toBeNull();
+    expect(assigneeChoice({ ...row, assigneeUserId: "" }, { ...ok, eligible: [] }).warning).toContain("Nobody");
+    // Unknown eligibility, or no Work Orders: the stored person is shown under their name, with no verdict on them.
+    expect(assigneeChoice(row, { ...ok, eligible: null })).toMatchObject({ options: [{ value: "u3", label: "Baraka" }], warning: expect.stringContaining("could not be checked") });
+    expect(assigneeChoice(row, { ...ok, jobsAvailable: false })).toEqual({ options: [{ value: "u3", label: "Baraka" }], warning: null });
+  });
+
+  it("shows mode and assignee changes in the bulk schedules' version line", () => {
+    const names = { dma: (id: string) => ({ a: "Kahawa West", b: "Githurai" })[id], person: (id: string) => ({ u1: "Baraka", u2: "Achieng" })[id] };
+    const entry = { dmaId: "a", everyDays: 1, startDate: "2026-01-01", mode: "repeating", endDate: null, assigneeUserId: "u1" };
+    const line = (schedules: unknown[]) => summarizePolicy(POLICY_KEYS.meteringBulk, { schedules }, names);
+    expect(line([entry])).toBe("1 DMA schedule; Kahawa West: a job daily from 2026-01-01, Baraka");
+    expect(line([{ ...entry, assigneeUserId: "u2" }])).toContain("Achieng");
+    expect(line([{ ...entry, mode: "off" }])).toBe("1 DMA schedule; no reading jobs");
+    expect(line([entry, { ...entry, dmaId: "b", mode: "one_off", assigneeUserId: null }])).toContain("Githurai: one job on 2026-01-01, no assignee");
+    expect(summarizePolicy(POLICY_KEYS.meteringBulk, { schedules: [entry] })).toContain("a DMA: a job daily from 2026-01-01, assigned");
+    expect(summarizePolicy(POLICY_KEYS.meteringBulk, {})).toBe("No schedules");
   });
 
   it("summarises a version in a line", () => {
