@@ -13,7 +13,7 @@ describe("every item has a group (wayfinding)", () => {
   it("names a known group, and a section only inside Settings", () => {
     const all = navFor(MODULE_KEYS, ["accounts:read"]); // shape check below uses the full list
     const items = itemsFor("owner");
-    expect(items).toHaveLength(81);
+    expect(items).toHaveLength(82);
     const ids = new Set(NAV_GROUPS.map((g) => g.id));
     for (const item of items) {
       expect(ids.has(item.group), item.href).toBe(true);
@@ -34,8 +34,8 @@ describe("every item has a group (wayfinding)", () => {
 describe("groupedNav per default role, every module licensed (K-03, K-04, NF-32)", () => {
   // role -> [visible items, groups that render, of which drill-down]
   const table: Record<string, [number, number, number]> = {
-    owner: [81, 16, 12],
-    admin: [81, 16, 12],
+    owner: [82, 16, 12],
+    admin: [82, 16, 12],
     manager: [67, 15, 11],
     accountant: [43, 13, 8],
     clerk: [34, 11, 7],
@@ -106,7 +106,7 @@ describe("the Settings panel sub-headings", () => {
     const by = Object.fromEntries((settings?.sections ?? []).map((s) => [s.id, s.items.map((i) => i.href)]));
     expect(by.organization).toEqual(["/settings/organization", "/settings/areas"]);
     expect(by.access).toEqual(["/settings/team", "/settings/audit", "/settings/support"]);
-    expect(by.modules).toHaveLength(12);
+    expect(by.modules).toHaveLength(13);
     expect(by.modules).toContain("/settings/payments/providers");
     expect(settings?.sections.flatMap((s) => s.items)).toHaveLength(settings?.items.length ?? -1);
   });

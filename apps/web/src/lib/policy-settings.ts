@@ -1,6 +1,7 @@
 import { DISPOSITIONS, READING_OUTCOMES, billReadySendsFor, type Disposition, type ReadingOutcome } from "@flowless/shared-types";
 import { amountText, parseAmount } from "./money-input";
 import type { FormResult } from "./account-settings";
+import { noticesToForm, summarizeNotices } from "./work-order-notices";
 
 /*
  * The Billing and Metering configuration settings (K-10, NF-32) as data-driven forms. Each
@@ -46,6 +47,7 @@ export const POLICY_KEYS = {
   nrwLoss: "nrw.lossAssumptions",
   nrwWindows: "nrw.windows",
   nrwSchedule: "nrw.schedule",
+  workOrdersNotifications: "work-orders.notifications",
 } as const;
 export const POLICY_KEY_LIST: readonly string[] = Object.values(POLICY_KEYS);
 export const BILLING_KEYS = [POLICY_KEYS.billingPolicy, POLICY_KEYS.billingCycle, POLICY_KEYS.billingReview, POLICY_KEYS.billingFinalBill, POLICY_KEYS.billingCorrections, POLICY_KEYS.revenueProtection] as const;
@@ -60,6 +62,9 @@ export const PORTAL_KEYS = [POLICY_KEYS.portalReadingDispute, POLICY_KEYS.portal
 
 /** The NRW settings page (R-01, R-02). */
 export const NRW_KEYS = [POLICY_KEYS.nrwAssumed, POLICY_KEYS.nrwCoverage, POLICY_KEYS.nrwLoss, POLICY_KEYS.nrwWindows, POLICY_KEYS.nrwSchedule] as const;
+
+/** The Work orders settings page (W-02, K-07, N-07). */
+export const WORK_ORDERS_KEYS = [POLICY_KEYS.workOrdersNotifications] as const;
 
 /** The Inventory settings page (I-01, I-03, I-05). */
 export const INVENTORY_KEYS = [POLICY_KEYS.inventoryValuation, POLICY_KEYS.inventoryConsistency, POLICY_KEYS.inventoryMaterialCharging] as const;
@@ -787,6 +792,7 @@ export function summarizePolicy(key: string, value: unknown, names: SummaryNames
     return changed.length ? `${changed.length} outcome${changed.length === 1 ? "" : "s"} changed from the default` : "Engine defaults";
   }
   if (key === POLICY_KEYS.meteringBulk) return summarizeSchedules(value, names);
+  if (key === POLICY_KEYS.workOrdersNotifications) return summarizeNotices(noticesToForm(value));
   const spec = POLICY_SPECS[key];
   if (!spec) return "";
   const parts = spec.fields
