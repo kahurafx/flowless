@@ -7,6 +7,7 @@ import { activeProvider, loadCredentials } from "./credentials";
 import { adapterFor, getHttp } from "./providers";
 import { retryDelayMinutes, type DeliverySetting } from "./settings";
 import { dueReminderFee } from "./fees";
+import { raiseStaffSms, resolveStaffSms, STAFF_RECIPIENT } from "./staff";
 import { checkLowBalance } from "./wallet";
 import { failMessage, moveMessage, patchMessage, queueFallback, type MessageRow } from "./store";
 
@@ -58,7 +59,9 @@ export async function deliverOne(tx: Transaction, organizationId: string, messag
   const [out] = await tx.select({ id: optOut.id }).from(optOut).where(and(eq(optOut.channel, row.channel), eq(optOut.address, row.recipient), isNull(optOut.liftedAt)));
   if (out) {
     await moveMessage(tx, organizationId, row, "failed", { lastError: "Recipient opted out", nextAttemptAt: null });
-    await queueFallback(tx, organizationId, { subjectType: row.subjectType, subjectRef: row.subjectRef, purpose: row.purpose, accountId: row.accountId, messageId: row.id, reason: "opted_out", route: "portal", detail: "Opted out after the message was queued" });
+    const detail = "Opted out after the message was queued";
+    if (row.recipientUserId) await raiseStaffSms(tx, organizationId, row.recipientUserId, "opted_out", detail);
+    else await queueFallback(tx, organizationId, { subjectType: row.subjectType, subjectRef: row.subjectRef, purpose: row.purpose, accountId: row.accountId, messageId: row.id, reason: "opted_out", route: "portal", detail });
     return "opted_out";
   }
 
@@ -115,13 +118,14 @@ export async function deliverOne(tx: Transaction, organizationId: string, messag
   if (cost > 0n) {
     await tx
       .insert(walletLedger)
-      .values({ organizationId, kind: "charge", amount: -cost, currency, messageId: row.id, note: `SMS to ${row.recipient}` })
+      .values({ organizationId, kind: "charge", amount: -cost, currency, messageId: row.id, note: `SMS to ${row.recipientUserId ? STAFF_RECIPIENT : row.recipient}` })
       .onConflictDoNothing();
   }
   await dueReminderFee(tx, organizationId, submitted, "on_submit");
   await checkLowBalance(tx, organizationId);
   await resolveByDedupeKey(tx, holdKey("provider"), "A message was sent");
   await resolveByDedupeKey(tx, holdKey("wallet"), "A message was sent");
+  if (row.recipientUserId) await resolveStaffSms(tx, row.recipientUserId, "submitted");
   return "submitted";
 }
 
@@ -144,6 +148,7 @@ export async function applyReceipt(
   if (input.outcome === "delivered") {
     const delivered = await moveMessage(tx, organizationId, row, "delivered", { deliveredAt: new Date(), lastError: null });
     if (delivered) await dueReminderFee(tx, organizationId, delivered, "confirmed_delivery");
+    if (delivered?.recipientUserId) await resolveStaffSms(tx, delivered.recipientUserId, "delivered");
     return "moved";
   }
   if (input.outcome === "failed") {

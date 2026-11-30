@@ -4,6 +4,7 @@ import { canMoveMessage, type FallbackReason, type FallbackRoute, type MessagePu
 import { and, eq } from "drizzle-orm";
 import { raiseException } from "../../kernel/exception-store";
 import { messageFallbackQueued, messageStateChanged } from "./events";
+import { raiseStaffSms, redactNumber } from "./staff";
 
 /** Writes shared by the consumer, the delivery job and the receipt job: the state machine's one door, the fallback queue and the failure exception. */
 
@@ -98,10 +99,15 @@ export const failureKey = (messageId: string) => `communications.failed:${messag
 /**
  * A message that will not be delivered (N-02, N-03, NF-24): `failed`, listed in the fallback
  * queue with the reason, and a visible exception with an age (owner assigned from the queue).
+ * A staff message gets the member's exception instead and no fallback entry.
  */
 export async function failMessage(tx: Transaction, organizationId: string, row: MessageRow, reason: string, patch: DeliveryPatch = {}): Promise<MessageRow | null> {
   const failed = await moveMessage(tx, organizationId, row, "failed", { ...patch, lastError: reason.slice(0, 500), nextAttemptAt: null });
   if (!failed) return null;
+  if (row.recipientUserId) {
+    await raiseStaffSms(tx, organizationId, row.recipientUserId, "delivery_failed", redactNumber(reason, row.recipient));
+    return failed;
+  }
   await queueFallback(tx, organizationId, {
     subjectType: row.subjectType,
     subjectRef: row.subjectRef,

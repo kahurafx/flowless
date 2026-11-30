@@ -4,6 +4,7 @@ import { MESSAGE_CHANNELS, MESSAGE_PURPOSES, MESSAGE_STATES } from "@flowless/sh
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+import { redactNumber, STAFF_RECIPIENT } from "./staff";
 
 /** The module's row finders and DTOs (docs/build-plan.md, Code layout). */
 
@@ -15,9 +16,15 @@ export const listMessagesInput = z.object({
   limit: z.number().int().min(1).max(200).default(50),
 });
 
+/** A staff member's own number is not shown to whoever may read messages: only who it was for. */
+function hideStaffNumber<R extends { recipientUserId: string | null; recipient: string; lastError: string | null }>(row: R): R {
+  if (!row.recipientUserId) return row;
+  return { ...row, recipient: STAFF_RECIPIENT, lastError: row.lastError && redactNumber(row.lastError, row.recipient) };
+}
+
 /** Newest first. The rendered body is omitted from lists. */
 export async function listMessages(tx: Transaction, input: z.infer<typeof listMessagesInput>) {
-  return tx
+  const rows = await tx
     .select({
       id: message.id,
       channel: message.channel,
@@ -26,6 +33,7 @@ export async function listMessages(tx: Transaction, input: z.infer<typeof listMe
       subjectRef: message.subjectRef,
       campaignId: message.campaignId,
       accountId: message.accountId,
+      recipientUserId: message.recipientUserId,
       recipient: message.recipient,
       templateKey: message.templateKey,
       language: message.language,
@@ -50,6 +58,7 @@ export async function listMessages(tx: Transaction, input: z.infer<typeof listMe
     )
     .orderBy(desc(message.createdAt), desc(message.id))
     .limit(input.limit);
+  return rows.map(hideStaffNumber);
 }
 
 /** N-05: the wallet balance per currency, summed from the ledger on every read (never stored). */
@@ -71,5 +80,8 @@ export async function getMessage(tx: Transaction, messageId: string) {
     .from(providerReceipt)
     .where(eq(providerReceipt.messageId, messageId))
     .orderBy(providerReceipt.receivedAt, providerReceipt.id);
-  return { message: row, receipts };
+  return {
+    message: hideStaffNumber(row),
+    receipts: row.recipientUserId ? receipts.map((r) => ({ ...r, detail: r.detail && redactNumber(r.detail, row.recipient) })) : receipts,
+  };
 }

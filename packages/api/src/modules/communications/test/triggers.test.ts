@@ -117,6 +117,8 @@ describe("template management (N-07)", () => {
       "portal.reading_corrected:sw",
       "portal.reading_received:en",
       "portal.reading_received:sw",
+      "work_orders.assigned:en",
+      "work_orders.assigned:sw",
     ]);
     expect(await caller.communications.templates.seedDefaults()).toEqual({ created: 0 });
 

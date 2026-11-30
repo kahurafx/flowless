@@ -113,7 +113,7 @@ describe("delivery pipeline (N-01 to N-05)", () => {
   it("never submits a placeholder or missing number: it goes to the fallback queue with a reason (N-04)", async () => {
     const a = await ask({ phone: "0777777777", key: "ph-1" });
     const b = await ask({ phone: "254000000000", key: "ph-2" });
-    const c = await ask({ userId: "11111111-1111-4111-8111-111111111111", key: "ph-3" });
+    const c = await ask({ phone: "  ", key: "ph-3" });
     const d = await ask({ phone: "12", key: "ph-4" });
     await run();
     expect(fakeSms.sent).toHaveLength(0);

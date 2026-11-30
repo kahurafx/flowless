@@ -24,16 +24,36 @@ export interface CatalogEntry {
   /** Field name -> sample value used by previews. */
   placeholders: Record<string, string>;
   defaults: Record<(typeof TEMPLATE_LANGUAGES)[number], string>;
+  /**
+   * The default text is sent while the organization has saved none, so a new notice works for
+   * organizations that seeded their templates before it existed. Staff notices only: what a
+   * customer is sent stays the organization's choice.
+   */
+  builtIn?: boolean;
 }
 
 export const BILL_TEMPLATE = "billing.invoice_issued";
 export const RECEIPT_TEMPLATE = "payments.receipt";
 export const READING_REMINDER_TEMPLATE = "metering.reading_reminder";
 
+/** A job was given to a staff member (W-02). Sent by Work Orders through `notify()`. */
+export const JOB_ASSIGNED_TEMPLATE = "work_orders.assigned";
+
 /** The customer portal's one-time sign-in code (Phase 9). Sent by the portal through `notify()`; Communications only renders and delivers it. */
 export const PORTAL_OTP_TEMPLATE = "portal.otp";
 
 export const CATALOG: readonly CatalogEntry[] = [
+  {
+    key: JOB_ASSIGNED_TEMPLATE,
+    label: "Staff: job assigned",
+    purpose: "alert",
+    builtIn: true,
+    placeholders: { code: "WO-000123", title: "Repair leak on Kahawa Road" },
+    defaults: {
+      en: "Job {{code}} is assigned to you: {{title}}",
+      sw: "Umepewa kazi {{code}}: {{title}}",
+    },
+  },
   {
     key: PORTAL_OTP_TEMPLATE,
     label: "Portal sign-in code",
