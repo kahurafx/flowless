@@ -33,5 +33,5 @@ export async function readJobMeter(reads: JobMeterReads, job: { servicePointId: 
 export function jobDialProblem(meter: JobMeter, text: string): string | null {
   const dial = text.trim();
   if (!/^\d+$/.test(dial) || Number(dial) < 10 ** meter.dialDigits) return null;
-  return `Meter ${meter.serial} has a ${meter.dialDigits}-digit dial, so it cannot show ${dial}.`;
+  return `The dial of meter ${meter.serial} has ${meter.dialDigits} digits, so it cannot show ${dial}.`;
 }

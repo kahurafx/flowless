@@ -36,7 +36,7 @@ describe("jobDialProblem (M-12)", () => {
   it("refuses only a value the dial cannot show", () => {
     expect(jobDialProblem(meter, "99999")).toBeNull();
     expect(jobDialProblem(meter, "0099999")).toBeNull();
-    expect(jobDialProblem(meter, " 100000 ")).toBe("Meter BULK-1 has a 5-digit dial, so it cannot show 100000.");
+    expect(jobDialProblem(meter, " 100000 ")).toBe("The dial of meter BULK-1 has 5 digits, so it cannot show 100000.");
   });
 
   it("leaves text that is not whole digits to the form", () => {

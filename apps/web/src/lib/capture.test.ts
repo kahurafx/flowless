@@ -43,7 +43,7 @@ describe("completion data (W-03)", () => {
   it("refuses a dial the job's meter cannot show, when the meter is known (M-12)", () => {
     const meter = { serial: "BULK-1", dialDigits: 5 };
     expect(captureProblem(BULK, { dial: "100000" }, meter)).toBe(
-      "Meter BULK-1 has a 5-digit dial, so it cannot show 100000. Check the number and the meter's serial. If the meter has been changed, reload this page.",
+      "The dial of meter BULK-1 has 5 digits, so it cannot show 100000. Check the number and the meter's serial. If the meter has been changed, reload this page.",
     );
     expect(captureProblem(BULK, { dial: "099999" }, meter)).toBeNull();
     expect(captureProblem(BULK, { dial: "100000" }, null)).toBeNull();

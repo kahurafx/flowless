@@ -99,7 +99,7 @@ describe("bulk meter reading capture (M-12)", () => {
 
   it("refuses a dial the job's cached meter cannot show, unless the person says the meter was changed (M-12)", () => {
     const meter = { serial: "BULK-1", dialDigits: 5 };
-    expect(captureProblem(bulk, { dial: "100000" }, null, meter)).toBe("Dial reading: Meter BULK-1 has a 5-digit dial, so it cannot show 100000.");
+    expect(captureProblem(bulk, { dial: "100000" }, null, meter)).toBe("Dial reading: The dial of meter BULK-1 has 5 digits, so it cannot show 100000.");
     expect(captureProblem(bulk, { dial: "099999" }, null, meter)).toBeNull();
     // Nothing cached (never online, no meters:read, no Metering): any dial, as before.
     expect(captureProblem(bulk, { dial: "100000" }, null, undefined)).toBeNull();
