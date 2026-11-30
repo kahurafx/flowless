@@ -11,7 +11,8 @@ import { defaultWindow, recomputeOnDocumentIssued } from "../index";
 import { FEB, setupNrwEnv, type NrwEnv } from "./test-support";
 
 // B-10, B-14 and R-01: an ordinary invoice that changes the units of a window already computed (an actual bill truing up
-// estimates, a month billed late) reaches the water balance through the outbox and a grouped, delayed job. No manual recompute.
+// estimates, a month billed late, a bill of the latest or current month) reaches the water balance through the outbox and a
+// grouped, delayed job. No manual recompute.
 
 let env: NrwEnv;
 beforeAll(async () => {
@@ -72,7 +73,7 @@ async function estimateThenActual() {
   return dma;
 }
 
-describe("an ordinary invoice reaches an older window (B-10, B-14, R-01)", () => {
+describe("an ordinary invoice reaches a computed window (B-10, B-14, R-01)", () => {
   it("by_period: the estimated units drop and the actual bill's share of the window replaces them", async () => {
     const dma = await estimateThenActual();
     // 30 units over 59 days, 28 of them in February.
@@ -146,27 +147,45 @@ describe("an ordinary invoice reaches an older window (B-10, B-14, R-01)", () =>
     expect(await overdue()).toEqual(raised);
   });
 
-  it("queues nothing for a single-month bill of the latest or the current month, and queues for one spanning both", async () => {
+  it("a single-month bill of the latest or the current month updates its computed window, with no later pass or manual run", async () => {
     const dma = await env.newDma("Current");
     const { timeZone } = await withTenant(env.t.app, env.orgA, async (tx) => (await readSetting(tx, regionalSetting)).value);
     const today = todayIn(timeZone);
     const last = defaultWindow(today, null);
+    const current = { from: `${today.slice(0, 7)}-01`, to: today };
     const previous = last.from.slice(0, 7);
     const beforeThat = defaultWindow(last.from, null).from.slice(0, 7);
     const month = today.slice(0, 7);
-    const [a, b, c] = [await env.newAccount(dma), await env.newAccount(dma), await env.newAccount(dma)];
+    const [a, b] = [await env.newAccount(dma), await env.newAccount(dma)];
+    // The latest window is computed before its bill arrives: stale for good if that was its last daily pass.
     await compute(dma, last);
-    await compute(dma, { from: `${month}-01`, to: today });
+    await compute(dma, current);
+    const billed = async (window: typeof last) => (await env.admin.nrw.balance.list(window)).find((r) => r.dmaId === dma)!.billedMeteredActual;
+    const one = (window: typeof last) => [{ key: expect.stringContaining(`:${window.from}:${window.to}`), status: "queued", delayed: true, on_the_hour: true }];
 
     await issue(a, { period: previous, reading: { dial: 110 }, readings: baseline(beforeThat) });
+    await settle();
+    expect(await queued()).toMatchObject(one(last));
+    await endTheHour();
+    expect([await runs(dma, last), await runs(dma, current)]).toEqual([2, 1]);
+    expect(await billed(last)).toBe("10.000");
+
+    await env.t.admin.execute(sql`delete from kernel.job where idempotency_key like 'nrw.recompute:%'`);
     await issue(b, { period: month, reading: { dial: 110 }, readings: baseline(previous) });
     await settle();
-    expect(await queued()).toEqual([]);
+    expect(await queued()).toMatchObject(one(current));
+    await endTheHour();
+    expect([await runs(dma, last), await runs(dma, current)]).toEqual([2, 2]);
+    expect(await billed(current)).toBe("10.000");
+  });
 
-    // The same windows, a bill read two months after the last one: both are reached.
-    await issue(c, { period: month, reading: { dial: 110 }, readings: baseline(beforeThat) });
+  it("queues nothing for a bill that overlaps no computed window", async () => {
+    const dma = await dmaWithInlet("Elsewhere in time");
+    await compute(dma);
+    // No test in this file computes a window in 2024.
+    await issue(await env.newAccount(dma), { period: "2024-06", reading: { dial: 110 }, readings: baseline("2024-05") });
     await settle();
-    expect((await queued()).length).toBeGreaterThanOrEqual(2);
+    expect(await queued()).toEqual([]);
   });
 
   it("queues nothing when the events are replayed", async () => {

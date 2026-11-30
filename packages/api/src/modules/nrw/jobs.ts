@@ -25,7 +25,7 @@ export const computeJob = defineJob({
     day: z.iso.date(),
     compute: z.boolean().default(true),
     /**
-     * Recompute exactly this window (queued when a Billing document reaches a window already computed); the default window
+     * Recompute exactly this window (queued when a Billing document overlaps a window already computed); the default window
      * otherwise. DMAs: those named; with `computedDmas` those that have a run in exactly this window when the job RUNS, and today
      * is then taken at run time too (the grouped hourly job, whose payload later events do not update); with neither, every DMA.
      */

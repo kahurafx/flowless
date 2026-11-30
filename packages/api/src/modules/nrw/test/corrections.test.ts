@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { drainOutbox } from "../../../kernel/events";
 import { runJobs } from "../../../kernel/jobs";
 import { consumers, jobs } from "../../../wiring";
@@ -14,6 +14,8 @@ beforeAll(async () => {
   env = await setupNrwEnv();
 });
 afterAll(() => env?.t.stop());
+// Ordinary bills queue grouped jobs due at the end of the hour: one left by an earlier test must not run inside a later one.
+beforeEach(() => env.t.admin.execute(sql`delete from kernel.job where idempotency_key like 'nrw.recompute:hour:%'`));
 
 const settle = async () => {
   await drainOutbox(env.t.app, consumers);
