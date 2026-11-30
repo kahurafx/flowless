@@ -81,10 +81,10 @@ export const nrwWindowsSetting = defineSetting({
 });
 
 /**
- * When the worker computes balances (R-01): `monthly` computes the previous window once, from `dayOfMonth`; `on_new_readings` re-evaluates
- * every day and a new balance is stored only when the inputs changed (a new bulk reading, bill or setting), so each reading cycle gives
- * one; `off` computes nothing by itself (a person can still run it). The exception checks (overdue bulk reading, no bulk meter) run
- * every day whatever the mode.
+ * When the worker computes balances (R-01): `monthly` re-evaluates the latest window every day from `dayOfMonth`; `on_new_readings`
+ * every day of the month. In both a new balance is stored only when the inputs changed (a new bulk reading, bill or setting). `off`
+ * computes nothing on a schedule (a person can still run it, and Billing's documents still recompute windows already computed,
+ * `recompute.ts`). The exception checks (overdue bulk reading, no bulk meter) run every day whatever the mode.
  */
 export const NRW_SCHEDULE_MODES = ["off", "monthly", "on_new_readings"] as const;
 export const nrwScheduleSchema = z.object({
