@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { Gauge, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, CloudOff, GitPullRequest, RefreshCw } from "lucide-react-native";
+import { Bell, Gauge, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, CloudOff, GitPullRequest, RefreshCw } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { AssetRow, TypeTile } from "../../../components/asset-row";
@@ -12,7 +12,7 @@ import { usePullToRefresh } from "../../../lib/refresh";
 import { radius, TAB_SPACE, TOUCH, useTheme } from "../../../lib/theme";
 import type { AppNode } from "../../../lib/types";
 import { rankOrders } from "../../../lib/work-orders";
-import { useJobs, useNetwork, useReadings, useReview, useSession, useSync } from "../../../state/app";
+import { useJobs, useNetwork, useNotifications, useReadings, useReview, useSession, useSync } from "../../../state/app";
 
 /** Critical first, then poor, then whatever has gone longest without a visit. */
 const rank = (n: AppNode) => (n.condition === "critical" ? 0 : n.condition === "poor" ? 1 : 2);
@@ -32,6 +32,7 @@ export default function HomeScreen() {
   const { user, org, role, abilities, hasGis } = useSession();
   const { nodes } = useNetwork();
   const { myOrders, approvals } = useJobs();
+  const { unread } = useNotifications();
   const { branches } = useReview();
   const { tasks: readingTasks } = useReadings();
   const { pending, awaitingReview, online, syncing, syncNow, lastSyncedAt } = useSync();
@@ -91,6 +92,21 @@ export default function HomeScreen() {
               {org.name} · {roleLabel(role)}
             </Text>
           </View>
+          <Pressable
+            onPress={() => router.push("/notifications")}
+            accessibilityRole="button"
+            accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+            style={({ pressed }) => [{ width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", borderRadius: 22 }, pressed && { backgroundColor: c.accent }]}
+          >
+            <Bell size={22} color={c.foreground} />
+            {unread > 0 && (
+              <View style={{ position: "absolute", top: 2, right: 0, minWidth: 18, height: 18, alignItems: "center", justifyContent: "center", borderRadius: 9, backgroundColor: c.destructive, paddingHorizontal: 4 }}>
+                <Text v="caption" bold mono style={{ fontSize: 11, lineHeight: 14, color: c.destructiveForeground }}>
+                  {unread > 99 ? "99+" : unread}
+                </Text>
+              </View>
+            )}
+          </Pressable>
           <Pressable
             onPress={() => router.navigate("/profile")}
             accessibilityRole="button"
