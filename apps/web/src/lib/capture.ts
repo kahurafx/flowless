@@ -1,8 +1,16 @@
 /* A work kind's completion data as the web form holds it (text per field) and as the API takes it (W-03). */
 
-interface CaptureField {
+import { parseDial } from "./metering-view";
+
+export interface CaptureField {
   type?: string;
   maxLength?: number;
+  enum?: string[];
+  default?: unknown;
+  format?: string;
+  pattern?: string;
+  anyOf?: CaptureField[];
+  properties?: Record<string, unknown>;
 }
 /** The kind's capture as JSON Schema (`workOrders.kinds`). */
 export interface CaptureSchema {
@@ -10,14 +18,53 @@ export interface CaptureSchema {
   required?: string[];
 }
 
-export const isNumeric = (field: CaptureField) => field.type === "number" || field.type === "integer";
+/** A dial the API takes as `{ dial, rollover? }` (or a bare number): recognised by its shape, never by its name. */
+export const isDial = (field: CaptureField) => field.anyOf?.some((option) => option.properties?.dial !== undefined) ?? false;
+
+/** Whether the field takes digits. Every whole-number capture field is a meter dial. */
+export const isWholeNumber = (field: CaptureField) => field.type === "integer" || isDial(field);
+
+/** Where the form keeps a dial's "went round" tick: not a name a capture field can have. */
+export const rolloverKey = (key: string) => `${key}::rollover`;
+
+export const humanize = (key: string) =>
+  key
+    .replace(/([A-Z])/g, " $1")
+    .replace(/_/g, " ")
+    .toLowerCase()
+    .replace(/^./, (c) => c.toUpperCase());
+
+/** The fields the form offers. `reading` is the first name of `dialFound`: still accepted by the API, not asked twice. */
+export const captureFields = (schema: CaptureSchema): [string, CaptureField][] =>
+  Object.entries(schema.properties ?? {}).filter(([key]) => !(key === "reading" && schema.properties?.dialFound));
+
+/** Why the form can't be sent yet, in words, or null. The server checks it all again. */
+export function captureProblem(schema: CaptureSchema, value: Record<string, string>): string | null {
+  for (const [key, field] of captureFields(schema)) {
+    if (field.type === "boolean") continue;
+    const raw = (value[key] ?? "").trim();
+    if (raw === "") {
+      if (schema.required?.includes(key)) return `${field.enum ? "Choose" : "Fill in"}: ${humanize(key).toLowerCase()}`;
+      continue;
+    }
+    if (isWholeNumber(field)) {
+      const dial = parseDial(raw);
+      if (!dial.ok) return `${humanize(key)}: ${dial.problem}`;
+    }
+    if (field.format === "uuid" && field.pattern && !new RegExp(field.pattern).test(raw)) {
+      return `${humanize(key)}: enter the full id, or leave it empty`;
+    }
+  }
+  return null;
+}
 
 /** Whether finishing with this result sends completion data: a `captureOnlyWhenDone` kind asks for none unless the work was done. */
 export const asksForCapture = (kind: { captureOnlyWhenDone: boolean } | null, outcome: string) => !(kind?.captureOnlyWhenDone && outcome !== "done");
 
 /**
- * The captured values as the kind's schema types them (numbers stay numbers, a ticked box is true), with empty optional
- * fields left out. An empty number is always left out, so the server says it is missing rather than reading it as 0.
+ * The captured values as the kind's schema types them (numbers stay numbers, a ticked box is true, a dial is
+ * `{ dial, rollover? }`), with empty optional fields left out. An empty number is always left out, never read as 0.
+ * Call it once `captureProblem` finds nothing.
  */
 export function captureValue(schema: CaptureSchema, value: Record<string, string>): Record<string, unknown> {
   return Object.fromEntries(
@@ -25,8 +72,9 @@ export function captureValue(schema: CaptureSchema, value: Record<string, string
       const raw = (value[key] ?? "").trim();
       const required = schema.required?.includes(key) ?? false;
       if (field.type === "boolean") return raw === "true" || required ? [[key, raw === "true"]] : [];
-      if (raw === "" && (!required || isNumeric(field))) return [];
-      return [[key, isNumeric(field) ? Number(raw) : raw]];
+      if (raw === "" && (!required || isWholeNumber(field))) return [];
+      if (isDial(field)) return [[key, { dial: Number(raw), ...(value[rolloverKey(key)] === "true" ? { rollover: true } : {}) }]];
+      return [[key, isWholeNumber(field) ? Number(raw) : raw]];
     }),
   );
 }

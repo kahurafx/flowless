@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { JobPage } from "@/data/work-orders";
-import { asksForCapture, captureValue, type CaptureSchema } from "@/lib/capture";
+import { asksForCapture, captureProblem, captureValue, type CaptureSchema } from "@/lib/capture";
 import { formatPosition } from "@/lib/position-format";
 import { usePosition } from "@/lib/use-position";
 import { assignJob, cancelJob, finalizeJob, openJobBranch, reviewJob, scheduleJob, transitionJob } from "../actions";
@@ -138,16 +138,18 @@ function Finish({ page, schema }: { page: JobPage; schema: CaptureSchema | null 
         if (needGps || status === "idle") request();
       }}
       canSubmit={!needGps || position !== null || status === "denied"}
-      onSubmit={async () =>
-        settled(
+      onSubmit={async () => {
+        const problem = captured ? captureProblem(captured, capture) : null;
+        if (problem) return { error: problem };
+        return settled(
           await transitionJob({
             eventId: crypto.randomUUID(),
             workOrderId: job.id,
             ...(position ? { position: { latitude: position.latitude, longitude: position.longitude } } : {}),
             action: { type: route, outcome, note, ...(captured ? { capture: captureValue(captured, capture) } : {}) },
           }),
-        )
-      }
+        );
+      }}
     >
       {review === "optional" && (
         <div className="flex gap-2" role="radiogroup" aria-label="How to finish">

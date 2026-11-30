@@ -1,12 +1,11 @@
 "use client";
 
+import { FieldSelect } from "@/components/field-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { isNumeric, type CaptureSchema } from "@/lib/capture";
-
-const humanize = (key: string) => key.replace(/([A-Z])/g, " $1").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+import { captureFields, humanize, isDial, isWholeNumber, rolloverKey, type CaptureSchema } from "@/lib/capture";
 
 /** The completion data a kind asks for (W-03), drawn from the kind's JSON Schema. The server checks it again. */
 export function CaptureForm({
@@ -18,11 +17,10 @@ export function CaptureForm({
   value: Record<string, string>;
   onChange: (value: Record<string, string>) => void;
 }) {
-  const fields = Object.entries(schema.properties ?? {});
   return (
     <fieldset className="grid gap-3">
       <legend className="text-sm font-medium">What was captured</legend>
-      {fields.map(([key, field]) => {
+      {captureFields(schema).map(([key, field]) => {
         const required = schema.required?.includes(key) ?? false;
         const id = `capture-${key}`;
         const long = (field.maxLength ?? 0) > 300 || /summary|done|materials|notes?/i.test(key);
@@ -35,16 +33,44 @@ export function CaptureForm({
             </div>
           );
         }
+        const unset = field.default === undefined ? "Not set" : `Default (${humanize(String(field.default)).toLowerCase()})`;
         return (
           <div key={key} className="grid gap-1.5">
             <Label htmlFor={id}>
               {humanize(key)}
               {required ? "" : " (optional)"}
             </Label>
-            {long ? (
+            {field.enum ? (
+              <FieldSelect
+                id={id}
+                value={value[key] ?? ""}
+                onChange={set}
+                options={field.enum.map((v) => ({ value: v, label: humanize(v) }))}
+                placeholder={required ? "Choose one" : unset}
+                none={required ? undefined : unset}
+              />
+            ) : long ? (
               <Textarea id={id} rows={3} value={value[key] ?? ""} onChange={(e) => set(e.target.value)} maxLength={field.maxLength} required={required} />
             ) : (
-              <Input id={id} value={value[key] ?? ""} onChange={(e) => set(e.target.value)} maxLength={field.maxLength} required={required} type={isNumeric(field) ? "number" : "text"} />
+              // Digits are typed as text: a number input hands over "" for what it can't read, which would be dropped unsaid.
+              <Input
+                id={id}
+                value={value[key] ?? ""}
+                onChange={(e) => set(e.target.value)}
+                maxLength={field.maxLength}
+                required={required}
+                inputMode={isWholeNumber(field) ? "numeric" : undefined}
+              />
+            )}
+            {isDial(field) && (
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={`${id}-rollover`}
+                  checked={value[rolloverKey(key)] === "true"}
+                  onCheckedChange={(v) => onChange({ ...value, [rolloverKey(key)]: v === true ? "true" : "" })}
+                />
+                <Label htmlFor={`${id}-rollover`}>The dial went round past zero since the last reading</Label>
+              </div>
             )}
           </div>
         );
