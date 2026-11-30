@@ -671,7 +671,7 @@ Not proven in this repository: the `/nrw`, `/nrw/[dmaId]` and `/settings/nrw` sc
 - A mistyped dial the meter cannot show completes the job, records nothing, skips that occurrence and raises `METER_JOB_NOT_APPLIED`; neither the web nor the phone checks the meter's dial width.
 - A missed reading shows twice: the overdue work order (`WORK_ORDER_OVERDUE`) and `NRW_BULK_READING_MISSING`.
 - The picker and the sweep accept a member with `work_orders:assign` but not `work_orders:execute` (for example a supervisor).
-- Pre-existing, not fixed and not tried: a disconnection's final dial entered on the web is probably refused (the capture field is a union in the schema and the form sends it as text).
+- Fixed (W-03, B-12): a disconnection's final dial and a reconnection's dial found entered on the web were refused (a union in the schema, sent as text; reproduced against the schemas in `apps/web/src/lib/capture-kinds.test.ts`). The web now sends them as `{ dial, rollover? }`, offers the capture's choices as pickers and refuses a non-numeric dial before sending. Still open: the web does not check a meter's dial width, and a meter change's store is typed as an id.
 - Nothing was clicked in a browser or tried on a device.
 
 **Open items for the owner after NRW (not code):**
