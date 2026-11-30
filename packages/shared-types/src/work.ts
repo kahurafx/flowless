@@ -33,6 +33,12 @@ export type WorkOrderStatus = (typeof WORK_ORDER_STATUSES)[number];
 export const WORK_ORDER_OUTCOMES = ["done", "partial", "no_fault"] as const;
 export type WorkOrderOutcome = (typeof WORK_ORDER_OUTCOMES)[number];
 
+/**
+ * How web and mobile word these results for a kind with `captureOnlyWhenDone` (a reading job, M-12): neither records a
+ * reading, so neither may sound as if one was taken. The stored values are the same for every kind.
+ */
+export const NOT_DONE_READING_LABEL: Partial<Record<WorkOrderOutcome, string>> = { partial: "Partly done, no reading", no_fault: "Not read" };
+
 /** Whether finishing a job needs a second person's approval. */
 export const REVIEW_POLICIES = ["none", "optional", "required"] as const;
 export type ReviewPolicy = (typeof REVIEW_POLICIES)[number];
