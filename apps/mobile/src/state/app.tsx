@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "../components/ui";
 import { api, authClient } from "../lib/api";
 import { haptic, type HapticCue } from "../lib/haptics";
+import { coalesce, EMPTY_INBOX, inboxView, markSeen, NOTICE_LIMIT, refreshInbox, unreadIds, type Notice, type PendingRead } from "../lib/notifications";
 import { abilitiesOf, type Abilities } from "../lib/permissions";
 import { jobMeterTargets, readJobMeters, type CachedJobMeter } from "../lib/job-meters";
 import { assembleTasks, inChunks, latestPerRoute, mergeTasks, type PastReading, type Round, type RoundTask } from "../lib/readings";
@@ -25,6 +26,7 @@ import type { AppNode, Area, ConditionLog, Connection, Dma, Pipe, Structure, Sub
 import { FieldContext, useFieldValue } from "./field";
 import { JobsContext, useJobsState } from "./jobs";
 import { NetworkContext, useNetworkState } from "./network";
+import { NotificationsContext, useInboxState, type NotificationsValue } from "./notifications";
 import { ReadingsContext, useReadingsState } from "./readings";
 import { ReviewContext, useReviewState, type ReviewValue } from "./review";
 import { SessionContext, SIGNED_OUT, useSessionState, type SessionMeta, type SessionValue, type SignInResult } from "./session";
@@ -34,7 +36,7 @@ import { useActions } from "./use-actions";
 
 /**
  * The app's state, split by area: `useSession()`, `useNetwork()`, `useJobs()`, `useField()`,
- * `useReview()`, `useSync()`. This file wires them together and owns what crosses areas: keeping
+ * `useReview()`, `useSync()`, `useNotifications()`. This file wires them together and owns what crosses areas: keeping
  * everything on disk, reading the server (`pull`), signing in and out, and the sync run.
  *
  * Field work is local-first: an action changes what this phone shows at once and queues the exact
@@ -84,6 +86,9 @@ type Lists = {
   lastReadings: LastReading[];
   /** Today's finished visits, display only. */
   doneToday: DoneVisit[];
+  /** The newest in-app notices (K-07), and the ones read here that the server doesn't know about yet. */
+  notices: Notice[];
+  noticeReads: PendingRead[];
   queue: SyncItem[];
 };
 
@@ -110,6 +115,8 @@ const keyOf: { [K in keyof Lists]: (row: Lists[K][number]) => string } = {
   tombstones: byId,
   lastReadings: (r) => r.meterId,
   doneToday: byId,
+  notices: byId,
+  noticeReads: byId,
 };
 
 /** A branch's own versions replace main's by id. */
@@ -158,6 +165,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
   });
 
   const readings = useReadingsState({ enqueue: sync.enqueue });
+  const inbox = useInboxState();
 
   const field = useFieldValue({
     userId,
@@ -198,6 +206,8 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     tombstones: readings.removed,
     lastReadings: readings.lastReadings,
     doneToday: readings.doneToday,
+    notices: inbox.inbox.notices,
+    noticeReads: inbox.inbox.reads,
     queue: sync.queue,
   };
 
@@ -245,6 +255,8 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
       tombstones: loadRows<Tombstone>(db, "tombstones"),
       lastReadings: loadRows<LastReading>(db, "lastReadings"),
       doneToday: loadRows<DoneVisit>(db, "doneToday"),
+      notices: loadRows<Notice>(db, "notices"),
+      noticeReads: loadRows<PendingRead>(db, "noticeReads"),
       // Newest first on screen; saved in the order they were made. Old finished items age out.
       queue: pruneQueue(loadRows<SyncItem>(db, "queue").reverse(), Date.now()),
     };
@@ -273,6 +285,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     readings.setDoneToday(cleared.done);
     jobs.setWorkOrders(orders.orders);
     sync.setQueue(lists.queue);
+    inbox.write(() => ({ notices: lists.notices, reads: lists.noticeReads }));
     if (meta) {
       session.setMeta(meta.session);
       session.setSavedOrgCode(meta.savedOrgCode);
@@ -283,6 +296,43 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     dbRef.current = db;
     return { lists, meta };
   };
+
+  /* ---------- connection ---------- */
+
+  const device = useDeviceNetwork();
+  const deviceOnline = device.isConnected !== false && device.isInternetReachable !== false;
+  const online = deviceOnline && !sync.workOffline;
+
+  const onlineRef = useRef(online);
+  useLayoutEffect(() => {
+    onlineRef.current = online;
+  }, [online]);
+
+  /* ---------- notifications ---------- */
+
+  /** The organization the server session is for; empty until that is known. */
+  const inboxOrg = useRef("");
+  const inboxRun = useRef<(() => Promise<void>) | null>(null);
+  const { read: readInbox, write: writeInbox } = inbox;
+  /**
+   * Send the waiting reads and read the list again (K-07). Apart from the field sync on purpose: it
+   * runs whatever the queue's state, nothing waits for it, and a failure only warns.
+   */
+  const refreshNotices = useCallback(() => {
+    inboxRun.current ??= coalesce(async () => {
+      const db = dbRef.current;
+      const orgId = inboxOrg.current;
+      if (!db || !orgId || !onlineRef.current) return;
+      await refreshInbox(
+        {
+          list: () => api.notifications.list.query({ limit: NOTICE_LIMIT }),
+          markRead: (ids) => api.notifications.markRead.mutate({ ids }),
+        },
+        { orgId, read: readInbox, write: writeInbox, stale: () => dbRef.current !== db || inboxOrg.current !== orgId },
+      );
+    });
+    return inboxRun.current().catch((err: unknown) => console.warn("Couldn't refresh notifications", err));
+  }, [readInbox, writeInbox]);
 
   /* ---------- reading the server ---------- */
 
@@ -422,6 +472,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     if (!unsent) await pull(meta, abilities);
     session.setMeta(meta);
     if (active) session.setSavedOrgCode(active.slug);
+    inboxOrg.current = data.session.activeOrganizationId ?? "";
     session.setSignedIn(true);
   };
 
@@ -451,6 +502,8 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     readings.setRemoved([]);
     readings.setLastReadings([]);
     readings.setDoneToday([]);
+    inboxOrg.current = "";
+    inbox.write(() => EMPTY_INBOX);
     sync.setQueue([]);
     sync.setLastSyncedAt(null);
   };
@@ -464,6 +517,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
       if (cookie && lastUser) {
         const { meta } = openStore(lastUser);
         if (meta) {
+          inboxOrg.current = meta.session.org.id;
           session.setSignedIn(true);
           session.setBooting(false);
           enter().catch((err: unknown) => {
@@ -524,15 +578,6 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
 
   /* ---------- sync ---------- */
 
-  const device = useDeviceNetwork();
-  const deviceOnline = device.isConnected !== false && device.isInternetReachable !== false;
-  const online = deviceOnline && !sync.workOffline;
-
-  const onlineRef = useRef(online);
-  useLayoutEffect(() => {
-    onlineRef.current = online;
-  }, [online]);
-
   /** Clear what the server has confirmed in full (P1b): reading tasks and completed orders; also keeps the day's list. */
   const settleNow = () => {
     const queue = sync.queueRef.current;
@@ -567,6 +612,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     }
     sync.setSyncing(true);
     sync.setProgress(null);
+    void refreshNotices();
     // Oldest first: a log has to reach the server before the op that links it to a job.
     const due = sync.queueRef.current.filter(isUnsent).reverse();
     const run = await runQueue(
@@ -619,7 +665,12 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     }
   };
 
-  const actions = useActions({ signIn, verifyTotp, signOut, syncNow, postBranch, discardBranch });
+  const seeNotices = (ids: readonly string[]) => {
+    inbox.write((current) => markSeen(current, session.meta.org.id, ids, new Date()));
+    void refreshNotices();
+  };
+
+  const actions = useActions({ signIn, verifyTotp, signOut, syncNow, postBranch, discardBranch, seeNotices });
 
   // Upload on its own when the connection comes back or the app returns to the foreground.
   const setDoneToday = readings.setDoneToday;
@@ -643,14 +694,19 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
       void actions.syncNow();
     }
   }, [unsentCount, online, session.signedIn, sync.syncing, actions]);
+  // Signing in, opening the app and getting a connection back, whether or not there is work to upload.
+  useEffect(() => {
+    if (online && session.signedIn) void refreshNotices();
+  }, [online, session.signedIn, refreshNotices]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       // A new local day: yesterday's finished visits go (P1b).
       if (state === "active") setDoneToday((d) => clearYesterday(d, new Date()));
+      if (state === "active") void refreshNotices();
       if (state === "active" && session.signedIn && online && sync.queueRef.current.some(isUnsent)) void actions.syncNow();
     });
     return () => sub.remove();
-  }, [session.signedIn, online, actions, sync.queueRef, setDoneToday]);
+  }, [session.signedIn, online, actions, sync.queueRef, setDoneToday, refreshNotices]);
 
   /* ---------- values ---------- */
 
@@ -687,6 +743,11 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     [sync.queue, unsentCount, online, sync.workOffline, sync.setWorkOffline, sync.syncing, sync.progress, sync.lastSyncedAt, actions, sync.retryItem, sync.discardItem],
   );
 
+  const notificationsValue = useMemo<NotificationsValue>(() => {
+    const notices = inboxView(inbox.inbox, session.meta.org.id);
+    return { notices, unread: unreadIds(notices).length, markSeen: actions.seeNotices };
+  }, [inbox.inbox, session.meta.org.id, actions]);
+
   const reviewValue = useMemo<ReviewValue>(
     () => ({ branches: review.branches, postBranch: actions.postBranch, discardBranch: actions.discardBranch }),
     [review.branches, actions],
@@ -701,7 +762,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
             <ReviewContext.Provider value={reviewValue}>
               <SyncContext.Provider value={syncValue}>
                 <ToastContext.Provider value={showToast}>
-                  {children}
+                  <NotificationsContext.Provider value={notificationsValue}>{children}</NotificationsContext.Provider>
                   {toast && (
                     <View pointerEvents="none" style={{ position: "absolute", top: insets.top + 8, left: 16, right: 16, zIndex: 100, alignItems: "center" }}>
                       <View style={{ borderRadius: 999, backgroundColor: c.foreground, paddingHorizontal: 16, paddingVertical: 12 }}>
@@ -723,6 +784,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
 export { useField } from "./field";
 export { useJobs } from "./jobs";
 export { useNetwork } from "./network";
+export { useNotifications } from "./notifications";
 export { useReadings } from "./readings";
 export { useReview } from "./review";
 export { useSession } from "./session";
