@@ -142,6 +142,7 @@ export function createConfigRouter(defs: readonly SettingDef[]) {
           after: { version: written.version, value: parsed.data, effectiveFrom: (input.effectiveFrom ?? now).toISOString() },
           reason: input.reason || null,
         });
+        if (!input.effectiveFrom || input.effectiveFrom <= now) await def.onSaved?.(ctx.tx, ctx.organizationId, parsed.data);
         return { version: written.version, changed: true };
       }),
   });

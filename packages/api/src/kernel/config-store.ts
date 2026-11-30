@@ -18,6 +18,11 @@ export interface SettingDef<T = unknown> {
   readonly schema: z.ZodType<T>;
   /** The value until the organization sets one. */
   readonly default: T;
+  /**
+   * Runs in the saving transaction when a new version takes effect at once, for example to close
+   * exceptions the change makes moot. Not called for a scheduled version when it comes into force.
+   */
+  onSaved?(tx: Transaction, organizationId: string, value: T): Promise<void>;
 }
 
 export function defineSetting<T>(def: SettingDef<T>): SettingDef<T> {

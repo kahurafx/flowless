@@ -155,6 +155,7 @@ async function seedB(): Promise<Canary> {
   const dmaArea = await asB.hierarchy.createArea({ level: "dma", code: "CNBD", name: `${MARK} DMA`, parentId: zone.id });
   await asB.access.grant({ userId: clerkB.userId, permission: "settings:manage" });
   await asB.access.setScope({ userId: clerkB.userId, areaIds: [scheme.id], routeIds: [route.id] });
+  await asB.access.setPhone({ userId: clerkB.userId, phone: "0712345678" });
   await asB.config.set({ key: "kernel.regional", value: { timeZone: "Africa/Dar_es_Salaam", locale: "sw-TZ" }, expectedVersion: 0, reason: MARK });
   const grant = await asB.support.grant({ engineerEmail: "canary@flowless.example", reason: `${MARK} support ticket`, hours: 2 });
   const team = await asB.workOrders.crews.create({ name: `${MARK} crew` });
@@ -708,6 +709,10 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "config.history": () => [{ key: "kernel.regional" }],
   "config.set": () => [{ key: "kernel.regional", value: { timeZone: "Africa/Nairobi", locale: "en-KE" }, expectedVersion: 99 }],
   "access.me": () => [undefined],
+  "access.myPhone": () => [undefined],
+  "access.setMyPhone": () => [{ phone: "0712000001" }, { phone: null }],
+  "access.phones": () => [undefined],
+  "access.setPhone": (b) => [{ userId: b.member, phone: "0712000002" }, { userId: b.member, phone: null }],
   // Identity writes need the auth connection, which this caller lacks; `kernel/staff.test.ts` covers tenant B.
   "access.addMember": () => [{ name: "Canary", username: "canarya", password: "canary password", role: "clerk" }],
   "access.setRole": (b) => [{ userId: b.member, role: "cashier" }],

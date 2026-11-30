@@ -5,11 +5,14 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { permittedProcedure, router, tenantProcedure } from "../trpc";
+import { listMemberPhones, memberPhone, saveMemberPhone } from "./member-phone";
 import { isForeignKeyViolation } from "./pg-errors";
 
 const permission = z.enum(PERMISSIONS as [Permission, ...Permission[]]);
 const grantInput = z.object({ userId: z.uuid(), permission });
 const role = z.enum(ROLES as [RoleKey, ...RoleKey[]]);
+/** As typed; null or empty removes the number. */
+const phone = z.string().trim().max(30).nullable();
 
 /**
  * One identity change through `@flowless/auth`, which enforces who may give which role and
@@ -59,6 +62,22 @@ export const accessRouter = router({
           : { kind: "limited" as const, areaIds: [...scope.areaIds], routeIds: [...scope.routeIds] },
     };
   }),
+
+  /** The caller's own phone number for staff notices (K-07), or null. */
+  myPhone: tenantProcedure.query(async ({ ctx }) => ({ phone: await memberPhone(ctx.tx, ctx.session.user.id) })),
+
+  /** Sets or removes the caller's own phone number. Returns it as stored (international digits). */
+  setMyPhone: tenantProcedure
+    .input(z.object({ phone }))
+    .mutation(({ ctx, input }) => saveMemberPhone(ctx, ctx.session.user.id, input.phone)),
+
+  /** Every member who has a phone number. Members not listed have none. */
+  phones: permittedProcedure("access:manage").query(({ ctx }) => listMemberPhones(ctx.tx)),
+
+  /** Sets or removes a member's phone number. */
+  setPhone: permittedProcedure("access:manage")
+    .input(z.object({ userId: z.uuid(), phone }))
+    .mutation(({ ctx, input }) => saveMemberPhone(ctx, input.userId, input.phone)),
 
   /** Creates a staff account with a role and a temporary password. */
   addMember: permittedProcedure("access:manage")
