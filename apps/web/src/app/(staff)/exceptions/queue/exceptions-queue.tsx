@@ -40,11 +40,11 @@ const columns = col.columns([
       </span>
     ),
   }),
-  col.accessor((row) => row.subject.ref, {
+  col.accessor((row) => row.about.label, {
     id: "subject",
     header: "Subject",
     sortFn: "alphanumeric",
-    cell: (info) => <span className="font-mono text-xs">{info.getValue()}</span>,
+    cell: (info) => <span className={info.row.original.about.code ? "font-mono text-xs" : "whitespace-nowrap"}>{info.getValue()}</span>,
   }),
   col.accessor((row) => row.owner?.name ?? UNASSIGNED, {
     id: "owner",
@@ -168,7 +168,7 @@ function ExceptionDetail({
         <dt className="text-muted-foreground">Source</dt>
         <dd className="capitalize">{row.source.replace("-", " ")}</dd>
         <dt className="text-muted-foreground">Subject</dt>
-        <dd className="font-mono text-xs break-all">{row.subject.ref}</dd>
+        <dd className={row.about.code ? "font-mono text-xs break-all" : "break-words"}>{row.about.label}</dd>
         {row.occurrences > 1 && (
           <>
             <dt className="text-muted-foreground">Occurrences</dt>
@@ -182,6 +182,14 @@ function ExceptionDetail({
         </p>
       ) : (
         canAct && <ExceptionActions row={row} members={members} />
+      )}
+      {row.about.link && (
+        <div className="mt-auto p-4">
+          <Button className="w-full" render={<Link href={row.about.link.href} />}>
+            {row.about.link.label}
+            <ArrowUpRightIcon />
+          </Button>
+        </div>
       )}
       {row.subject.kind === "complaint" && (
         <div className="mt-auto p-4">

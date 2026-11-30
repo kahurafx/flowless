@@ -4,6 +4,7 @@ import { exceptions as demoExceptions } from "@/mocks/exceptions";
 import { getAuth } from "@/server/auth";
 import { selectWidgetGroups, summarise } from "@/lib/exceptions-summary";
 import { canRaiseMeterCheck, meterCheckJobHref } from "@/lib/meter-check";
+import { subjectView, type SubjectView } from "@/lib/staff-names";
 import { getApi, requirePermission } from "./session";
 
 export interface ExceptionRow extends ExceptionItem {
@@ -11,6 +12,8 @@ export interface ExceptionRow extends ExceptionItem {
   ageBucket: AgeBucket;
   /** Where "Raise job" goes; null when this exception has none or the viewer may not raise it. */
   jobHref: string | null;
+  /** The subject in words, with a link where the viewer may open one (staff members and settings). */
+  about: SubjectView;
 }
 
 const DAY_MS = 86_400_000;
@@ -41,6 +44,7 @@ export async function listExceptions(): Promise<{
     return { ...row, ageDays: age.days, ageBucket: age.bucket };
   };
   const canRaise = canRaiseMeterCheck(organization.entitlements, access.permissions);
+  const viewer = { permissions: access.permissions, entitlements: organization.entitlements, names };
 
   const rows: ExceptionRow[] = [
     ...real.map((e) =>
@@ -57,12 +61,13 @@ export async function listExceptions(): Promise<{
         occurrences: e.occurrences,
         retryable: e.retryable,
         jobHref: canRaise ? meterCheckJobHref(e) : null,
+        about: subjectView({ kind: e.subjectKind, ref: e.subjectRef }, viewer),
       }),
     ),
     ...demoExceptions
       .filter((e) => e.org === organization.code && e.status !== "resolved")
       .map(({ org: _org, raisedDaysAgo, ...e }) =>
-        withAge({ ...e, raisedAt: new Date(asOf.getTime() - raisedDaysAgo * DAY_MS - 3_600_000), occurrences: 1, retryable: false, demo: true, jobHref: null }),
+        withAge({ ...e, raisedAt: new Date(asOf.getTime() - raisedDaysAgo * DAY_MS - 3_600_000), occurrences: 1, retryable: false, demo: true, jobHref: null, about: subjectView(e.subject, viewer) }),
       ),
   ].sort((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime());
 

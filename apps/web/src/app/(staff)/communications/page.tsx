@@ -67,7 +67,15 @@ async function Queue({ searchParams }: { searchParams: PageProps<"/communication
                   </TableCell>
                   <TableCell>{PURPOSE_LABELS[m.purpose]}</TableCell>
                   <TableCell>{CHANNEL_LABELS[m.channel]}</TableCell>
-                  <TableCell className="font-mono text-xs">{m.recipient}</TableCell>
+                  <TableCell className={m.to.staff ? "whitespace-nowrap" : "font-mono text-xs"}>
+                    {m.to.href ? (
+                      <Link href={m.to.href} className="text-primary hover:underline">
+                        {m.to.text}
+                      </Link>
+                    ) : (
+                      m.to.text
+                    )}
+                  </TableCell>
                   <TableCell>
                     <MessageStateBadge state={m.status} />
                     {m.status === "failed" && m.lastError && <span className="block max-w-64 truncate text-xs text-muted-foreground">{m.lastError}</span>}

@@ -37,7 +37,18 @@ async function Message({ params }: { params: PageProps<"/communications/[id]">["
   const facts: [string, React.ReactNode][] = [
     ["Purpose", PURPOSE_LABELS[m.purpose]],
     ["Channel", CHANNEL_LABELS[m.channel]],
-    ["To", <span key="to" className="font-mono text-xs">{m.recipient}</span>],
+    [
+      "To",
+      d.to.href ? (
+        <Link key="to" href={d.to.href} className="text-primary hover:underline">
+          {d.to.text}
+        </Link>
+      ) : (
+        <span key="to" className={d.to.staff ? undefined : "font-mono text-xs"}>
+          {d.to.text}
+        </span>
+      ),
+    ],
     ["Template", `${m.templateKey} (${m.language})`],
     ["Created", when(m.createdAt)],
     ["Delivered", when(m.deliveredAt)],
@@ -49,7 +60,7 @@ async function Message({ params }: { params: PageProps<"/communications/[id]">["
     <>
       <PageHeader
         eyebrow={PURPOSE_LABELS[m.purpose]}
-        title={`Message to ${m.recipient}`}
+        title={`Message to ${d.to.text}`}
         description={
           <span className="mt-1 flex flex-wrap items-center gap-2">
             <MessageStateBadge state={m.status} />

@@ -5,6 +5,7 @@ import { getHierarchy } from "./hierarchy";
 import { listPeople, nameOf } from "./people";
 import { getApi, requireModule } from "./session";
 import { channelOf, purposeOf, routeOf, stateOf } from "@/lib/communications-view";
+import { recipientView } from "@/lib/staff-names";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -22,6 +23,13 @@ function frame(session: Awaited<ReturnType<typeof requireCommunications>>) {
   };
 }
 
+/** Names staff recipients from the member list, as far as the viewer may read it (N-07). */
+async function recipients(session: Awaited<ReturnType<typeof requireCommunications>>) {
+  const people = await listPeople();
+  const viewer = { permissions: session.access.permissions, names: new Map(people.map((p) => [p.id, p.name])) };
+  return (message: { recipient: string; recipientUserId: string | null }) => recipientView(message, viewer);
+}
+
 /** Messages, newest first, filtered by state, channel and purpose (N-01). */
 export async function listMessageQueue(params: { state?: string | undefined; channel?: string | undefined; purpose?: string | undefined; campaign?: string | undefined }) {
   await connection();
@@ -37,7 +45,8 @@ export async function listMessageQueue(params: { state?: string | undefined; cha
     ...(purpose ? { purposes: [purpose] } : {}),
     ...(params.campaign && UUID.test(params.campaign) ? { campaignId: params.campaign } : {}),
   });
-  return { messages, ...frame(session) };
+  const to = await recipients(session);
+  return { messages: messages.map((m) => ({ ...m, to: to(m) })), ...frame(session) };
 }
 
 /** One message with its body and provider receipts. */
@@ -48,7 +57,8 @@ export async function getMessagePage(id: string) {
   const { api } = await getApi();
   const detail = await orNull(api.communications.messages.get({ messageId: id }));
   if (!detail) notFound();
-  return { ...detail, ...frame(session) };
+  const to = await recipients(session);
+  return { ...detail, to: to(detail.message), ...frame(session) };
 }
 export type MessagePage = Awaited<ReturnType<typeof getMessagePage>>;
 
