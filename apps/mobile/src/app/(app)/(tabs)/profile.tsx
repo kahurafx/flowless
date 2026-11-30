@@ -1,5 +1,6 @@
 import { Building2, Check, CloudOff, LogOut } from "lucide-react-native";
-import { Alert, ScrollView, Switch, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, View } from "react-native";
+import { PhoneCard } from "../../../components/phone-card";
 import { Button, Card, Screen, SectionHeader, Text } from "../../../components/ui";
 import { abilityLines, roleLabel } from "../../../lib/permissions";
 import { TAB_SPACE, useTheme } from "../../../lib/theme";
@@ -25,66 +26,71 @@ export default function ProfileScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: TAB_SPACE + 16 }} showsVerticalScrollIndicator={false}>
-        <Text v="heading" style={{ paddingHorizontal: 4, paddingBottom: 16 }}>
-          Profile
-        </Text>
-
-        <Card style={{ flexDirection: "row", alignItems: "center", gap: 16, padding: 16 }}>
-          <View style={{ width: 64, height: 64, alignItems: "center", justifyContent: "center", borderRadius: 32, backgroundColor: c.primary }}>
-            <Text v="title" tone="inverse">
-              {initials}
-            </Text>
-          </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text v="lead" bold>
-              {user.name}
-            </Text>
-            {login ? (
-              <Text v="small" tone="muted">
-                {login} · {org.slug.toUpperCase()}
-              </Text>
-            ) : null}
-            <View style={{ marginTop: 4, flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Building2 size={14} color={c.mutedForeground} />
-              <Text v="small" tone="muted">
-                {org.name}
-              </Text>
-            </View>
-          </View>
-        </Card>
-
-        <SectionHeader title={`What a ${roleLabel(role).toLowerCase()} can do`} />
-        <Card style={{ gap: 12, padding: 16 }}>
-          {abilityLines(abilities).map((line) => (
-            <View key={line} style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
-              <Check size={18} color={c.success} style={{ marginTop: 2 }} />
-              <Text style={{ flex: 1 }}>{line}</Text>
-            </View>
-          ))}
-        </Card>
-
-        <SectionHeader title="Connection" />
-        <Card style={{ padding: 16 }}>
-          <View style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <CloudOff size={20} color={c.mutedForeground} />
-            <View style={{ flex: 1 }}>
-              <Text>Work offline</Text>
-              <Text v="small" tone="muted">
-                {workOffline ? "Nothing uploads until you turn this off." : online ? "Changes upload when you sync." : "No signal. Changes wait on this phone."}
-              </Text>
-            </View>
-            <Switch value={workOffline} onValueChange={setWorkOffline} accessibilityLabel="Work offline" />
-          </View>
-        </Card>
-
-        <View style={{ marginTop: 24, gap: 12 }}>
-          <Button label="Sign out" variant="secondary" icon={LogOut} onPress={confirmSignOut} />
-          <Text v="small" tone="faint" style={{ textAlign: "center" }}>
-            Flowless field app 1.0.0
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: TAB_SPACE + 16 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <Text v="heading" style={{ paddingHorizontal: 4, paddingBottom: 16 }}>
+            Profile
           </Text>
-        </View>
-      </ScrollView>
+
+          <Card style={{ flexDirection: "row", alignItems: "center", gap: 16, padding: 16 }}>
+            <View style={{ width: 64, height: 64, alignItems: "center", justifyContent: "center", borderRadius: 32, backgroundColor: c.primary }}>
+              <Text v="title" tone="inverse">
+                {initials}
+              </Text>
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text v="lead" bold>
+                {user.name}
+              </Text>
+              {login ? (
+                <Text v="small" tone="muted">
+                  {login} · {org.slug.toUpperCase()}
+                </Text>
+              ) : null}
+              <View style={{ marginTop: 4, flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Building2 size={14} color={c.mutedForeground} />
+                <Text v="small" tone="muted">
+                  {org.name}
+                </Text>
+              </View>
+            </View>
+          </Card>
+
+          <SectionHeader title="SMS notices" />
+          <PhoneCard />
+
+          <SectionHeader title={`What a ${roleLabel(role).toLowerCase()} can do`} />
+          <Card style={{ gap: 12, padding: 16 }}>
+            {abilityLines(abilities).map((line) => (
+              <View key={line} style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+                <Check size={18} color={c.success} style={{ marginTop: 2 }} />
+                <Text style={{ flex: 1 }}>{line}</Text>
+              </View>
+            ))}
+          </Card>
+
+          <SectionHeader title="Connection" />
+          <Card style={{ padding: 16 }}>
+            <View style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <CloudOff size={20} color={c.mutedForeground} />
+              <View style={{ flex: 1 }}>
+                <Text>Work offline</Text>
+                <Text v="small" tone="muted">
+                  {workOffline ? "Nothing uploads until you turn this off." : online ? "Changes upload when you sync." : "No signal. Changes wait on this phone."}
+                </Text>
+              </View>
+              <Switch value={workOffline} onValueChange={setWorkOffline} accessibilityLabel="Work offline" />
+            </View>
+          </Card>
+
+          <View style={{ marginTop: 24, gap: 12 }}>
+            <Button label="Sign out" variant="secondary" icon={LogOut} onPress={confirmSignOut} />
+            <Text v="small" tone="faint" style={{ textAlign: "center" }}>
+              Flowless field app 1.0.0
+            </Text>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }
