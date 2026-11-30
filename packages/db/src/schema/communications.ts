@@ -163,6 +163,8 @@ export const message = communications.table(
     campaignId: uuid("campaign_id"),
     /** An Accounts id when the recipient is an account holder (opaque). */
     accountId: uuid("account_id"),
+    /** The staff member the message is for (a notice to a member, not a customer); a history column, no foreign key. */
+    recipientUserId: uuid("recipient_user_id"),
     recipient: text("recipient").notNull(),
     templateKey: text("template_key").notNull(),
     language: text("language").notNull(),

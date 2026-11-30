@@ -70,6 +70,31 @@ export const memberPermission = kernel.table(
   ],
 );
 
+/**
+ * A staff member's own phone number (K-07, N-07), for notices sent to them by SMS. Digits in
+ * international format without "+" (`parsePhone`). Better Auth's `auth` schema holds no phone
+ * and only packages/auth reaches it, so it lives here; the row goes with the membership.
+ */
+export const memberPhone = kernel.table(
+  "member_phone",
+  {
+    organizationId: uuid("organization_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    phone: text("phone").notNull(),
+    updatedBy: uuid("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.organizationId, t.userId] }),
+    foreignKey({
+      name: "member_phone_member_fk",
+      columns: [t.organizationId, t.userId],
+      foreignColumns: [member.organizationId, member.userId],
+    }).onDelete("cascade"),
+    tenantPolicy(t.organizationId),
+  ],
+);
+
 export const areaLevel = kernel.enum("area_level", AREA_LEVELS);
 
 /**
