@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronsUpDownIcon, LogOutIcon } from "lucide-react";
+import { ChevronsUpDownIcon, LogOutIcon, UserRoundIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   DropdownMenu,
@@ -40,6 +41,11 @@ export function UserMenu({ user }: { user: { name: string; email: string } }) {
               <DropdownMenuLabel className="truncate">{user.email}</DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
+            {/* Every staff member, whatever their role, keeps their own phone number here (K-07). */}
+            <DropdownMenuItem render={<Link href="/profile" />}>
+              <UserRoundIcon />
+              Your profile
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={signOut}>
               <LogOutIcon />
               Sign out
