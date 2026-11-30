@@ -28,6 +28,12 @@ describe("metering abilities", () => {
     expect(abilitiesOf(DEFAULT_ROLES.supervisor, "full", ["metering"])).toMatchObject({ readings: false, changeMeter: true });
     expect(abilitiesOf(DEFAULT_ROLES.cashier, "full", ["metering"])).toMatchObject({ readings: false, changeMeter: false });
   });
+
+  it("see the meter register only with Metering and meters:read (M-12)", () => {
+    expect(abilitiesOf(DEFAULT_ROLES.technician, "full", ["metering"]).seeMeters).toBe(true);
+    expect(abilitiesOf(DEFAULT_ROLES.technician, "full", []).seeMeters).toBe(false);
+    expect(abilitiesOf(["work_orders:execute"], "full", ["metering"]).seeMeters).toBe(false);
+  });
 });
 
 describe("labels", () => {

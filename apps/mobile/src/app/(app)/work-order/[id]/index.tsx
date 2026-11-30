@@ -9,7 +9,7 @@ import { useLocation } from "../../../../lib/location";
 import { usePullToRefresh } from "../../../../lib/refresh";
 import { radius, useTheme } from "../../../../lib/theme";
 import type { JobAsset } from "../../../../lib/types";
-import { assetAction, dueLabel, isActive, jobProgress, kindInfo, OUTCOME_LABEL, personName, STATUS_PILL, toLatLng, usesJobBranch } from "../../../../lib/work-orders";
+import { assetAction, dueLabel, isActive, jobProgress, kindInfo, outcomeLabel, personName, STATUS_PILL, toLatLng, usesJobBranch } from "../../../../lib/work-orders";
 import { useJobs, useNetwork, useSession } from "../../../../state/app";
 
 function AssetLine({ a, kind, orderId, canAct }: { a: JobAsset; kind: string; orderId: string; canAct: boolean }) {
@@ -137,7 +137,7 @@ export default function WorkOrderDetail() {
           <View style={box("info")}>
             <Text bold>Waiting for approval · {timeAgo(order.submission.at)}</Text>
             <Text v="small" tone="muted">
-              {OUTCOME_LABEL[order.submission.outcome]}. {order.submission.note}
+              {outcomeLabel(order.submission.outcome, info)}. {order.submission.note}
             </Text>
           </View>
         )}
@@ -161,7 +161,7 @@ export default function WorkOrderDetail() {
         {order.status === "completed" && order.completion && (
           <View style={box("ok")}>
             <Text bold style={boxText("ok")}>
-              {order.completion.outcome ? OUTCOME_LABEL[order.completion.outcome] : "Completed"} · {timeAgo(order.completion.at)}
+              {order.completion.outcome ? outcomeLabel(order.completion.outcome, info) : "Completed"} · {timeAgo(order.completion.at)}
             </Text>
             {order.completion.note ? (
               <Text v="small" style={boxText("ok")}>

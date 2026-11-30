@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { captureKind, captureProblem, captureValue, checkDial, dueLabel, finishOutcomes, rankOrders, usesJobBranch } from "./work-orders";
+import { captureKind, captureProblem, captureValue, checkDial, dueLabel, finishOutcomes, otherMeterKey, outcomeLabel, rankOrders, usesJobBranch } from "./work-orders";
 import type { WorkKind, WorkOrder } from "./types";
 
 const order = (over: Partial<WorkOrder>): WorkOrder =>
@@ -96,6 +96,23 @@ describe("finishing", () => {
 
 describe("bulk meter reading capture (M-12)", () => {
   const bulk = { key: "bulk_reading", hasCapture: true, captureOnlyWhenDone: true };
+
+  it("refuses a dial the job's cached meter cannot show, unless the person says the meter was changed (M-12)", () => {
+    const meter = { serial: "BULK-1", dialDigits: 5 };
+    expect(captureProblem(bulk, { dial: "100000" }, null, meter)).toBe("Dial reading: Meter BULK-1 has a 5-digit dial, so it cannot show 100000.");
+    expect(captureProblem(bulk, { dial: "099999" }, null, meter)).toBeNull();
+    // Nothing cached (never online, no meters:read, no Metering): any dial, as before.
+    expect(captureProblem(bulk, { dial: "100000" }, null, undefined)).toBeNull();
+    const changed = { dial: "100000", [otherMeterKey("dial")]: "1" };
+    expect(captureProblem(bulk, changed, null, meter)).toBeNull();
+    expect(captureValue(bulk, changed)).toEqual({ dial: 100000, notes: "" });
+  });
+
+  it("words an unread reading job without claiming a reading or a fault search", () => {
+    expect([outcomeLabel("done", bulk), outcomeLabel("partial", bulk), outcomeLabel("no_fault", bulk)]).toEqual(["Job done", "Partly done, no reading", "Not read"]);
+    expect(outcomeLabel("no_fault", { captureOnlyWhenDone: false })).toBe("No fault found");
+    expect(outcomeLabel("partial", undefined)).toBe("Partly done");
+  });
 
   it("sends the dial as a plain number, with rollover beside it only when confirmed", () => {
     expect(captureValue(bulk, { dial: " 001500 ", notes: " Chamber dry " })).toStrictEqual({ dial: 1500, notes: "Chamber dry" });

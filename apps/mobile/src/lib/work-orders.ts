@@ -1,4 +1,14 @@
-import { MAX_DIAL_DIGITS, parseDialValue, splitFlags, validateReadingEntry, type WorkOrderOutcome, type WorkOrderStatus } from "@flowless/shared-types";
+import {
+  jobDialProblem,
+  MAX_DIAL_DIGITS,
+  NOT_DONE_READING_LABEL,
+  parseDialValue,
+  splitFlags,
+  validateReadingEntry,
+  type JobMeter,
+  type WorkOrderOutcome,
+  type WorkOrderStatus,
+} from "@flowless/shared-types";
 import { approxMetres, sortKey, titleCase } from "./format";
 import type { RoundTask } from "./readings";
 import type { AppNode, JobAsset, LatLng, WorkKind, WorkOrder } from "./types";
@@ -30,7 +40,11 @@ export const personName = (id: string | null | undefined, me: string) => (!id ? 
 
 export const kindInfo =(kinds: readonly WorkKind[], key: string) => kinds.find((k) => k.key === key);
 
-export const OUTCOME_LABEL: Record<WorkOrderOutcome, string> = { done: "Job done", partial: "Partly done", no_fault: "No fault found" };
+const OUTCOME_LABEL: Record<WorkOrderOutcome, string> = { done: "Job done", partial: "Partly done", no_fault: "No fault found" };
+
+/** The result in words. A `captureOnlyWhenDone` kind (a reading job, M-12) never claims a fault search, or a reading that wasn't taken. */
+export const outcomeLabel = (outcome: WorkOrderOutcome, kind: Pick<WorkKind, "captureOnlyWhenDone"> | undefined) =>
+  (kind?.captureOnlyWhenDone ? NOT_DONE_READING_LABEL[outcome] : undefined) ?? OUTCOME_LABEL[outcome];
 export const HOLD_REASONS = ["Can't get access", "Parts or tools needed", "Needs an engineer", "Safety concern", "Other"];
 
 export type Tone = "neutral" | "info" | "ok" | "warn" | "danger";
@@ -100,7 +114,8 @@ export type CaptureField = {
   requiredWhenMetered?: boolean;
   /**
    * A dial the kind takes as a plain number under this key, with `rollover` beside it. The job's meter is not on a reading
-   * round, so the phone knows no digit count or last reading: the "went round" switch is always offered.
+   * round, so the phone knows no last reading and the "went round" switch is always offered; the digit count is known only
+   * from the job meter cache (`lib/job-meters.ts`).
    */
   flat?: boolean;
   /** The server's limit for a text field, when it is under 2000. */
@@ -206,7 +221,19 @@ export const captureKind = <K extends Pick<WorkKind, "captureOnlyWhenDone">>(kin
 /** The meter to check a dial field against: the cached round's, never for a `flat` dial. */
 export const dialMeter = (f: CaptureField, task: DialContext) => (f.flat ? null : task);
 
-export function captureProblem(kind: Pick<WorkKind, "key" | "hasCapture"> | undefined, values: Record<string, string>, dialTask?: DialContext): string | null {
+/** The person's answer that the meter on site is not the cached one, kept beside the dial like the rollover answer. */
+export const otherMeterKey = (fieldKey: string) => `${fieldKey}.otherMeter`;
+
+/**
+ * Why the job's meter cannot show a `flat` dial, or null (M-12): unknown meter, a dial that fits, or the person saying the
+ * meter on site is a different one (the cache can be older than a meter change; the office then checks the reading).
+ */
+export function jobMeterProblem(f: CaptureField, values: Record<string, string>, meter: JobMeter | null | undefined): string | null {
+  if (!f.flat || !meter || values[otherMeterKey(f.key)] === "1") return null;
+  return jobDialProblem(meter, values[f.key] ?? "");
+}
+
+export function captureProblem(kind: Pick<WorkKind, "key" | "hasCapture"> | undefined, values: Record<string, string>, dialTask?: DialContext, jobMeter?: JobMeter | null): string | null {
   if (!kind?.hasCapture) return null;
   const fields = CAPTURE_FIELDS[kind.key];
   if (!fields) return "This kind of job collects details the app can't take yet. Finish it on the web.";
@@ -217,6 +244,8 @@ export function captureProblem(kind: Pick<WorkKind, "key" | "hasCapture"> | unde
     if (f.type === "dial" && hasText(values[f.key])) {
       const checked = checkDial(dialMeter(f, dialTask), values[f.key]!, values[rolloverKey(f.key)] === "1");
       if (!checked.ok) return `${f.label}: ${checked.error}`;
+      const tooWide = jobMeterProblem(f, values, jobMeter);
+      if (tooWide) return `${f.label}: ${tooWide}`;
     }
   }
   return null;

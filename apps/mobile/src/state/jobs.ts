@@ -1,6 +1,8 @@
+import type { JobMeter } from "@flowless/shared-types";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { toUploadSpec } from "../lib/attachments";
 import { now, uid } from "../lib/ids";
+import type { CachedJobMeter } from "../lib/job-meters";
 import type { Abilities } from "../lib/permissions";
 import { finishOps, photosStillNeeded, uploadOps } from "../lib/sync/build";
 import type { Op } from "../lib/sync/ops";
@@ -30,6 +32,8 @@ export type FinishInput = {
   capture?: Record<string, string>;
   /** The reading round's task at the job's service point, when the phone has it: a captured dial is checked against its meter. */
   dialTask?: DialContext;
+  /** The cached meter of a reading job (M-12): a dial it cannot show is refused. */
+  jobMeter?: JobMeter | null;
   /** Where the work was done, required by kinds with GPS evidence (W-02). */
   position?: LatLng | null;
 };
@@ -48,6 +52,8 @@ export type RaiseInput = {
 export type JobsValue = {
   kinds: WorkKind[];
   workOrders: WorkOrder[];
+  /** The meters of open reading jobs, cached at the last pull (M-12). */
+  jobMeters: CachedJobMeter[];
   /** Assigned to me, not cancelled. */
   myOrders: WorkOrder[];
   /** Submitted by someone else, for a member who may review. */
@@ -84,6 +90,7 @@ export function useJobsState(deps: { userId: string; abilities: Abilities; nodes
   const { userId, abilities, nodes, enqueue, onReviewed } = deps;
   const [kinds, setKinds] = useState<WorkKind[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
+  const [jobMeters, setJobMeters] = useState<CachedJobMeter[]>([]);
 
   const orderOf = (id: string) => workOrders.find((o) => o.id === id);
   const patchOrder = (id: string, fn: (o: WorkOrder) => WorkOrder) => setWorkOrders((os) => os.map((o) => (o.id === id ? fn(o) : o)));
@@ -139,7 +146,7 @@ export function useJobsState(deps: { userId: string; abilities: Abilities; nodes
     if (missing > 0) return fail(`Add ${missing} more photo${missing === 1 ? "" : "s"} of the work`);
     if (kind?.evidence.gps && !c.position) return fail("This kind of job needs your GPS position. Turn on location and try again.");
     const captured = captureKind(kind, c.outcome);
-    const problem = captureProblem(captured, c.capture ?? {}, c.dialTask);
+    const problem = captureProblem(captured, c.capture ?? {}, c.dialTask, c.jobMeter);
     if (problem) return fail(problem);
 
     const at = now();
@@ -308,7 +315,7 @@ export function useJobsState(deps: { userId: string; abilities: Abilities; nodes
     () => (abilities.review ? workOrders.filter((o) => o.status === "submitted" && o.submission && o.submission.byUserId !== userId) : []),
     [workOrders, abilities.review, userId],
   );
-  const value = useMemo<JobsValue>(() => ({ kinds, workOrders, myOrders, approvals, ...actions }), [kinds, workOrders, myOrders, approvals, actions]);
+  const value = useMemo<JobsValue>(() => ({ kinds, workOrders, jobMeters, myOrders, approvals, ...actions }), [kinds, workOrders, jobMeters, myOrders, approvals, actions]);
   const setKindsStable = useCallback((k: WorkKind[]) => setKinds(k), []);
-  return { value, links, kinds, workOrders, setKinds: setKindsStable, setWorkOrders };
+  return { value, links, kinds, workOrders, setKinds: setKindsStable, setWorkOrders, jobMeters, setJobMeters };
 }

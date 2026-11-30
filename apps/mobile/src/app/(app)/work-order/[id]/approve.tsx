@@ -5,7 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "rea
 import { Button, Card, Divider, EmptyState, Field, Footer, Header, Notice, Screen, SectionHeader, StatusPill, Text } from "../../../../components/ui";
 import { initialsOf, timeAgo, titleCase } from "../../../../lib/format";
 import { radius, useTheme } from "../../../../lib/theme";
-import { OUTCOME_LABEL, personName } from "../../../../lib/work-orders";
+import { kindInfo, outcomeLabel, personName } from "../../../../lib/work-orders";
 import { useJobs, useReview, useSession } from "../../../../state/app";
 
 /**
@@ -18,7 +18,7 @@ export default function ApproveWork() {
   const router = useRouter();
   const { c } = useTheme();
   const { user, abilities } = useSession();
-  const { workOrders, reviewOrder } = useJobs();
+  const { workOrders, kinds, reviewOrder } = useJobs();
   const { branches } = useReview();
   const order = workOrders.find((o) => o.id === id);
   const [returning, setReturning] = useState(false);
@@ -65,7 +65,7 @@ export default function ApproveWork() {
                   Submitted {timeAgo(sub.at)}
                 </Text>
               </View>
-              <StatusPill label={OUTCOME_LABEL[sub.outcome]} tone={sub.outcome === "done" ? "ok" : "warn"} />
+              <StatusPill label={outcomeLabel(sub.outcome, kindInfo(kinds, order.kind))} tone={sub.outcome === "done" ? "ok" : "warn"} />
             </View>
             {sub.note ? <Text>{sub.note}</Text> : <Text tone="faint">No note.</Text>}
             <Text v="small" tone={photos === 0 ? "warning" : "muted"}>

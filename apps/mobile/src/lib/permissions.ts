@@ -25,6 +25,8 @@ export type Abilities = {
   readings: boolean;
   /** Metering is licensed and the member may manage meters (replace a meter, M-07). */
   changeMeter: boolean;
+  /** Metering is licensed and the member may read the meter register: a reading job's dial is checked against its meter (M-12). */
+  seeMeters: boolean;
 };
 
 export function abilitiesOf(permissions: readonly string[], level: WorkLevel, modules: readonly string[] = []): Abilities {
@@ -43,6 +45,7 @@ export function abilitiesOf(permissions: readonly string[], level: WorkLevel, mo
     review,
     readings: metering && has("readings:read") && has("readings:capture"),
     changeMeter: metering && has("meters:read") && has("meters:manage"),
+    seeMeters: metering && has("meters:read"),
     seeJobs: level !== "none" && (act || review || has("work_orders:read") || has("work_orders:cancel")),
   };
 }

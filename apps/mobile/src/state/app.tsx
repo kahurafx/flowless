@@ -9,6 +9,7 @@ import { Text } from "../components/ui";
 import { api, authClient } from "../lib/api";
 import { haptic, type HapticCue } from "../lib/haptics";
 import { abilitiesOf, type Abilities } from "../lib/permissions";
+import { jobMeterTargets, readJobMeters, type CachedJobMeter } from "../lib/job-meters";
 import { assembleTasks, inChunks, latestPerRoute, mergeTasks, type PastReading, type Round, type RoundTask } from "../lib/readings";
 import { fromPreview, type ReviewBranch } from "../lib/review";
 import { loadMeta, loadRows, openUserDb, saveChanges, stringifyMeta, type CollectionChange } from "../lib/storage/db";
@@ -72,6 +73,8 @@ type Lists = {
   areas: Area[];
   kinds: WorkKind[];
   workOrders: WorkOrder[];
+  /** The meters of open reading jobs (M-12), by job. */
+  jobMeters: CachedJobMeter[];
   branches: ReviewBranch[];
   rounds: Round[];
   readingTasks: RoundTask[];
@@ -98,6 +101,7 @@ const keyOf: { [K in keyof Lists]: (row: Lists[K][number]) => string } = {
   valveLogs: byId,
   areas: byId,
   workOrders: byId,
+  jobMeters: byId,
   queue: byId,
   kinds: (k) => k.key,
   branches: (b) => b.branch,
@@ -187,6 +191,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     areas: network.value.areas,
     kinds: jobs.kinds,
     workOrders: jobs.workOrders,
+    jobMeters: jobs.jobMeters,
     branches: review.branches,
     rounds: readings.value.rounds,
     readingTasks: readings.value.tasks,
@@ -233,6 +238,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
       areas: loadRows<Area>(db, "areas"),
       kinds: loadRows<WorkKind>(db, "kinds"),
       workOrders: sortByDue(loadRows<WorkOrder>(db, "workOrders")),
+      jobMeters: loadRows<CachedJobMeter>(db, "jobMeters"),
       branches: loadRows<ReviewBranch>(db, "branches"),
       rounds: loadRows<Round>(db, "rounds"),
       readingTasks: loadRows<RoundTask>(db, "readingTasks"),
@@ -254,6 +260,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     network.setAreas(lists.areas);
     jobs.setKinds(lists.kinds);
     jobs.setWorkOrders(lists.workOrders);
+    jobs.setJobMeters(lists.jobMeters);
     review.setBranches(lists.branches);
     readings.setRounds(lists.rounds);
     // Confirmed work clears off the phone as soon as it is opened (before the queue is pruned of it).
@@ -339,7 +346,19 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     review.setBranches(rows.flatMap((r, i) => (previews[i]?.status === "fulfilled" ? [fromPreview(r, previews[i].value)] : [])));
     sync.setLastSyncedAt(new Date());
     // After the main pull: a failure here (Metering trouble) must not hide the rest of what was read.
+    await pullJobMeters(me, abilities, orders).catch((err) => console.warn("Couldn't refresh the reading jobs' meters", err));
     await pullRounds(abilities).catch((err) => console.warn("Couldn't refresh the reading round", err));
+  };
+
+  /** The meter behind each open reading job, so a dial it cannot show is refused offline (M-12, NF-41). */
+  const pullJobMeters = async (me: SessionMeta, abilities: Abilities, orders: WorkOrder[]) => {
+    const targets = abilities.seeMeters ? jobMeterTargets(orders, me.user.id) : [];
+    jobs.setJobMeters(
+      await readJobMeters(targets, {
+        installations: (servicePointId) => api.metering.installations.list.query({ servicePointId, limit: 1 }),
+        meter: async (meterId) => (await api.metering.meters.get.query({ meterId })).meter,
+      }),
+    );
   };
 
   /** The route's reading tasks, with what the phone needs to validate offline (M-08). Nothing is stored that the server can derive. */
@@ -425,6 +444,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     network.setAreas([]);
     jobs.setKinds([]);
     jobs.setWorkOrders([]);
+    jobs.setJobMeters([]);
     review.setBranches([]);
     readings.setRounds([]);
     readings.setTasks([]);

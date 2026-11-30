@@ -8,8 +8,8 @@ import { useLocation } from "../../../../lib/location";
 import { photosStillNeeded } from "../../../../lib/sync/build";
 import { radius, useTheme } from "../../../../lib/theme";
 import type { LocalFile, WorkOrderOutcome } from "../../../../lib/types";
-import { CAPTURE_FIELDS, captureKind, captureProblem, checkDial, dialMeter, fieldRequired, finishOutcomes, HOLD_REASONS, kindInfo, OUTCOME_LABEL, rolloverKey, unknownMeterHint } from "../../../../lib/work-orders";
-import { useJobs, useReadings } from "../../../../state/app";
+import { CAPTURE_FIELDS, captureKind, captureProblem, checkDial, dialMeter, fieldRequired, finishOutcomes, HOLD_REASONS, jobMeterProblem, kindInfo, otherMeterKey, outcomeLabel, rolloverKey, unknownMeterHint } from "../../../../lib/work-orders";
+import { useJobs, useReadings, useSession } from "../../../../state/app";
 
 type Mode = "complete" | "incomplete" | "finalize";
 
@@ -23,7 +23,8 @@ export default function FinishWorkOrder() {
   const { id, mode: initial } = useLocalSearchParams<{ id: string; mode?: Mode }>();
   const router = useRouter();
   const { c } = useTheme();
-  const { workOrders, kinds, finishOrder, holdOrder, finalizeOrder } = useJobs();
+  const { workOrders, kinds, jobMeters, finishOrder, holdOrder, finalizeOrder } = useJobs();
+  const { abilities } = useSession();
   const { tasks: readingTasks } = useReadings();
   const { point, accuracyM, refresh } = useLocation();
   const order = workOrders.find((o) => o.id === id);
@@ -60,13 +61,15 @@ export default function FinishWorkOrder() {
   const fields = captured?.hasCapture ? (CAPTURE_FIELDS[captured.key] ?? []) : [];
   // The reading round's task at this service point (when cached) tells the dial width and the last reading (B-12).
   const dialTask = order.assetId ? readingTasks.find((t) => t.servicePointId === order.assetId) : undefined;
+  // The meter of a reading job (cached at the last pull): a dial it cannot show is refused (M-12).
+  const jobMeter = abilities.seeMeters ? jobMeters.find((m) => m.id === order.id) : undefined;
   const noteNeeded = mode === "complete" ? chosen !== "done" : mode === "incomplete" ? reason === "Other" : false;
 
   const issue =
     mode === "complete"
       ? missingPhotos > 0
         ? `Add ${missingPhotos} more photo${missingPhotos === 1 ? "" : "s"} of the work`
-        : captureProblem(captured, capture, dialTask) ?? (noteNeeded && !note.trim() ? "Say what you did or found" : null)
+        : captureProblem(captured, capture, dialTask, jobMeter) ??(noteNeeded && !note.trim() ? "Say what you did or found" : null)
       : mode === "incomplete"
         ? !reason
           ? "Choose a reason"
@@ -86,7 +89,7 @@ export default function FinishWorkOrder() {
     const position = fix?.point ?? point;
     const res =
       mode === "complete"
-        ? finishOrder(order.id, { outcome: chosen, note: note.trim(), files, submit, capture, dialTask, position })
+        ? finishOrder(order.id, { outcome: chosen, note: note.trim(), files, submit, capture, dialTask, jobMeter, position })
         : mode === "incomplete"
           ? holdOrder(order.id, { reason: reason!, note: note.trim(), files })
           : finalizeOrder(order.id, { outcome: chosen, note: note.trim() });
@@ -122,13 +125,13 @@ export default function FinishWorkOrder() {
               <Text bold>What was the result?</Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {options.map((o) => (
-                  <Chip key={o.outcome} label={OUTCOME_LABEL[o.outcome]} active={chosen === o.outcome} onPress={() => !("disabled" in o && o.disabled) && setOutcome(o.outcome)} />
+                  <Chip key={o.outcome} label={outcomeLabel(o.outcome, info)} active={chosen === o.outcome} onPress={() => !("disabled" in o && o.disabled) && setOutcome(o.outcome)} />
                 ))}
               </View>
               {options.map((o) =>
                 "hint" in o && o.hint ? (
                   <Text key={o.outcome} v="small" tone="warning">
-                    {OUTCOME_LABEL[o.outcome]}: {o.hint}
+                    {outcomeLabel(o.outcome, info)}: {o.hint}
                   </Text>
                 ) : null,
               )}
@@ -183,6 +186,10 @@ export default function FinishWorkOrder() {
                 const rolled = capture[rolloverKey(f.key)] === "1";
                 const meterTask = dialMeter(f, dialTask);
                 const checked = text.trim() === "" ? null : checkDial(meterTask, text, rolled);
+                const meter = f.flat ? jobMeter : undefined;
+                const otherMeter = capture[otherMeterKey(f.key)] === "1";
+                const tooWide = jobMeterProblem(f, capture, meter);
+                const digits = meterTask?.meter?.dialDigits ?? (otherMeter ? undefined : meter?.dialDigits);
                 return (
                   <View key={f.key} style={{ gap: 10 }}>
                     <Field
@@ -190,11 +197,22 @@ export default function FinishWorkOrder() {
                       value={text}
                       onChangeText={(t) => setCapture((prev) => ({ ...prev, [f.key]: t }))}
                       keyboardType="number-pad"
-                      placeholder={meterTask?.meter ? `${meterTask.meter.dialDigits}-digit dial` : "The number on the dial"}
+                      placeholder={digits ? `${digits}-digit dial` : "The number on the dial"}
                       maxLength={15}
-                      hint={f.requiredWhenMetered && !dialTask ? `${f.hint} ${unknownMeterHint}` : f.hint}
-                      error={checked && !checked.ok ? checked.error : undefined}
+                      hint={f.requiredWhenMetered && !dialTask ? `${f.hint} ${unknownMeterHint}` : meter ? `${f.hint} Meter ${meter.serial}, ${meter.dialDigits}-digit dial.` : f.hint}
+                      error={checked && !checked.ok ? checked.error : (tooWide ?? undefined)}
                     />
+                    {meter && (tooWide || otherMeter) && (
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radius["2xl"], borderWidth: 1, borderColor: c.border, backgroundColor: c.card, paddingHorizontal: 16, paddingVertical: 8, minHeight: 64 }}>
+                        <View style={{ flex: 1 }}>
+                          <Text>The meter here is not {meter.serial}</Text>
+                          <Text v="small" tone="muted">
+                            Only if it was changed. The reading is then sent as typed for the office to check; it may not be recorded.
+                          </Text>
+                        </View>
+                        <Switch value={otherMeter} onValueChange={(v) => setCapture((prev) => ({ ...prev, [otherMeterKey(f.key)]: v ? "1" : "" }))} accessibilityLabel={`The meter here is not ${meter.serial}`} />
+                      </View>
+                    )}
                     {checked?.ok && (f.flat || checked.needsRollover || rolled) && (
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radius["2xl"], borderWidth: 1, borderColor: c.border, backgroundColor: c.card, paddingHorizontal: 16, minHeight: 64 }}>
                         <View style={{ flex: 1 }}>
