@@ -672,7 +672,7 @@ Not proven in this repository: the `/nrw`, `/nrw/[dmaId]` and `/settings/nrw` sc
 - A missed reading shows twice: the overdue work order (`WORK_ORDER_OVERDUE`) and `NRW_BULK_READING_MISSING`.
 - The picker and the sweep accept a member with `work_orders:assign` but not `work_orders:execute` (for example a supervisor).
 - Fixed (W-03, B-12): a disconnection's final dial and a reconnection's dial found entered on the web were refused (a union in the schema, sent as text; reproduced against the schemas in `apps/web/src/lib/capture-kinds.test.ts`). The web now sends them as `{ dial, rollover? }`, offers the capture's choices as pickers and refuses a non-numeric dial before sending; a disconnection and a reconnection were completed that way in headless Firefox on a scratch database (no worker, so what Billing does next was not watched). Still open: the web checks a meter's dial width only on a bulk reading job (not on disconnection, reconnection, meter installation or change dials), and a meter change's store is typed as an id.
-- Nothing was clicked in a browser or tried on a device.
+- Browser: on a scratch database (headless Firefox, mocked position, no worker) a technician was refused a 9-digit dial on an 8-digit meter, finished with leading zeros on a valid one, and submitted the other job as "Not read", which the reviews grid, review dialog and job page showed and a supervisor approved. The schedules form was not clicked here, and nothing was tried on a device. Seen in that run, unrelated and not fixed: the job page logs a Next.js console error ("Only plain objects can be passed to Client Components") for the work kind's `captureSchema`.
 
 **Open items for the owner after NRW (not code):**
 
