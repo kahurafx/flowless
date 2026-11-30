@@ -1,10 +1,11 @@
 import { ExternalLinkIcon } from "lucide-react";
 import Link from "next/link";
-import { OverdueBadge, outcomeLabel, PriorityBadge, WorkStatusBadge } from "@/components/work-badges";
+import { OverdueBadge, PriorityBadge, WorkStatusBadge } from "@/components/work-badges";
 import { Badge } from "@/components/ui/badge";
 import type { JobPage } from "@/data/work-orders";
 import { formatWhen } from "@/lib/dates";
 import { formatPosition } from "@/lib/position-format";
+import { outcomeLabel } from "@/lib/work-outcome";
 import { JobActions } from "./job-actions";
 import { JobPhotos } from "./job-photos";
 import { JobComments, JobHistory } from "./job-timeline";
@@ -48,7 +49,7 @@ export function JobDetail({ page }: { page: JobPage }) {
       )}
       {job.submission && (
         <p className="rounded-xl bg-info/12 p-3 text-sm text-info" role="status">
-          Submitted {when(job.submission.at)}: {outcomeLabel[job.submission.outcome]}.{job.submission.note && ` ${job.submission.note}`}
+          Submitted {when(job.submission.at)}: {outcomeLabel(job.submission.outcome, kind)}.{job.submission.note && ` ${job.submission.note}`}
         </p>
       )}
       {job.reviewed && job.status !== "completed" && (
@@ -67,7 +68,7 @@ export function JobDetail({ page }: { page: JobPage }) {
           {job.completion && (
             <Section title="Completion">
               <p className="text-sm">
-                {outcomeLabel[job.completion.outcome ?? "done"]} on {when(job.completion.at)}
+                {outcomeLabel(job.completion.outcome ?? "done", kind)} on {when(job.completion.at)}
                 {job.completion.note && `. ${job.completion.note}`}
               </p>
               {job.reviewed && <p className="text-sm text-muted-foreground">Approved {when(job.reviewed.at)}{job.reviewed.note && `: ${job.reviewed.note}`}</p>}

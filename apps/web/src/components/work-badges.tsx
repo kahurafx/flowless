@@ -1,4 +1,4 @@
-import type { WorkOrderOutcome, WorkOrderStatus, WorkPriority } from "@flowless/shared-types";
+import type { WorkOrderStatus, WorkPriority } from "@flowless/shared-types";
 import { Badge } from "@/components/ui/badge";
 
 type Tone = "success" | "warning" | "info" | "destructive" | "secondary" | "outline";
@@ -22,8 +22,6 @@ const statusTone: Record<WorkOrderStatus, Tone> = {
 
 export const priorityLabel: Record<WorkPriority, string> = { low: "Low", normal: "Normal", high: "High", urgent: "Urgent" };
 const priorityTone: Record<WorkPriority, Tone> = { low: "outline", normal: "secondary", high: "warning", urgent: "destructive" };
-
-export const outcomeLabel: Record<WorkOrderOutcome, string> = { done: "Done", partial: "Partly done", no_fault: "No fault found" };
 
 export function WorkStatusBadge({ status }: { status: WorkOrderStatus }) {
   return <Badge variant={statusTone[status]}>{statusLabel[status]}</Badge>;

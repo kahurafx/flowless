@@ -40,6 +40,16 @@ describe("completion data (W-03)", () => {
     expect(captureProblem(schema, { method: "other", workDone: "x", storeId: "" })).toBeNull();
   });
 
+  it("refuses a dial the job's meter cannot show, when the meter is known (M-12)", () => {
+    const meter = { serial: "BULK-1", dialDigits: 5 };
+    expect(captureProblem(BULK, { dial: "100000" }, meter)).toBe(
+      "Meter BULK-1 has a 5-digit dial, so it cannot show 100000. Check the number and the meter's serial. If the meter has been changed, reload this page.",
+    );
+    expect(captureProblem(BULK, { dial: "099999" }, meter)).toBeNull();
+    expect(captureProblem(BULK, { dial: "100000" }, null)).toBeNull();
+    expect(captureProblem(BULK, { dial: "12.5" }, meter)).toBe("Dial: Enter the dial as whole digits, like 01482");
+  });
+
   it("asks nothing of a reading job closed without the work done", () => {
     expect(asksForCapture({ captureOnlyWhenDone: true }, "done")).toBe(true);
     expect(asksForCapture({ captureOnlyWhenDone: true }, "partial")).toBe(false);

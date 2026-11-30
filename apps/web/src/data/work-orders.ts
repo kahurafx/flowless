@@ -1,4 +1,4 @@
-import { workLevel, type Permission, type WorkLevel } from "@flowless/shared-types";
+import { readJobMeter, workLevel, type JobMeter, type Permission, type WorkLevel } from "@flowless/shared-types";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { dmasInScope } from "@/lib/bulk-view";
@@ -137,6 +137,8 @@ async function listAssetChoices(api: Api) {
 export interface JobPage {
   job: JobRow;
   kind: JobKind | null;
+  /** The meter a reading job's dial belongs to, for the finish form; null when unknown or not to be seen (M-12). */
+  meter: JobMeter | null;
   history: (JobEvent & { actor: string | null })[];
   comments: (JobComment & { author: string })[];
   files: JobFile[];
@@ -192,9 +194,21 @@ export async function getJob(id: string): Promise<JobPage> {
   const open = found.status === "pending" || found.status === "in_progress" || found.status === "blocked";
   const act = open && (manager || (holds(session, "work_orders:execute") && mine));
   const gis = session.organization.entitlements.includes("gis");
+  // Without Metering, `meters:read` or an answer, the dial's width is not checked here and the server deals with it.
+  const meter =
+    act && found.kind === "bulk_reading" && found.assetModule === "accounts" && found.assetId && session.organization.entitlements.includes("metering") && holds(session, "meters:read")
+      ? await readJobMeter(
+          {
+            installations: (servicePointId) => api.metering.installations.list({ servicePointId, limit: 1 }),
+            meter: async (meterId) => (await api.metering.meters.get({ meterId })).meter,
+          },
+          { servicePointId: found.assetId, raisedAt: found.createdAt },
+        ).catch(() => null)
+      : null;
   return {
     job: toRow(found),
     kind,
+    meter,
     history: history.map((e) => ({ ...e, actor: n.person(e.actorUserId) })),
     comments: comments.map((c) => ({ ...c, author: n.person(c.authorUserId) ?? "A colleague" })),
     files,
@@ -227,6 +241,7 @@ export async function listReviews() {
     .map((job) => ({
       ...job,
       kindLabel: kinds.find((k) => k.key === job.kind)?.label ?? job.kind,
+      captureOnlyWhenDone: kinds.find((k) => k.key === job.kind)?.captureOnlyWhenDone ?? false,
       submitter: nameOf(people, job.submission?.byUserId ?? null),
       own: job.submission?.byUserId === session.user.id,
     }))

@@ -1,5 +1,6 @@
 /* A work kind's completion data as the web form holds it (text per field) and as the API takes it (W-03). */
 
+import { jobDialProblem, type JobMeter } from "@flowless/shared-types";
 import { parseDial } from "./metering-view";
 
 export interface CaptureField {
@@ -38,8 +39,12 @@ export const humanize = (key: string) =>
 export const captureFields = (schema: CaptureSchema): [string, CaptureField][] =>
   Object.entries(schema.properties ?? {}).filter(([key]) => !(key === "reading" && schema.properties?.dialFound));
 
-/** Why the form can't be sent yet, in words, or null. The server checks it all again. */
-export function captureProblem(schema: CaptureSchema, value: Record<string, string>): string | null {
+/**
+ * Why the form can't be sent yet, in words, or null. The server checks it all again. `meter` is the meter a reading job's
+ * dial belongs to, when it is known (M-12): a dial it cannot show is refused. Pass it only for a kind whose every dial is
+ * that meter's.
+ */
+export function captureProblem(schema: CaptureSchema, value: Record<string, string>, meter?: JobMeter | null): string | null {
   for (const [key, field] of captureFields(schema)) {
     if (field.type === "boolean") continue;
     const raw = (value[key] ?? "").trim();
@@ -50,6 +55,8 @@ export function captureProblem(schema: CaptureSchema, value: Record<string, stri
     if (isWholeNumber(field)) {
       const dial = parseDial(raw);
       if (!dial.ok) return `${humanize(key)}: ${dial.problem}`;
+      const tooWide = meter ? jobDialProblem(meter, raw) : null;
+      if (tooWide) return `${tooWide} Check the number and the meter's serial. If the meter has been changed, reload this page.`;
     }
     if (field.format === "uuid" && field.pattern && !new RegExp(field.pattern).test(raw)) {
       return `${humanize(key)}: enter the full id, or leave it empty`;

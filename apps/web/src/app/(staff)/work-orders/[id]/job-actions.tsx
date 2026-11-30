@@ -7,7 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ActionDialog, settled } from "@/components/action-dialog";
 import { FieldSelect } from "@/components/field-select";
-import { outcomeLabel, priorityLabel } from "@/components/work-badges";
+import { priorityLabel } from "@/components/work-badges";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,7 @@ import type { JobPage } from "@/data/work-orders";
 import { asksForCapture, captureProblem, captureValue, type CaptureSchema } from "@/lib/capture";
 import { formatPosition } from "@/lib/position-format";
 import { usePosition } from "@/lib/use-position";
+import { outcomeLabel } from "@/lib/work-outcome";
 import { assignJob, cancelJob, finalizeJob, openJobBranch, reviewJob, scheduleJob, transitionJob } from "../actions";
 import { CaptureForm } from "./capture-form";
 
@@ -110,7 +111,7 @@ function Hold({ page }: { page: JobPage }) {
 }
 
 function Finish({ page, schema }: { page: JobPage; schema: CaptureSchema | null }) {
-  const { job, kind } = page;
+  const { job, kind, meter } = page;
   const review = job.review;
   const [route, setRoute] = useState<"complete" | "submit">(review === "required" ? "submit" : "complete");
   const [outcome, setOutcome] = useState<WorkOrderOutcome>("done");
@@ -139,7 +140,7 @@ function Finish({ page, schema }: { page: JobPage; schema: CaptureSchema | null 
       }}
       canSubmit={!needGps || position !== null || status === "denied"}
       onSubmit={async () => {
-        const problem = captured ? captureProblem(captured, capture) : null;
+        const problem = captured ? captureProblem(captured, capture, meter) : null;
         if (problem) return { error: problem };
         return settled(
           await transitionJob({
@@ -167,10 +168,18 @@ function Finish({ page, schema }: { page: JobPage; schema: CaptureSchema | null 
           id="finish-outcome"
           value={outcome}
           onChange={(v) => setOutcome(v as WorkOrderOutcome)}
-          options={WORK_ORDER_OUTCOMES.map((o) => ({ value: o, label: outcomeLabel[o] }))}
+          options={WORK_ORDER_OUTCOMES.map((o) => ({ value: o, label: outcomeLabel(o, kind) }))}
           placeholder="Choose a result"
         />
       </div>
+      {kind?.captureOnlyWhenDone && outcome !== "done" && (
+        <p className="text-sm text-warning">No reading is recorded and this reading is skipped. To come back to it, close this and put the job on hold.</p>
+      )}
+      {captured && meter && (
+        <p className="text-sm text-muted-foreground">
+          Meter <span className="font-mono">{meter.serial}</span>, {meter.dialDigits}-digit dial.
+        </p>
+      )}
       {captured && <CaptureForm schema={captured} value={capture} onChange={setCapture} />}
       <div className="grid gap-2">
         <Label htmlFor="finish-note">Note (optional)</Label>
@@ -205,7 +214,7 @@ function Review({ page }: { page: JobPage }) {
       icon={<FlagIcon />}
       variant="default"
       title="Review this job"
-      description={page.job.submission ? `${outcomeLabel[page.job.submission.outcome]}. ${page.job.submission.note}` : undefined}
+      description={page.job.submission ? `${outcomeLabel(page.job.submission.outcome, page.kind)}. ${page.job.submission.note}` : undefined}
       submitLabel={approve ? "Approve" : "Return for fixes"}
       success={approve ? "Approved" : "Returned"}
       canSubmit={approve || note.trim() !== ""}

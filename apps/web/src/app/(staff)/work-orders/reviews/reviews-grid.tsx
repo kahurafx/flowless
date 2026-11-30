@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { DataGrid, gridColumnHelper } from "@/components/data-grid";
-import { outcomeLabel, PriorityBadge } from "@/components/work-badges";
+import { PriorityBadge } from "@/components/work-badges";
 import { Badge } from "@/components/ui/badge";
 import type { ReviewRow } from "@/data/work-orders";
 import { formatWhen } from "@/lib/dates";
+import { outcomeLabel } from "@/lib/work-outcome";
 
 const col = gridColumnHelper<ReviewRow>();
 
@@ -46,7 +47,7 @@ export function ReviewsGrid({ rows, locale, timeZone }: { rows: ReviewRow[]; loc
           id: "outcome",
           header: "Result",
           sortFn: "text",
-          cell: (info) => outcomeLabel[info.getValue()],
+          cell: (info) => outcomeLabel(info.getValue(), info.row.original),
         }),
         col.accessor("priority", { header: "Priority", enableSorting: false, cell: (info) => <PriorityBadge priority={info.getValue()} /> }),
         col.accessor("own", { header: "Reviewer", enableSorting: false, cell: (info) => (info.getValue() ? <Badge variant="outline">Yours: another reviewer must decide</Badge> : null) }),
