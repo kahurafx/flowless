@@ -182,7 +182,7 @@ So a bucket that holds only the run day is one account. A seed run on a later da
 | U-904 to U-907, U-910 | `waithaka` | the map; the sheet links assets and names the trace start points; tiers Transmission, Distribution, DMA |
 | U-908, U-909, U-1007 | `waithaka` | the job branches named in the sheet (each can be posted once); the deleted chamber "Old valve chamber (empty)" |
 | U-314 to U-321 | owner `mumbi`, `mwaura`, `kimani` | no seeded schedule: set one on DMA-01, do U-320 on DMA-02, then also DMA-03; seven jobs over about three days; run after U-950 to U-954 |
-| U-950 to U-953 | `gathoni` | DMA-01 October `ok` (the script's DMA-KW1; the revenue case is on `nrw.revenueCase`), DMA-02 November `low_coverage`, DMA-03 October `incomplete` |
+| U-950 to U-953 | `gathoni` | DMA-01 October `ok` (the script's DMA-KW1; the revenue case is on `nrw.revenueCase`), DMA-02 November `low_coverage`, DMA-03 October `incomplete`. Run them before any November billing on DMA-02: with a worker running, a bill inside a computed window recomputes it within about an hour |
 | U-954, U-955 | `gathoni`; owner | the overdue bulk reading of `BWP-BULK-DMA-03`; change the kiosk units, recompute DMA-01 for October |
 | U-1100 to U-1113 | customer, `wairimu`, owner | two customers: use `collections.disagreement` for the lockout and disabling (U-1101, U-1111), `portal.demo` for the rest; `UATSUSP003` is the code to claim (U-1106); claim codes for two no-phone accounts; sign-in code in the message list |
 | U-1200 to U-1203 | `muthoni`, `wambui`, `gathoni` | three months of data; exceptions with and without owners |

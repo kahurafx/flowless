@@ -269,6 +269,8 @@ Requirements: W-01 to W-03, G-01 to G-03.
 
 Requirements: R-01, R-02. These screens have not been checked in a browser yet, so record anything odd.
 
+While the worker runs, a balance follows bills issued inside its window: it is recomputed within about an hour. Run U-950 to U-953 before billing a month that a balance covers (on BWP, the November cycle of U-400 to U-402 can move DMA-02 out of `low_coverage`).
+
 | ID | Persona | Steps | Expect |
 | --- | --- | --- | --- |
 | U-950 | Manager | NRW. Open the list of DMAs. | The seeded DMAs show balances in the states `ok`, `low_coverage` and `incomplete`. |
