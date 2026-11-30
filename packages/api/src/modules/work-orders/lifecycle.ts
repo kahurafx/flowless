@@ -6,6 +6,7 @@ import { z } from "zod";
 import { resolveByDedupeKey } from "../../kernel/exception-store";
 import { isForeignKeyViolation, isUniqueViolation, violatedConstraint } from "../../kernel/pg-errors";
 import { workOrderAssigned, workOrderCreated } from "./events";
+import { noticeAssignment } from "./notices";
 import { effectivePolicy, kindPolicySetting } from "./policy";
 import { need, type workOrderProcedures } from "./procedures";
 import { isClosed, planCreate } from "./rules";
@@ -71,19 +72,6 @@ async function assertCrew(ctx: WoCtx, crewId: string | null | undefined) {
   if (ctx.level !== "full") throw new TRPCError({ code: "BAD_REQUEST", message: "Crews need the Work Orders module" });
   const [row] = await ctx.tx.select({ archivedAt: crew.archivedAt }).from(crew).where(eq(crew.id, crewId));
   if (!row || row.archivedAt) throw new TRPCError({ code: "BAD_REQUEST", message: "Crew not found" });
-}
-
-/** Tells a member a job is now theirs (K-07). Not when they gave it to themselves. */
-export async function notifyAssignee(ctx: WoCtx, order: Pick<OrderRow, "id" | "code" | "title">, userId: string | null, eventId: string) {
-  if (!userId || userId === ctx.session.user.id) return;
-  await ctx.notify({
-    to: { userId },
-    topic: "work_orders.assigned",
-    title: `${order.code} is assigned to you`,
-    body: order.title,
-    link: `/work-orders/${order.id}`,
-    dedupeKey: `work_order_assigned:${eventId}`,
-  });
 }
 
 const outcomeOf = (kind: "apply" | "unchanged" | "rejected"): WorkOrderEventOutcome =>
@@ -238,7 +226,7 @@ export function lifecycleProcedures(p: ReturnType<typeof workOrderProcedures>) {
           assigneeId: plan.assigneeId,
           selfRaised: plan.selfRaised,
         });
-        await notifyAssignee(ctx, row, plan.assigneeId, eventId);
+        await noticeAssignment(ctx.tx, ctx.organizationId, { order: row, assigneeId: plan.assigneeId, actingUserId: ctx.session.user.id, eventId });
         return loadOne(ctx, id);
       }),
 
@@ -272,7 +260,9 @@ export function lifecycleProcedures(p: ReturnType<typeof workOrderProcedures>) {
         await recordEvent(ctx, { id: eventId, workOrderId: order.id, type: "assign", outcome: "applied", payload, when: new Date() });
         await noteChange(ctx, order, order.status, "assign", payload);
         await ctx.publish(workOrderAssigned, { workOrderId: order.id, from: order.assignedToUserId, to: input.assigneeId, crewId });
-        if (input.assigneeId !== order.assignedToUserId) await notifyAssignee(ctx, order, input.assigneeId, eventId);
+        if (input.assigneeId !== order.assignedToUserId) {
+          await noticeAssignment(ctx.tx, ctx.organizationId, { order, assigneeId: input.assigneeId, actingUserId: ctx.session.user.id, eventId });
+        }
         return loadOne(ctx, order.id);
       }),
 

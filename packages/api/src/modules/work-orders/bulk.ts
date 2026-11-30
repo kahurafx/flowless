@@ -9,7 +9,7 @@ import { areasById } from "../../kernel/areas";
 import { loadScope } from "../../kernel/scope";
 import { isUniqueViolation } from "../../kernel/pg-errors";
 import { workOrderCreated } from "./events";
-import { notifyAssignee } from "./lifecycle";
+import { noticeAssignment } from "./notices";
 import { effectivePolicy, kindPolicySetting } from "./policy";
 import { need, type workOrderProcedures } from "./procedures";
 import { DEFAULT_DUE_DAYS, loadOne, newId, nextCode, recordEvent, type WoCtx } from "./store";
@@ -217,7 +217,7 @@ export function bulkProcedures(p: ReturnType<typeof workOrderProcedures>) {
             assigneeId: job.assigneeId,
             selfRaised: false,
           });
-          await notifyAssignee(ctx, row!, job.assigneeId, eventId);
+          await noticeAssignment(ctx.tx, ctx.organizationId, { order: row!, assigneeId: job.assigneeId, actingUserId: ctx.session.user.id, eventId });
         };
 
         await make({ id: input.id, title: input.title, parentId: null, assigneeId: null, extra: { parts: sizes.length } });

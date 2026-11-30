@@ -7,6 +7,7 @@ import { readSetting } from "../../kernel/config-store";
 import { loadEntitlements } from "../../kernel/entitlement-store";
 import type { WorkRegistry } from "../../kernel/work";
 import { workOrderCreated } from "./events";
+import { noticeAssignment } from "./notices";
 import { effectivePolicy, kindPolicySetting } from "./policy";
 import { DEFAULT_DUE_DAYS, newId, nextCode, recordEvent } from "./store";
 
@@ -14,7 +15,8 @@ import { DEFAULT_DUE_DAYS, newId, nextCode, recordEvent } from "./store";
  * The published way for another module to raise a job (D-03). The caller has already decided that the person may
  * ask for it (Collections checks `collections:manage`); this checks that Work Orders is licensed and offers the
  * kind, that the asset exists, and is idempotent on `id`: asking again returns the job that already exists.
- * Review and SLA follow the kind and the organization's kind policy, as for a job raised by the office.
+ * Review and SLA follow the kind and the organization's kind policy, as for a job raised by the office. A new job
+ * with an assignee tells that person (`notices.ts`) unless they are raising it themselves; a repeat tells nobody.
  */
 
 export interface RaiseWorkOrder {
@@ -80,7 +82,8 @@ export async function raiseWorkOrder(env: UserActionEnv, work: WorkRegistry, inp
     .returning();
   await tx.insert(workOrderAsset).values({ organizationId: env.organizationId, workOrderId: input.id, module: primary.module, assetId: primary.id, role: "primary", addedByUserId: env.actor.userId });
   const payload = { kind: kind.key, assigneeId: input.assigneeId ?? null, crewId: null, selfRaised: false, parentId: null };
-  await recordEvent({ tx, organizationId: env.organizationId, session: { user: { id: env.actor.userId } } }, { id: newId(), workOrderId: input.id, type: "create", outcome: "applied", payload, when: now });
+  const eventId = newId();
+  await recordEvent({ tx, organizationId: env.organizationId, session: { user: { id: env.actor.userId } } }, { id: eventId, workOrderId: input.id, type: "create", outcome: "applied", payload, when: now });
   await env.audit({ action: "work_orders.create", subjectType: "work_order", subjectId: input.id, after: { code, title: input.title, ...payload } });
   await env.publish(workOrderCreated, {
     workOrderId: input.id,
@@ -94,6 +97,13 @@ export async function raiseWorkOrder(env: UserActionEnv, work: WorkRegistry, inp
     parentId: null,
     assigneeId: input.assigneeId ?? null,
     selfRaised: false,
+  });
+  await noticeAssignment(tx, env.organizationId, {
+    order: row!,
+    assigneeId: input.assigneeId ?? null,
+    // A job the system raises in someone's name (a schedule) is news even to that person.
+    actingUserId: env.source === "system" ? null : env.actor.userId,
+    eventId,
   });
   return { id: input.id, code, replayed: false };
 }

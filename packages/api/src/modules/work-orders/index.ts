@@ -1,6 +1,7 @@
 import type { KernelRegistrar } from "../../kernel/registrar";
 import type { WorkRegistry } from "../../kernel/work";
 import { workOrderFileSubject as jobFiles } from "./files";
+import { notificationSetting } from "./notices";
 import { kindPolicySetting as kindPolicy } from "./policy";
 import { WORK_ORDER_KINDS } from "./kinds";
 import { workOrderAssetWork } from "./link/asset-work";
@@ -24,6 +25,7 @@ export function register(work: WorkRegistry) {
 export { createWorkOrdersRouter } from "./router";
 export { workOrderFileSubject } from "./files";
 export { kindPolicySetting } from "./policy";
+export { notificationSetting } from "./notices";
 export { sweepOverdueWorkOrders } from "./sla";
 export { WORK_ORDER_KINDS, bulkReadingCapture, disconnectionCapture, disputeInspectionCapture, illegalConnectionCapture, meterChangeCapture, meterInstallationCapture, reconnectionCapture } from "./kinds";
 // I-05: what a job is about (its primary asset), for Inventory's material charge.
@@ -37,8 +39,9 @@ export { WORK_ORDER_BRANCH_PREFIX } from "./link/branch-guard";
 export { raiseWorkOrder, type RaiseWorkOrder } from "./raise";
 export { bulkReadingCompleted, disconnectionCompleted, reconnectionCompleted, meterChangeCompleted, meterInstallationCompleted, workOrderAssigned, workOrderCompleted, workOrderCreated, workOrderStatusChanged, type WorkOrderCompleted } from "./events";
 
-/** Adds Work Orders' setting and file subject to the kernel's registries; called in `wiring.ts`. */
+/** Adds Work Orders' settings and file subject to the kernel's registries; called in `wiring.ts`. */
 export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(kindPolicy);
+  kernel.setting(notificationSetting);
   kernel.fileSubject(jobFiles);
 }

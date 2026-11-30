@@ -1,7 +1,7 @@
 import { memberPhone as memberPhoneTable, type Transaction } from "@flowless/db";
-import { callingCodeOf, parsePhone, type FallbackReason } from "@flowless/shared-types";
+import { callingCodeOf, effectivePermissions, parsePhone, parseRoles, type FallbackReason } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { AuditNote } from "../trpc";
 import { readSetting } from "./config-store";
 import { resolveByDedupeKey } from "./exception-store";
@@ -36,6 +36,16 @@ export const STAFF_SMS_PREFIX = "staff_sms:";
 export const staffSmsKey = (userId: string, reason: FallbackReason) => `${STAFF_SMS_PREFIX}${userId}:${reason}`;
 /** The reasons that were about the number itself, so a new one is worth trying. */
 const NUMBER_REASONS: readonly FallbackReason[] = ["no_phone", "placeholder_phone", "opted_out", "delivery_failed"];
+
+/**
+ * Who should act on a staff notice that could not be sent: someone who can manage staff (and so
+ * their numbers), an owner first. Null only when the organization has nobody who may.
+ */
+export async function staffSmsOwner(tx: Transaction): Promise<string | null> {
+  const members = [...(await tx.execute<{ user_id: string; role: string }>(sql`select user_id, role from kernel.organization_member_roles() order by user_id`))];
+  const found = members.find((m) => parseRoles(m.role).includes("owner")) ?? members.find((m) => effectivePermissions(m.role, []).has("access:manage"));
+  return found?.user_id ?? null;
+}
 
 /** Last three digits only: enough to see that a number changed, not to read it. */
 const mask = (phone: string | null) => (phone === null ? null : `${"*".repeat(Math.max(0, phone.length - 3))}${phone.slice(-3)}`);

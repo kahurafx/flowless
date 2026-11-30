@@ -15,7 +15,6 @@ import type { SettingDef } from "../../kernel/config-store";
 import type { EventDef } from "../../kernel/events";
 import { resolveByDedupeKey } from "../../kernel/exception-store";
 import { photoCounts } from "../../kernel/file-subjects";
-import type { Notify, NotifyResult } from "../../kernel/notification-store";
 import { isUniqueViolation } from "../../kernel/pg-errors";
 import type { WorkKindDef, WorkRegistry } from "../../kernel/work";
 import type { AuditNote } from "../../trpc";
@@ -44,7 +43,6 @@ export interface WoCtx {
   visibility: Visibility;
   audit(note: AuditNote): Promise<void>;
   publish<T>(event: EventDef<T>, payload: T, options?: { id?: string }): Promise<unknown>;
-  notify(input: Notify): Promise<NotifyResult>;
   config<T>(def: SettingDef<T>, at?: Date): Promise<T>;
 }
 
