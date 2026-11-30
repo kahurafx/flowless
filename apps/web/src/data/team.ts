@@ -24,6 +24,8 @@ export interface TeamMember {
   grants: Permission[];
   /** Areas and routes the member is limited to; both empty means the whole organization. */
   scope: { areaIds: string[]; routeIds: string[] };
+  /** Their number for staff notices (K-07), international digits; null when none or when the viewer may not see numbers. */
+  phone: string | null;
 }
 
 export interface TeamData {
@@ -33,6 +35,8 @@ export interface TeamData {
   myRole: string;
   myPermissions: readonly Permission[];
   myScope: Session["access"]["scope"];
+  /** Numbers are for members who cover the whole organization; others are told so. */
+  seesPhones: boolean;
   areas: Area[];
   routes: Route[];
 }
@@ -48,18 +52,23 @@ function signInName(roles: readonly RoleKey[], email: string, username: string |
 export async function listTeam(): Promise<TeamData> {
   const { access, organization, user } = await requirePermission("access:manage");
   const { headers, api } = await getApi();
-  const [{ members }, usernames, grants, scopes, hierarchy] = await Promise.all([
+  const seesPhones = access.scope.kind === "all";
+  const [{ members }, usernames, grants, scopes, hierarchy, phones] = await Promise.all([
     getAuth().api.listMembers({ headers, query: { organizationId: organization.id, limit: 500 } }),
     getStaff().usernames(organization.id),
     api.access.grants(),
     api.access.scopes(),
     getHierarchy(),
+    // Refused to a member limited to some areas or routes, so it is not asked for them.
+    seesPhones ? api.access.phones() : [],
   ]);
+  const phoneOf = new Map(phones.map((p) => [p.userId, p.phone]));
   return {
     myUserId: user.id,
     myRole: access.role,
     myPermissions: access.permissions,
     myScope: access.scope,
+    seesPhones,
     areas: hierarchy.areas.filter((a) => !a.archivedAt),
     routes: hierarchy.routes.filter((r) => !r.archivedAt),
     members: members
@@ -71,6 +80,7 @@ export async function listTeam(): Promise<TeamData> {
         roles: parseRoles(m.role),
         grants: grants.filter((g) => g.userId === m.userId).map((g) => g.permission).filter(isPermission),
         scope: scopes.find((sc) => sc.userId === m.userId) ?? { areaIds: [], routeIds: [] },
+        phone: phoneOf.get(m.userId) ?? null,
       }))
       .sort((a, b) => a.name.localeCompare(b.name)),
   };

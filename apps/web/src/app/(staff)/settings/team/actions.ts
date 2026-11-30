@@ -16,6 +16,11 @@ export async function setRoleAction(userId: string, role: RoleKey, email?: strin
   return runAction((api) => api.access.setRole({ userId, role, email }));
 }
 
+/** Saves or removes (null) a member's number for staff notices (K-07). The procedure checks who may and the number. */
+export async function setPhoneAction(userId: string, phone: string | null) {
+  return runAction((api) => api.access.setPhone({ userId, phone }));
+}
+
 /**
  * Grants or revokes one extra permission (K-03). The procedure enforces `access:manage`
  * and that the caller holds what they grant; this only reports its message.

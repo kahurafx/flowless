@@ -18,7 +18,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import type { TeamData, TeamMember } from "@/data/team";
 import { flattenTree } from "@/lib/tree";
 import { permissionLabel, resourceLabel, roleLabel } from "@/lib/permission-labels";
+import { phoneText } from "@/lib/staff-phone";
 import { setPermission, setScope } from "./actions";
+import { MemberPhone } from "./member-phone";
 import { AddStaff, RoleSection, type Me } from "./staff-accounts";
 
 const RESOURCES = Object.keys(PERMISSION_STATEMENTS) as PermissionResource[];
@@ -29,11 +31,11 @@ const fromRoles = (member: TeamMember) => new Set<Permission>(member.roles.flatM
 
 type Hierarchy = Pick<TeamData, "areas" | "routes" | "myScope">;
 
-export function TeamManager({ members, myUserId, myRole, myPermissions, myScope, areas, routes }: TeamData) {
+export function TeamManager({ members, myUserId, myRole, myPermissions, myScope, seesPhones, areas, routes, initialMemberId }: TeamData & { initialMemberId: string | null }) {
   const me = { userId: myUserId, role: myRole, permissions: myPermissions, coversAll: myScope.kind === "all" };
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialMemberId);
   // Keep the last member while the sheet animates out, so it leaves the way it came.
-  const [shownId, setShownId] = useState<string | null>(null);
+  const [shownId, setShownId] = useState<string | null>(initialMemberId);
   const shown = members.find((m) => m.userId === shownId) ?? null;
 
   return (
@@ -55,6 +57,7 @@ export function TeamManager({ members, myUserId, myRole, myPermissions, myScope,
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate font-medium">{m.name}</span>
                   <span className="truncate font-mono text-xs text-muted-foreground">{m.signIn}</span>
+                  {seesPhones && <span className="tabular truncate text-xs text-muted-foreground">{m.phone ? phoneText(m.phone) : "No phone number"}</span>}
                 </span>
                 <span className="flex shrink-0 flex-wrap justify-end gap-1.5">
                   {m.roles.map((r) => (
@@ -84,6 +87,7 @@ export function TeamManager({ members, myUserId, myRole, myPermissions, myScope,
               me={me}
               myPermissions={myPermissions}
               hierarchy={{ areas, routes, myScope }}
+              seesPhones={seesPhones}
             />
           )}
         </SheetContent>
@@ -97,11 +101,13 @@ function MemberPermissions({
   me,
   myPermissions,
   hierarchy,
+  seesPhones,
 }: {
   member: TeamMember;
   me: Me;
   myPermissions: readonly Permission[];
   hierarchy: Hierarchy;
+  seesPhones: boolean;
 }) {
   const roleDefaults = fromRoles(member);
   const [grants, setOptimisticGrants] = useOptimistic(
@@ -133,6 +139,7 @@ function MemberPermissions({
       </SheetHeader>
       <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-6">
         <RoleSection key={member.roles.join()} member={member} me={me} />
+        <MemberPhone member={member} seesPhones={seesPhones} />
         <Coverage member={member} hierarchy={hierarchy} />
         {RESOURCES.map((resource) => (
           <fieldset key={resource} className="border-b py-3 last:border-b-0">
