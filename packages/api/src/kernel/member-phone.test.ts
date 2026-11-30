@@ -1,4 +1,4 @@
-import { withTenant } from "@flowless/db";
+import { area as areaTable, withTenant } from "@flowless/db";
 import { startTestDatabase, tenants, type TestDatabase } from "@flowless/db/testing";
 import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -65,6 +65,16 @@ describe("staff phone numbers", () => {
       await expect(callerFor(t, m).access.setPhone({ userId: tech.userId, phone: null })).rejects.toMatchObject({ code: "FORBIDDEN" });
     }
     expect(await callerFor(t, other).access.myPhone()).toEqual({ phone: null });
+  });
+
+  it("an access:manage holder limited to an area cannot read or change numbers", async () => {
+    const [area] = await withTenant(t.app, A, (tx) => tx.insert(areaTable).values({ organizationId: A, level: "zone", code: "PH", name: "Phone area" }).returning());
+    await callerFor(t, owner).access.grant({ userId: manager.userId, permission: "access:manage" });
+    await callerFor(t, owner).access.setScope({ userId: manager.userId, areaIds: [area!.id], routeIds: [] });
+    await expect(callerFor(t, manager).access.phones()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(callerFor(t, manager).access.setPhone({ userId: tech.userId, phone: null })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await callerFor(t, owner).access.setScope({ userId: manager.userId, areaIds: [], routeIds: [] });
+    await callerFor(t, owner).access.revoke({ userId: manager.userId, permission: "access:manage" });
   });
 
   it("another organization neither sees nor sets it, and a non-member is not found", async () => {

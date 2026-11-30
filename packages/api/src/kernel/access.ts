@@ -44,6 +44,13 @@ async function changeStaff<T>(
   return result.value;
 }
 
+/** Phone numbers are personal data: like staff accounts, only for someone who covers the whole organization. */
+async function requireWholeOrganization(ctx: { scope: () => Promise<Scope> }) {
+  if ((await ctx.scope()).kind === "limited") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Only someone who covers the whole organization can manage staff phone numbers" });
+  }
+}
+
 /**
  * Staff, roles and permissions (K-03). Role defaults live in `@flowless/shared-types`; this
  * router adds staff accounts, changes roles, and manages the extra permissions and scope an
@@ -72,12 +79,18 @@ export const accessRouter = router({
     .mutation(({ ctx, input }) => saveMemberPhone(ctx, ctx.session.user.id, input.phone)),
 
   /** Every member who has a phone number. Members not listed have none. */
-  phones: permittedProcedure("access:manage").query(({ ctx }) => listMemberPhones(ctx.tx)),
+  phones: permittedProcedure("access:manage").query(async ({ ctx }) => {
+    await requireWholeOrganization(ctx);
+    return listMemberPhones(ctx.tx);
+  }),
 
   /** Sets or removes a member's phone number. */
   setPhone: permittedProcedure("access:manage")
     .input(z.object({ userId: z.uuid(), phone }))
-    .mutation(({ ctx, input }) => saveMemberPhone(ctx, input.userId, input.phone)),
+    .mutation(async ({ ctx, input }) => {
+      await requireWholeOrganization(ctx);
+      return saveMemberPhone(ctx, input.userId, input.phone);
+    }),
 
   /** Creates a staff account with a role and a temporary password. */
   addMember: permittedProcedure("access:manage")
