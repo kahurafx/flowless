@@ -51,3 +51,5 @@ export type ServerReadingTask = Out<typeof api.metering.snapshots.tasks.query>[n
 export type ServerReading = Out<typeof api.metering.readings.list.query>[number];
 export type MeterRow = Out<typeof api.metering.meters.list.query>["meters"][number];
 export type RouteRow = Out<typeof api.hierarchy.routes.query>[number];
+
+export type ServerNotice = Out<typeof api.notifications.list.query>[number];
