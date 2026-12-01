@@ -207,8 +207,9 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
     cycleDate = `${new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit" }).format(input.readAt)}-01`;
   }
   if (cycleDate && !estimate && !legacy && !options.replaces && options.purpose !== "initial" && options.purpose !== "final") {
+    const { timeZone } = (await readSetting(env.tx, regionalSetting)).value;
     const earlier = await queryReadings(env.tx, {
-      where: [sql`r.meter_id = ${m.id}`, sql`s.status = 'valid'`, sql`r.source <> 'estimate' and r.purpose = 'routine'`, sql`r.read_at >= ${cycleDate}::date::timestamptz`],
+      where: [sql`r.meter_id = ${m.id}`, sql`s.status = 'valid'`, sql`r.source <> 'estimate' and r.purpose = 'routine'`, sql`r.read_at >= (${cycleDate}::date::timestamp at time zone ${timeZone})`],
     });
     if (earlier.length > 0) {
       const mine = options.source === "technician" || options.source === "office";
