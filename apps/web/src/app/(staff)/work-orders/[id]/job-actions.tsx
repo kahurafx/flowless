@@ -15,14 +15,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { JobPage } from "@/data/work-orders";
 import { asksForCapture, captureProblem, captureValue, type CaptureSchema } from "@/lib/capture";
+import { instantFromWallTime, wallTimeIn } from "@/lib/dates";
 import { formatPosition } from "@/lib/position-format";
 import { usePosition } from "@/lib/use-position";
 import { outcomeLabel } from "@/lib/work-outcome";
 import { assignJob, cancelJob, finalizeJob, openJobBranch, reviewJob, scheduleJob, transitionJob } from "../actions";
 import { CaptureForm } from "./capture-form";
-
-/** `datetime-local` wants local wall time without a zone. */
-const toLocalInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
 export function JobActions({ page }: { page: JobPage }) {
   const { job, kind, can } = page;
@@ -267,8 +265,8 @@ function Assign({ page }: { page: JobPage }) {
 }
 
 function Schedule({ page }: { page: JobPage }) {
-  const { job } = page;
-  const [dueAt, setDueAt] = useState(toLocalInput(job.dueAt));
+  const { job, timeZone } = page;
+  const [dueAt, setDueAt] = useState(wallTimeIn(job.dueAt, timeZone));
   const [priority, setPriority] = useState<WorkPriority>(job.priority);
   return (
     <ActionDialog
@@ -278,7 +276,7 @@ function Schedule({ page }: { page: JobPage }) {
       submitLabel="Save"
       success="Schedule saved"
       canSubmit={dueAt !== ""}
-      onSubmit={async () => scheduleJob(job.id, new Date(dueAt).toISOString(), priority)}
+      onSubmit={async () => scheduleJob(job.id, instantFromWallTime(dueAt, timeZone)?.toISOString() ?? "", priority)}
     >
       <div className="grid gap-2">
         <Label htmlFor="schedule-due">Due</Label>

@@ -8,14 +8,15 @@ import { emptyReading, MeterPicker, ReadingFields, type FoundMeter, type Reading
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { canConfirmRollover, instantFromLocal, nowLocalInput } from "@/lib/metering-view";
+import { instantFromWallTime, wallTimeIn } from "@/lib/dates";
+import { canConfirmRollover } from "@/lib/metering-view";
 import { approveReadingAction, recordReadingAction, voidReadingAction } from "../actions";
 
 /** M-04: office entry of a reading. Validation runs as for a technician's; a flagged reading waits for review. */
-export function RecordReadingDialog() {
+export function RecordReadingDialog({ timeZone }: { timeZone: string }) {
   const [id, mint] = useMintedId();
   const [meter, setMeter] = useState<FoundMeter | null>(null);
-  const [when, setWhen] = useState(nowLocalInput());
+  const [when, setWhen] = useState(wallTimeIn(new Date(), timeZone));
   const [draft, setDraft] = useState<ReadingDraft>(emptyReading);
   return (
     <ActionDialog
@@ -33,7 +34,7 @@ export function RecordReadingDialog() {
       canSubmit={meter !== null && draft.value.trim() !== ""}
       onSubmit={async () => {
         if (!meter) return { error: "Find the meter first" };
-        const result = await recordReadingAction({ id, meterId: meter.id, dialDigits: meter.dialDigits, value: draft.value, readAt: instantFromLocal(when)?.toISOString() ?? "", quality: draft.quality, note: draft.note, rollover: draft.rollover });
+        const result = await recordReadingAction({ id, meterId: meter.id, dialDigits: meter.dialDigits, value: draft.value, readAt: instantFromWallTime(when, timeZone)?.toISOString() ?? "", quality: draft.quality, note: draft.note, rollover: draft.rollover });
         return { error: result.error };
       }}
     >

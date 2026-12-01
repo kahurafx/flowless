@@ -4,18 +4,18 @@ import { METER_DIRECTIONS, METER_KINDS, METER_STATUSES, READING_QUALITIES, type 
 import { orNull } from "@/data/accounts";
 import { billingAction } from "@/data/billing-run";
 import { getApi } from "@/data/session";
-import { instantFromLocal, parseDial, REMOVE_TARGETS } from "@/lib/metering-view";
+import { parseDial, REMOVE_TARGETS } from "@/lib/metering-view";
 import { optionalText } from "@/lib/optional-text";
 
 /*
  * Server actions for the meter register, readings, rounds and handovers (M-01 to M-12). Each
  * command carries the id its dialog minted, so a retried submit replays. Dates arrive as ISO
- * instants made in the browser (the browser's own clock and zone). The procedures check licence,
- * permission and scope; a refusal is the dialog's message.
+ * instants made in the browser from what was typed on the organization's clock. The procedures
+ * check licence, permission and scope; a refusal is the dialog's message.
  */
 
 const quality = (q: string) => READING_QUALITIES.find((x) => x === q) ?? "good";
-const at = (iso: string) => instantFromLocal(iso);
+const at = (iso: string) => (Number.isNaN(Date.parse(iso)) ? null : new Date(iso));
 
 export async function registerMeterAction(input: { id: string; serial: string; model: string; dialDigits: string; status: "procured" | "in_stock"; kind: string; dmaId: string; direction?: string; note: string }) {
   const digits = Number(input.dialDigits);

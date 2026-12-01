@@ -10,11 +10,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { METER_KIND_LABELS, METER_STATUS_LABELS, REMOVE_TARGETS, instantFromLocal, nowLocalInput, statusMoves } from "@/lib/metering-view";
+import { instantFromWallTime, wallTimeIn } from "@/lib/dates";
+import { METER_KIND_LABELS, METER_STATUS_LABELS, REMOVE_TARGETS, statusMoves } from "@/lib/metering-view";
 import type { MeterStatus } from "@flowless/shared-types";
 import { changeMeterStatusAction, installMeterAction, registerMeterAction, removeMeterAction, replaceMeterAction, servicePointsOfAccountAction } from "../actions";
 
-const iso = (local: string) => instantFromLocal(local)?.toISOString() ?? "";
+const iso = (wall: string, timeZone: string) => instantFromWallTime(wall, timeZone)?.toISOString() ?? "";
 const boundary = (d: ReadingDraft) => ({ value: d.value, quality: d.quality, note: d.note, rollover: d.rollover });
 
 /** M-01, M-12: a new meter enters the register in stock or as procured. */
@@ -114,13 +115,13 @@ export function StatusDialog({ meterId, status }: { meterId: string; status: Met
 }
 
 /** M-01, M-07: install on a service point (found through its account), optionally with the first reading. */
-export function InstallDialog({ meterId, dialDigits }: { meterId: string; dialDigits: number }) {
+export function InstallDialog({ meterId, dialDigits, timeZone }: { meterId: string; dialDigits: number; timeZone: string }) {
   const [id, mint] = useMintedId();
   const [number, setNumber] = useState("");
   const [points, setPoints] = useState<{ id: string; address: string; status: string }[] | null>(null);
   const [lookup, setLookup] = useState<string | null>(null);
   const [pointId, setPointId] = useState("");
-  const [when, setWhen] = useState(nowLocalInput());
+  const [when, setWhen] = useState(wallTimeIn(new Date(), timeZone));
   const [withReading, setWithReading] = useState(true);
   const [initial, setInitial] = useState<ReadingDraft>(emptyReading);
   const find = async () => {
@@ -147,7 +148,7 @@ export function InstallDialog({ meterId, dialDigits }: { meterId: string; dialDi
         setInitial(emptyReading);
       }}
       canSubmit={pointId !== "" && (!withReading || initial.value.trim() !== "")}
-      onSubmit={async () => ({ error: (await installMeterAction({ id, meterId, dialDigits, servicePointId: pointId, installedAt: iso(when), initial: withReading ? boundary(initial) : null })).error })}
+      onSubmit={async () => ({ error: (await installMeterAction({ id, meterId, dialDigits, servicePointId: pointId, installedAt: iso(when, timeZone), initial: withReading ? boundary(initial) : null })).error })}
     >
       <div className="grid gap-1.5">
         <Label htmlFor="install-account">Account number</Label>
@@ -179,9 +180,9 @@ export function InstallDialog({ meterId, dialDigits }: { meterId: string; dialDi
 }
 
 /** M-01: take the meter off its service point, with the reading at removal. */
-export function RemoveDialog({ meterId, dialDigits }: { meterId: string; dialDigits: number }) {
+export function RemoveDialog({ meterId, dialDigits, timeZone }: { meterId: string; dialDigits: number; timeZone: string }) {
   const [id, mint] = useMintedId();
-  const [when, setWhen] = useState(nowLocalInput());
+  const [when, setWhen] = useState(wallTimeIn(new Date(), timeZone));
   const [to, setTo] = useState<string>("in_stock");
   const [reason, setReason] = useState("");
   const [withReading, setWithReading] = useState(true);
@@ -199,7 +200,7 @@ export function RemoveDialog({ meterId, dialDigits }: { meterId: string; dialDig
         setFinal(emptyReading);
       }}
       canSubmit={reason.trim() !== "" && (!withReading || final.value.trim() !== "")}
-      onSubmit={async () => ({ error: (await removeMeterAction({ id, meterId, dialDigits, removedAt: iso(when), to, reason, final: withReading ? boundary(final) : null })).error })}
+      onSubmit={async () => ({ error: (await removeMeterAction({ id, meterId, dialDigits, removedAt: iso(when, timeZone), to, reason, final: withReading ? boundary(final) : null })).error })}
     >
       <div className="flex flex-wrap gap-3">
         <div className="grid gap-1.5">
@@ -225,10 +226,10 @@ export function RemoveDialog({ meterId, dialDigits }: { meterId: string; dialDig
 }
 
 /** M-07: swap this meter for another on the same service point in one step: final reading of the old, initial of the new. */
-export function ReplaceDialog({ meterId, dialDigits }: { meterId: string; dialDigits: number }) {
+export function ReplaceDialog({ meterId, dialDigits, timeZone }: { meterId: string; dialDigits: number; timeZone: string }) {
   const [id, mint] = useMintedId();
   const [next, setNext] = useState<FoundMeter | null>(null);
-  const [when, setWhen] = useState(nowLocalInput());
+  const [when, setWhen] = useState(wallTimeIn(new Date(), timeZone));
   const [reason, setReason] = useState("");
   const [final, setFinal] = useState<ReadingDraft>(emptyReading);
   const [initial, setInitial] = useState<ReadingDraft>(emptyReading);
@@ -249,7 +250,7 @@ export function ReplaceDialog({ meterId, dialDigits }: { meterId: string; dialDi
       canSubmit={next !== null && reason.trim() !== "" && final.value.trim() !== "" && initial.value.trim() !== ""}
       onSubmit={async () =>
         next
-          ? { error: (await replaceMeterAction({ id, oldMeterId: meterId, oldDigits: dialDigits, newMeterId: next.id, newDigits: next.dialDigits, replacedAt: iso(when), reason, final: boundary(final), initial: boundary(initial) })).error }
+          ? { error: (await replaceMeterAction({ id, oldMeterId: meterId, oldDigits: dialDigits, newMeterId: next.id, newDigits: next.dialDigits, replacedAt: iso(when, timeZone), reason, final: boundary(final), initial: boundary(initial) })).error }
           : { error: "Find the new meter first" }
       }
     >

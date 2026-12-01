@@ -106,6 +106,7 @@ export async function getNewJobForm() {
     areas: n.areas.map(({ id, name, level }) => ({ id, name, level })),
     crews: session.level === "full" ? n.crews.map(({ id, name }) => ({ id, name })) : [],
     assets,
+    timeZone: session.organization.settings.timeZone,
   };
 }
 
@@ -120,6 +121,7 @@ export async function getBulkForm() {
     kinds: bulkKinds,
     people,
     dmas: dmasInScope(areas, session.access.scope).map(({ id, name, code }) => ({ id, name, code })),
+    timeZone: session.organization.settings.timeZone,
   };
 }
 

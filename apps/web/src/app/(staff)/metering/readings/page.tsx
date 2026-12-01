@@ -36,7 +36,7 @@ async function Readings({ searchParams }: { searchParams: PageProps<"/metering/r
       <PageHeader
         title="Readings"
         description="Every reading with the units since the previous one. A reading the checks doubt is flagged and kept out of automatic billing until a reviewer approves or voids it. Readings are never edited: a correction is a new reading."
-        actions={data.canCapture && <RecordReadingDialog />}
+        actions={data.canCapture && <RecordReadingDialog timeZone={data.timeZone} />}
       />
       <ListFilters
         filters={[

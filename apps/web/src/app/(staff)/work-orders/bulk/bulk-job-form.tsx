@@ -10,15 +10,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { bulkSummary, defaultBulkTitle, staffOptions, stillEligible, toggleId } from "@/lib/bulk-view";
+import { instantFromWallTime } from "@/lib/dates";
 import { createBulkJob, previewBulk } from "../actions";
 
 interface Props {
   kinds: { key: string; label: string; hint: string }[];
   people: { id: string; name: string }[];
   dmas: { id: string; name: string; code: string }[];
+  timeZone: string;
 }
 
-export function BulkJobForm({ kinds, people, dmas }: Props) {
+export function BulkJobForm({ kinds, people, dmas, timeZone }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   // The id is minted once, so a retried submit cannot raise the job twice.
@@ -61,7 +63,7 @@ export function BulkJobForm({ kinds, people, dmas }: Props) {
 
   const submit = () =>
     startTransition(async () => {
-      const result = await createBulkJob({ id, kind: kindKey, areaId, title, description, ...(dueAt ? { dueAt: new Date(dueAt).toISOString() } : {}), assigneeIds: chosen });
+      const result = await createBulkJob({ id, kind: kindKey, areaId, title, description, ...(dueAt ? { dueAt: instantFromWallTime(dueAt, timeZone)?.toISOString() ?? "" } : {}), assigneeIds: chosen });
       if (result.error !== null) toast.error(result.error);
       else {
         toast.success("Bulk job raised");

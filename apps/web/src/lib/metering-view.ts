@@ -68,19 +68,6 @@ export function parseDial(text: string, digits?: number): { ok: true; value: num
   return Number.isSafeInteger(n) ? { ok: true, value: n } : { ok: false, problem: "That number is too large" };
 }
 
-/** The value of a `datetime-local` input ("2026-05-04T09:30", the browser's local time) as an instant; null when empty or invalid. */
-export function instantFromLocal(text: string): Date | null {
-  if (!text) return null;
-  const d = new Date(text);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
-/** The current local time as a `datetime-local` value. */
-export function nowLocalInput(now: Date = new Date()): string {
-  const shifted = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return shifted.toISOString().slice(0, 16);
-}
-
 /** A reading in a picker: the dial and when it was read, in the organization's time zone. */
 export const readingChoiceLabel = (r: { value: number; readAt: string }, locale: string, timeZone: string): string => `${r.value} on ${formatWhen(r.readAt, locale, timeZone)}`;
 

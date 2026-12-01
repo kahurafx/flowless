@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { JobKind } from "@/data/work-orders";
+import { instantFromWallTime } from "@/lib/dates";
 import { createJob } from "../actions";
 
 interface Props {
@@ -25,9 +26,10 @@ interface Props {
   assets: (AssetChoice & { at: { lat: number; lng: number } | null })[];
   /** A job raised from elsewhere (an application's survey, a meter check): the kind, its subject and what to fill in. */
   initial?: { kind: string; assetId: string | null; title: string; description: string; lat: string; lng: string; locationNote: string; areaId?: string; source?: string } | null;
+  timeZone: string;
 }
 
-export function NewJobForm({ kinds, people, assignAnyone, self, areas, crews, assets, initial = null }: Props) {
+export function NewJobForm({ kinds, people, assignAnyone, self, areas, crews, assets, initial = null, timeZone }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   // The id is minted once, so a retried submit cannot raise the job twice.
@@ -80,7 +82,7 @@ export function NewJobForm({ kinds, people, assignAnyone, self, areas, crews, as
         // Only while it is still the kind of job it was opened as.
         ...(initial?.source && kind.key === initial.kind ? { source: initial.source } : {}),
         ...(priority ? { priority } : {}),
-        ...(dueAt ? { dueAt: new Date(dueAt).toISOString() } : {}),
+        ...(dueAt ? { dueAt: instantFromWallTime(dueAt, timeZone)?.toISOString() ?? "" } : {}),
         assetId: primary ?? null,
         relatedAssetIds: related,
         areaId: areaId || null,

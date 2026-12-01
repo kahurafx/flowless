@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canConfirmRollover, flagMarks, instantFromLocal, needsReview, parseDial, readingChoiceLabel, statusMoves, unitsText } from "./metering-view";
+import { canConfirmRollover, flagMarks, needsReview, parseDial, readingChoiceLabel, statusMoves, unitsText } from "./metering-view";
 
 describe("reading picker labels", () => {
   it("dates a reading in the organization's time zone", () => {
@@ -52,10 +52,5 @@ describe("form values", () => {
     expect(parseDial("12.5").ok).toBe(false);
     expect(parseDial("-3").ok).toBe(false);
     expect(parseDial("").ok).toBe(false);
-  });
-  it("turns a local date-time into an instant", () => {
-    expect(instantFromLocal("")).toBeNull();
-    expect(instantFromLocal("nonsense")).toBeNull();
-    expect(instantFromLocal("2026-05-04T09:30")).toBeInstanceOf(Date);
   });
 });

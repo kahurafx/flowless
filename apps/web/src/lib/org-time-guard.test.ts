@@ -41,4 +41,7 @@ describe("organization time", () => {
   it("never takes today from the UTC clock", () => {
     expect(matches(/new Date\(\)\.toISOString\(\)\.(slice|split|substring)/)).toEqual([]);
   });
+  it("never reads or fills a date-time input on the browser's clock", () => {
+    expect(matches(/getTimezoneOffset|new Date\((dueAt|when)\)\.toISOString/)).toEqual([]);
+  });
 });
