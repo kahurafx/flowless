@@ -1,7 +1,7 @@
 import { DOCUMENT_KINDS, REVENUE_CASE_KINDS } from "@flowless/db/schema/billing";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { accountScope, dateFilter, defineAggregateReport, defineListReport, enumFilter, intFilter, textFilter, uuidFilter, type FilterDef } from "../../kernel/report-builder";
+import { accountScope, dateFilter, defineAggregateReport, defineListReport, enumFilter, instantFromFilter, instantToFilter, intFilter, textFilter, uuidFilter, type FilterDef } from "../../kernel/report-builder";
 import { openDocumentsSql } from "./open-items";
 import { listableAccounts } from "./scope";
 import { todayOf } from "./usage";
@@ -248,8 +248,8 @@ export const revenueCases = defineListReport({
     enumFilter("kind", "Kind", REVENUE_CASE_KINDS, (v) => sql`oc.kind = ${v}`),
     enumFilter("status", "Status", ["open", "resolved"] as const, (v) => sql`(res.created_at is not null) = ${v === "resolved"}`),
     enumFilter("decision", "Decision", caseDecisions, (v) => sql`res.decision = ${v}`),
-    dateFilter("from", "Opened from", (v) => sql`oc.created_at >= ${v}::date`),
-    dateFilter("to", "Opened to", (v) => sql`oc.created_at < (${v}::date + 1)`),
+    instantFromFilter("from", "Opened from", sql`oc.created_at`),
+    instantToFilter("to", "Opened to", sql`oc.created_at`),
   ],
   orderBy: sql`oc.created_at desc, oc.case_id`,
   scope: scopeOn(sql.raw("oc.account_id")),

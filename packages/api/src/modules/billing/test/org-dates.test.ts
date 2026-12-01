@@ -1,6 +1,7 @@
 import { createDatabase, withTenant } from "@flowless/db";
 import { addDays, todayIn } from "@flowless/shared-types";
 import { sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createCaller } from "../../../root";
 import { sessionOf } from "../../../test-support";
@@ -66,5 +67,19 @@ describe("today is the organization's date", () => {
     expect(todayIn(zone)).not.toBe(todayIn("UTC"));
     const position = await withTenant(pool.db, env.orgA, (tx) => customerAccountPosition(tx, scopeOf(env.newAccount())));
     expect(position.asOf).toBe(todayIn(zone));
+  });
+
+  it("filters the revenue case register by the day a case was opened there (X-01, B-18)", async () => {
+    const utc = () => new Date().toISOString().slice(0, 10);
+    const zone = new Date().getUTCHours() >= 10 ? ZONE : "Etc/GMT+12";
+    await moveTo(zone);
+    const today = todayIn(zone);
+    expect(today).not.toBe(utc());
+    const id = randomUUID();
+    await env.admin.billing.cases.open({ id, kind: "unbilled_account", accountId: env.newAccount(), title: "Opened today" });
+    const opened = async (day: string) => (await env.admin.reports.run({ key: "billing.revenue_cases", params: { from: day, to: day } })).rows.map((r) => r.caseId);
+    expect(await opened(today)).toContain(id);
+    expect(await opened(addDays(today, 1))).not.toContain(id);
+    expect(await opened(addDays(today, -1))).not.toContain(id);
   });
 });

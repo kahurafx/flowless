@@ -8,6 +8,7 @@ import { readingById, readingRecorded, readingStatusChanged } from "../metering"
 import { exceptionKey } from "./corrections";
 import { monthEnd, monthStart } from "./mapping";
 import { periodOfInstant } from "./run-input";
+import { todayIn } from "@flowless/shared-types";
 
 /*
  * B-14, M-11: Metering tells Billing about a reading that changes what a past period should
@@ -68,11 +69,12 @@ export const correctionNeededOnRecorded = defineConsumer({
     if (ctx.replay || !e.accountId || e.purpose !== "routine" || e.source === "estimate" || e.flags.includes("AGREES_WITH_STAFF")) return;
     // A customer reading waiting for review changes no bill: if it is accepted later, the status consumer below asks.
     if (e.source === "customer" && !e.cleared) return;
-    const period = periodOfInstant(new Date(e.readAt), (await readSetting(ctx.tx, regionalSetting)).value.timeZone);
+    const timeZone = (await readSetting(ctx.tx, regionalSetting)).value.timeZone;
+    const period = periodOfInstant(new Date(e.readAt), timeZone);
     const late = e.flags.includes("CLOSED_PERIOD");
     if ((!late && !e.replacesReadingId) || !(await isBilledMeter(ctx.tx, e.readingId))) return;
     if (late) {
-      await raiseNeeded(ctx.tx, ctx.organizationId, e.accountId, period, `A reading dated ${e.readAt.slice(0, 10)} arrived for a closed period`);
+      await raiseNeeded(ctx.tx, ctx.organizationId, e.accountId, period, `A reading dated ${todayIn(timeZone, new Date(e.readAt))} arrived for a closed period`);
     } else if (e.replacesReadingId && (await periodBilled(ctx.tx, e.accountId, period))) {
       await raiseNeeded(ctx.tx, ctx.organizationId, e.accountId, period, `A reading of ${period} that was already billed was corrected`);
     }
