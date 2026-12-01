@@ -240,3 +240,12 @@ Landmarks (header, nav, main, footer) and `lang` per page/section; skip link fir
 ### Bulk job screen (step 6b: W-01, W-02)
 
 - `/work-orders/bulk` (`app/(staff)/work-orders/bulk/`): kind (with its hint from `workOrders.kinds`), DMA (`hierarchy.areas`, level dma), field staff covering the DMA (asked from `workOrders.bulkPreview` whenever the DMA changes; names from `listPeople`), title (defaults to "<kind> in <DMA>"), details, optional due, a summary of the parts, Raise. The id is minted once per page opening; success goes to the parent job, whose page lists the parts. Data `getBulkForm` (`work_orders:assign`, else not found); actions `previewBulk`, `createBulkJob`. A "Bulk job" button shows on the Work Orders list when some kind has `canBulk`; no nav item. Pure helpers `lib/bulk-view.ts` (tested). No progress component: sweeps have no roster, the parent's page already lists its parts. Not clicked in a browser.
+
+### Job assignment notices and staff phone numbers (step 3b: K-07, W-02, N-07)
+
+- `/settings/work-orders` (nav "Work order settings", module `work-orders`, `settings:manage`, so hidden at work level basic): the `work-orders.notifications` setting (`notices-form.tsx` in the shared `SettingShell`; pure `lib/work-order-notices.ts`; data `getPolicySettings("work-orders")`; saved by `saveAccountSettingAction`). Both choices off is allowed and said so; SMS without Communications warns and still saves.
+- Phones: Team and permissions shows and edits them (`member-phone.tsx`, `access.phones` / `setPhone`). `listTeam` asks only for a viewer who covers the whole organization (`seesPhones`); others are told why. `?member=<id>` opens a member's panel. `/profile` ("Your profile", from the user menu, not in the nav, no permission) edits one's own (`access.myPhone` / `setMyPhone`). `lib/staff-phone.ts` shows stored digits as `+...`, which the API reads back unchanged.
+- Staff ids in exceptions and messages are worded by `lib/staff-names.ts` from the member list the viewer already read: a `member` subject is the name ("Former member" otherwise), a `setting` subject its label (an unknown key is shown as it is), a staff message "Name (staff)" or "A staff member". Links only with `access:manage`, or `settings:manage` and the module. A new setting that raises exceptions needs a line in `SETTINGS` there.
+- A `DropdownMenuLabel` must stand inside a `DropdownMenuGroup`: Base UI throws otherwise (this broke the notification bell on open).
+- Known gap: the shell header is about 20px wider than a 360px screen on every staff page.
+
