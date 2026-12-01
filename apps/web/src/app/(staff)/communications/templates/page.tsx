@@ -49,7 +49,7 @@ async function Templates() {
       />
       <div className="grid max-w-4xl gap-4">
         {[...views, ...others].map((v) => (
-          <TemplateCard key={`${v.key}:${v.language}:${v.channel}`} view={v} canEdit={d.can.configure} />
+          <TemplateCard key={`${v.key}:${v.language}:${v.channel}`} view={v} canEdit={d.can.configure} locale={d.locale} timeZone={d.timeZone} />
         ))}
       </div>
     </>

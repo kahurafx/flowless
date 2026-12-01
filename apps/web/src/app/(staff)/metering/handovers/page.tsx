@@ -70,7 +70,7 @@ async function Handovers({ searchParams }: { searchParams: PageProps<"/metering/
                     </Link>
                   </TableCell>
                   <TableCell>{h.pending ? <Badge variant="warning">Pending</Badge> : <Badge variant="success">Linked</Badge>}</TableCell>
-                  {data.canLink && <TableCell>{h.pending && <LinkClosingDialog handoverId={h.id} meterId={h.meterId} locale={session.organization.settings.locale} />}</TableCell>}
+                  {data.canLink && <TableCell>{h.pending && <LinkClosingDialog handoverId={h.id} meterId={h.meterId} locale={session.organization.settings.locale} timeZone={session.organization.settings.timeZone} />}</TableCell>}
                 </TableRow>
               ))
             )}

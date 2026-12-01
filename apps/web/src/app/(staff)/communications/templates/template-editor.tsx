@@ -62,7 +62,7 @@ export function SeedDefaultsButton({ missing }: { missing: number }) {
 }
 
 /** One template in one language: its body, a preview with sample data, a new version on save and the version history. */
-export function TemplateCard({ view, canEdit }: { view: TemplateView; canEdit: boolean }) {
+export function TemplateCard({ view, canEdit, locale, timeZone }: { view: TemplateView; canEdit: boolean; locale: string; timeZone: string }) {
   return (
     <section aria-label={`${view.label}, ${view.language}`} className="rounded-xl border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -75,7 +75,7 @@ export function TemplateCard({ view, canEdit }: { view: TemplateView; canEdit: b
       {view.placeholders.length > 0 && <p className="mt-2 text-xs text-muted-foreground">Fields: {view.placeholders.map((p) => `{{${p}}}`).join(" ")}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {canEdit && <EditDialog view={view} />}
-        {view.templateId && <VersionsDialog templateId={view.templateId} label={`${view.label} (${view.language})`} />}
+        {view.templateId && <VersionsDialog templateId={view.templateId} label={`${view.label} (${view.language})`} locale={locale} timeZone={timeZone} />}
       </div>
     </section>
   );
@@ -154,7 +154,7 @@ interface VersionRow {
   by: string | null;
 }
 
-function VersionsDialog({ templateId, label }: { templateId: string; label: string }) {
+function VersionsDialog({ templateId, label, locale, timeZone }: { templateId: string; label: string; locale: string; timeZone: string }) {
   const [rows, setRows] = useState<VersionRow[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   return (
@@ -182,7 +182,7 @@ function VersionsDialog({ templateId, label }: { templateId: string; label: stri
           {rows?.map((v) => (
             <li key={v.id} className="rounded-lg border p-3 text-sm">
               <p className="text-xs text-muted-foreground">
-                Version {v.version}, {formatWhen(v.at, "en", Intl.DateTimeFormat().resolvedOptions().timeZone)}
+                Version {v.version}, {formatWhen(v.at, locale, timeZone)}
                 {v.by ? ` by ${v.by}` : ""}
                 {v.active ? "" : ", switched off"}
               </p>

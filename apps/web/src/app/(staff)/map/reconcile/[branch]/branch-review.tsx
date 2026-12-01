@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { BranchPreview } from "@/data/gis";
 import { formatWhen } from "@/lib/dates";
+import { showBranchValue } from "@/lib/gis-view";
 import { discardBranch, postBranch } from "../actions";
 
 type Resolutions = Record<string, Record<string, "branch" | "main">>;
@@ -24,18 +25,6 @@ const MODE_LABEL: Record<string, string> = {
 };
 const ENTITY_LABEL: Record<string, string> = { node: "Node", pipe: "Pipe", structure: "Structure", connection: "Connection", dma: "DMA" };
 
-/** A stored value as people read it. */
-function show(value: unknown): string {
-  if (value === null || value === undefined) return "none";
-  if (typeof value === "string") return value.replaceAll("_", " ");
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  if (value instanceof Date) return value.toLocaleDateString();
-  if (Array.isArray(value)) return value.every((p) => p && typeof p === "object" && "lat" in p) ? `${value.length} points` : value.length > 3 ? `${value.length} items` : JSON.stringify(value);
-  if (typeof value === "object" && "lat" in value && "lng" in value) return `${Number(value.lat).toFixed(5)}, ${Number(value.lng).toFixed(5)}`;
-  const text = JSON.stringify(value);
-  return text.length > 60 ? `${text.slice(0, 57)}...` : text;
-}
-
 export function BranchReview({ preview }: { preview: BranchPreview }) {
   const router = useRouter();
   const [resolutions, setResolutions] = useState<Resolutions>({});
@@ -44,6 +33,7 @@ export function BranchReview({ preview }: { preview: BranchPreview }) {
   const [problems, setProblems] = useState<string[]>([]);
   const { origin, entities, summary } = preview;
   const when = (d: Date) => formatWhen(d, preview.locale, preview.timeZone);
+  const show = (value: unknown) => showBranchValue(value, preview);
 
   const conflicts = entities.flatMap((e) => e.conflicts.map((c) => ({ entity: e, ...c })));
   const unresolved = conflicts.filter((c) => !resolutions[c.entity.id]?.[c.field]);

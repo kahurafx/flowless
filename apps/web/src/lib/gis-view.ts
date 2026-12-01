@@ -3,11 +3,24 @@ import { assetActions } from "@/app/(staff)/map/map-view";
 import { dmaOnly } from "@/app/(staff)/map/map-modes";
 import { conditionLabel, materialLabel, NODE_TYPE_SINGULAR } from "@/app/(staff)/map/map-config";
 import type { ConnectionDto, DmaDto, NodeDto, PipeDto, StructureDto } from "@/data/gis";
+import { formatWhen } from "./dates";
 
 /*
  * Pure helpers for the GIS list screens (G-01 to G-03): the asset register, the DMA list and the
  * gating of the actions on the asset page. No I/O, so the loaders and the pages stay thin.
  */
+
+/** A stored value in a branch review as people read it; a moment is shown as the organization's day. */
+export function showBranchValue(value: unknown, { locale, timeZone }: { locale: string; timeZone: string }): string {
+  if (value === null || value === undefined) return "none";
+  if (typeof value === "string") return value.replaceAll("_", " ");
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (value instanceof Date) return formatWhen(value, locale, timeZone, "date");
+  if (Array.isArray(value)) return value.every((p) => p && typeof p === "object" && "lat" in p) ? `${value.length} points` : value.length > 3 ? `${value.length} items` : JSON.stringify(value);
+  if (typeof value === "object" && "lat" in value && "lng" in value) return `${Number(value.lat).toFixed(5)}, ${Number(value.lng).toFixed(5)}`;
+  const text = JSON.stringify(value);
+  return text.length > 60 ? `${text.slice(0, 57)}...` : text;
+}
 
 export type RegisterKind = "node" | "pipe" | "structure";
 

@@ -72,7 +72,7 @@ async function Cycles({ searchParams }: { searchParams: PageProps<"/billing/cycl
                   </TableCell>
                   <TableCell>{FREQUENCY_LABELS[c.frequency]}</TableCell>
                   <TableCell>{TRIGGER_LABELS[c.trigger]}</TableCell>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">{formatWhen(c.createdAt, data.locale, "UTC", "date")}</TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">{formatWhen(c.createdAt, data.locale, data.timeZone, "date")}</TableCell>
                 </TableRow>
               ))
             )}

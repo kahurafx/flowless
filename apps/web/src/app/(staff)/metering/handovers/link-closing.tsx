@@ -5,10 +5,11 @@ import { useState } from "react";
 import { ActionDialog } from "@/components/action-dialog";
 import { FieldSelect } from "@/components/field-select";
 import { Label } from "@/components/ui/label";
+import { readingChoiceLabel } from "@/lib/metering-view";
 import { closingCandidatesAction, linkClosingAction } from "../actions";
 
 /** C-08, C-10: names the actual reading that closes the old holder's account on the handover. */
-export function LinkClosingDialog({ handoverId, meterId, locale }: { handoverId: string; meterId: string; locale: string }) {
+export function LinkClosingDialog({ handoverId, meterId, locale, timeZone }: { handoverId: string; meterId: string; locale: string; timeZone: string }) {
   const [options, setOptions] = useState<{ value: string; label: string }[] | null>(null);
   const [readingId, setReadingId] = useState("");
   return (
@@ -22,7 +23,7 @@ export function LinkClosingDialog({ handoverId, meterId, locale }: { handoverId:
       onOpen={async () => {
         setReadingId("");
         const rows = await closingCandidatesAction(meterId);
-        setOptions(rows.map((r) => ({ value: r.id, label: `${r.value} on ${new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(r.readAt))}` })));
+        setOptions(rows.map((r) => ({ value: r.id, label: readingChoiceLabel(r, locale, timeZone) })));
       }}
       canSubmit={readingId !== ""}
       onSubmit={async () => ({ error: (await linkClosingAction({ handoverId, readingId })).error })}

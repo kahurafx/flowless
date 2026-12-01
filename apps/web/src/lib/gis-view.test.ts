@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { ConnectionDto, DmaDto, NodeDto, PipeDto, StructureDto } from "@/data/gis";
-import { assetIdFrom, assetPageActions, attentionOf, buildAssetRows, filterAssetRows, mapHrefFor, NO_DMA, summariseDmas } from "./gis-view";
+import { assetIdFrom, assetPageActions, attentionOf, buildAssetRows, filterAssetRows, mapHrefFor, NO_DMA, showBranchValue, summariseDmas } from "./gis-view";
+
+describe("branch review values", () => {
+  it("shows a moment as the organization's day", () => {
+    const at = new Date("2026-11-30T21:30:00Z");
+    expect(showBranchValue(at, { locale: "en-GB", timeZone: "Africa/Nairobi" })).toBe("1 Dec 2026");
+    expect(showBranchValue(at, { locale: "en-GB", timeZone: "America/New_York" })).toBe("30 Nov 2026");
+  });
+});
 
 const at = { lat: -1.28, lng: 36.8 };
 const node = (id: string, p: Partial<NodeDto> = {}) =>

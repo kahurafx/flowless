@@ -35,6 +35,7 @@ export async function listBillingCycles(filter: { routeId?: string | undefined; 
   return {
     canRun: session.access.permissions.includes("billing:run"),
     locale: session.organization.settings.locale,
+    timeZone: session.organization.settings.timeZone,
     defaultPeriod: previousPeriod(today),
     today,
     routes: routes.map((r) => ({ id: r.id, name: r.name })),

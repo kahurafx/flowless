@@ -1,4 +1,5 @@
 import { METER_TRANSITIONS, READING_FLAGS, isBlockingFlag, type EligibilityReason, type MeterStatus, type ReadingFlag } from "@flowless/shared-types";
+import { formatWhen } from "./dates";
 
 /*
  * Metering display and form helpers (M-01 to M-12). Pure; the procedures decide.
@@ -79,6 +80,9 @@ export function nowLocalInput(now: Date = new Date()): string {
   const shifted = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
   return shifted.toISOString().slice(0, 16);
 }
+
+/** A reading in a picker: the dial and when it was read, in the organization's time zone. */
+export const readingChoiceLabel = (r: { value: number; readAt: string }, locale: string, timeZone: string): string => `${r.value} on ${formatWhen(r.readAt, locale, timeZone)}`;
 
 /** Units since the previous reading, or why there are none. */
 export function unitsText(r: { units: number | null; previousValue: number | null; flags: readonly string[] }): string {

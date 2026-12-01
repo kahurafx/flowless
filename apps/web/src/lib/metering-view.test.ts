@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { canConfirmRollover, flagMarks, instantFromLocal, needsReview, parseDial, statusMoves, unitsText } from "./metering-view";
+import { canConfirmRollover, flagMarks, instantFromLocal, needsReview, parseDial, readingChoiceLabel, statusMoves, unitsText } from "./metering-view";
+
+describe("reading picker labels", () => {
+  it("dates a reading in the organization's time zone", () => {
+    const r = { value: 1482, readAt: "2026-11-30T21:30:00Z" };
+    expect(readingChoiceLabel(r, "en-GB", "Africa/Nairobi")).toBe("1482 on 1 Dec 2026, 00:30");
+    expect(readingChoiceLabel(r, "en-GB", "America/New_York")).toBe("1482 on 30 Nov 2026, 16:30");
+  });
+});
 
 describe("meter status moves", () => {
   it("never offers installed or replaced, which install, remove and replace do", () => {
