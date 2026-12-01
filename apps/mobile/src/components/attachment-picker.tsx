@@ -12,12 +12,12 @@ import { Button, StatusPill, Text } from "./ui";
  * GPS fix (W-02). `required` is how many the screen needs (0 for optional); the screen decides what to
  * do about it, this only shows the count.
  */
-export function AttachmentPicker({ items, onChange, required = 0, hint }: { items: LocalFile[]; onChange: (items: LocalFile[]) => void; required?: number; hint?: string }) {
+export function AttachmentPicker({ items, onChange, required = 0, hint, title = "Photos" }: { items: LocalFile[]; onChange: (items: LocalFile[]) => void; required?: number; hint?: string; title?: string }) {
   const { point } = useLocation();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; settings?: boolean } | null>(null);
 
-  async function run(pick: () => Promise<PickResult>) {
+  async function run(source: "camera" | "gallery", pick: () => Promise<PickResult>) {
     if (busy) return;
     setBusy(true);
     setMessage(null);
@@ -27,9 +27,9 @@ export function AttachmentPicker({ items, onChange, required = 0, hint }: { item
       onChange([...items, ...res.items]);
       if (res.note) setMessage({ text: res.note });
     } else if (res.reason === "denied") {
-      setMessage({ text: "Camera access is off. Allow it in Settings to take photos.", settings: !res.canAskAgain });
+      setMessage({ text: `Camera access is off. ${res.canAskAgain ? "Tap Take photo and allow it" : "Allow it in Settings"}, or choose a photo from Gallery.`, settings: !res.canAskAgain });
     } else if (res.reason === "failed") {
-      setMessage({ text: "That didn't work. Try again." });
+      setMessage({ text: source === "camera" ? "The camera didn't open. Try again, or choose a photo from Gallery." : "The gallery didn't open. Try again, or take a photo." });
     }
   }
 
@@ -41,8 +41,8 @@ export function AttachmentPicker({ items, onChange, required = 0, hint }: { item
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Text v="small" bold>
-          Photos
+        <Text v="small" bold style={{ flexShrink: 1 }}>
+          {title}
         </Text>
         <StatusPill label={required > 0 ? `${required} required` : "Optional"} tone={required > 0 ? "warn" : "neutral"} />
         <Text v="small" tone="faint" style={{ marginLeft: "auto" }}>
@@ -70,8 +70,8 @@ export function AttachmentPicker({ items, onChange, required = 0, hint }: { item
 
       {items.length < MAX_PHOTOS && (
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <Button label="Take photo" icon={Camera} variant="secondary" compact disabled={busy} onPress={() => run(() => takePhoto(point ? toGeoPoint(point) : undefined))} style={{ flex: 1 }} />
-          <Button label="Gallery" icon={ImageIcon} variant="secondary" compact disabled={busy} onPress={() => run(() => choosePhotos(MAX_PHOTOS - items.length))} style={{ flex: 1 }} />
+          <Button label="Take photo" icon={Camera} variant="secondary" compact disabled={busy} onPress={() => run("camera", () => takePhoto(point ? toGeoPoint(point) : undefined))} style={{ flex: 1 }} />
+          <Button label="Gallery" icon={ImageIcon} variant="secondary" compact disabled={busy} onPress={() => run("gallery", () => choosePhotos(MAX_PHOTOS - items.length))} style={{ flex: 1 }} />
         </View>
       )}
       <Text v="small" tone="faint">

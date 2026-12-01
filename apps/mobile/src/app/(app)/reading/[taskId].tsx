@@ -8,6 +8,7 @@ import { AttachmentPicker } from "../../../components/attachment-picker";
 import { LocationCard } from "../../../components/location-card";
 import { Button, Card, Chip, EmptyState, Field, Footer, Header, Hint, Notice, Screen, Segmented, Text } from "../../../components/ui";
 import { timeAgo } from "../../../lib/format";
+import { readSaveIssue } from "../../../lib/photo-rule";
 import { checkVisit, MISS_OUTCOMES, OUTCOME_LABEL, SUGGESTED_TAGS } from "../../../lib/readings";
 import { radius, useTheme } from "../../../lib/theme";
 import type { LatLng, LocalFile } from "../../../lib/types";
@@ -19,7 +20,7 @@ export default function ReadingVisit() {
   const router = useRouter();
   const { c } = useTheme();
   const { abilities } = useSession();
-  const { tasks, recordVisit } = useReadings();
+  const { tasks, recordVisit, photoRequired } = useReadings();
   const task = tasks.find((t) => t.id === taskId);
 
   const [mode, setMode] = useState<"read" | "miss">("read");
@@ -53,7 +54,7 @@ export default function ReadingVisit() {
   }
 
   function saveRead() {
-    if (!check || !check.ok || !task) return;
+    if (readIssue || !check || !check.ok || !task) return;
     const position = place ? { latitude: place.lat, longitude: place.lng } : undefined;
     const go = () => finish(() => recordVisit({ task, outcome: "read_ok", files, reading: { value: check.value, quality, rolloverConfirmed: rollover, ...(position ? { position } : {}) } }));
     if (check.blocking.length > 0 && !check.needsRolloverConfirmation) {
@@ -70,7 +71,14 @@ export default function ReadingVisit() {
   }
 
   const toggleTag = (t: string) => setTags((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]));
-  const readBlocked = !check || !check.ok || (check.needsRolloverConfirmation && !rollover);
+  const readIssue = readSaveIssue({
+    hasMeter: !!task.meter,
+    dialEntered: dial.trim() !== "",
+    dialOk: !!check?.ok,
+    rolloverUnanswered: !!check?.ok && check.needsRolloverConfirmation && !rollover,
+    photoRequired,
+    photos: files.length,
+  });
 
   return (
     <Screen edges={["top", "bottom"]}>
@@ -160,7 +168,7 @@ export default function ReadingVisit() {
                 <Segmented options={READING_QUALITIES.map((q) => ({ value: q, label: q.charAt(0).toUpperCase() + q.slice(1) }))} value={quality} onChange={setQuality} />
               </View>
               <LocationCard value={place} onChange={setPlace} empty="Record where you read it (optional)" />
-              <AttachmentPicker items={files} onChange={setFiles} hint="Photograph the dial. The first photo is the reading's evidence." />
+              <AttachmentPicker items={files} onChange={setFiles} required={photoRequired ? 1 : 0} hint="Photograph the dial. The first photo is the reading's evidence." />
               {abilities.changeMeter && task.meterId && (
                 <Button label="Replace this meter instead" variant="ghost" icon={Gauge} onPress={() => router.push({ pathname: "/meter-change/[taskId]", params: { taskId: task.id } })} />
               )}
@@ -203,8 +211,8 @@ export default function ReadingVisit() {
         <Footer>
           {mode === "read" ? (
             <>
-              <Button label="Save reading" disabled={readBlocked || !task.meter} onPress={saveRead} />
-              <Hint issue={check?.ok && check.needsRolloverConfirmation && !rollover ? "Say whether the dial went round" : null}>Saved with the time on your phone. Uploads when you&apos;re online.</Hint>
+              <Button label="Save reading" disabled={!!readIssue} onPress={saveRead} />
+              <Hint issue={readIssue}>Saved with the time on your phone. Uploads when you&apos;re online.</Hint>
             </>
           ) : (
             <>

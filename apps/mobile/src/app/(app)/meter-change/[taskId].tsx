@@ -7,6 +7,7 @@ import { Button, Card, EmptyState, Field, Footer, Header, Hint, Notice, Screen, 
 import { api } from "../../../lib/api";
 import { checkMeterChange } from "../../../lib/meter-change";
 import { useLocation } from "../../../lib/location";
+import { meterChangePhotoIssue } from "../../../lib/photo-rule";
 import { radius, useTheme } from "../../../lib/theme";
 import type { LocalFile, MeterRow } from "../../../lib/types";
 import { useReadings, useSession, useSync } from "../../../state/app";
@@ -23,7 +24,7 @@ export default function MeterChange() {
   const { abilities } = useSession();
   const { online } = useSync();
   const { point } = useLocation();
-  const { tasks, changeMeter } = useReadings();
+  const { tasks, changeMeter, photoRequired } = useReadings();
   const task = tasks.find((t) => t.id === taskId);
 
   const [search, setSearch] = useState("");
@@ -36,6 +37,7 @@ export default function MeterChange() {
   const [initialText, setInitialText] = useState("");
   const [reason, setReason] = useState("");
   const [files, setFiles] = useState<LocalFile[]>([]);
+  const [initialFiles, setInitialFiles] = useState<LocalFile[]>([]);
 
   if (!abilities.changeMeter || !task || !task.meterId) {
     return (
@@ -60,9 +62,10 @@ export default function MeterChange() {
   }
 
   const check = checkMeterChange(task, chosen, finalText, finalRollover, initialText, reason, new Date());
+  const photoIssue = meterChangePhotoIssue({ photoRequired, finalPhotos: files.length, initialPhotos: initialFiles.length });
 
   function save() {
-    if (!check.ok || !chosen || !task) return;
+    if (!check.ok || photoIssue || !chosen || !task) return;
     changeMeter({
       task,
       newMeter: { id: chosen.id, serial: chosen.serial, dialDigits: chosen.dialDigits },
@@ -71,6 +74,7 @@ export default function MeterChange() {
       initialValue: check.initialValue,
       reason,
       files,
+      initialFiles,
       ...(point ? { position: { latitude: point.lat, longitude: point.lng } } : {}),
     });
     router.dismissAll();
@@ -134,13 +138,15 @@ export default function MeterChange() {
             )}
           </View>
 
+          <AttachmentPicker title="Old meter photo" items={files} onChange={setFiles} required={photoRequired ? 1 : 0} hint="Photograph the old meter's final dial." />
+
           <Field label="New meter first reading" value={initialText} onChangeText={setInitialText} keyboardType="number-pad" error={check.initialError} />
+          <AttachmentPicker title="New meter photo" items={initialFiles} onChange={setInitialFiles} required={photoRequired ? 1 : 0} hint="Photograph the new meter's first dial." />
           <Field label="Reason" value={reason} onChangeText={setReason} placeholder="For example: meter stopped, ageing, damaged" maxLength={500} />
-          <AttachmentPicker items={files} onChange={setFiles} hint="Photograph the old meter's final dial." />
         </ScrollView>
         <Footer>
-          <Button label="Save meter change" disabled={!check.ok} onPress={save} />
-          <Hint>Both readings are sent together. Uploads when you&apos;re online.</Hint>
+          <Button label="Save meter change" disabled={!check.ok || !!photoIssue} onPress={save} />
+          <Hint issue={check.ok ? photoIssue : check.finalNeedsRollover ? "Say whether the old dial went round" : "Enter both readings, choose the new meter and give a reason"}>Both readings are sent together. Uploads when you&apos;re online.</Hint>
         </Footer>
       </KeyboardAvoidingView>
     </Screen>

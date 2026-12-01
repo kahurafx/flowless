@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { meterChangePhotoIssue, photoRuleRequired, readPhotoRule, readSaveIssue, type ReadingRule } from "./photo-rule";
+
+describe("the reading photo rule on the phone (M-04)", () => {
+  it("asks for the photo until the server has said otherwise", () => {
+    expect(photoRuleRequired([])).toBe(true);
+    expect(photoRuleRequired([{ id: "photos", required: false }])).toBe(false);
+    expect(photoRuleRequired([{ id: "photos", required: true }])).toBe(true);
+  });
+
+  it("keeps the last value when the rule cannot be read", async () => {
+    const off: ReadingRule[] = [{ id: "photos", required: false }];
+    const failed = await readPhotoRule(() => Promise.reject(new Error("offline")));
+    expect(failed(off)).toBe(off);
+    expect(photoRuleRequired(failed([]))).toBe(true);
+    const on = await readPhotoRule(async () => ({ required: true }));
+    expect(on(off)).toEqual([{ id: "photos", required: true }]);
+  });
+
+  const ready = { hasMeter: true, dialEntered: true, dialOk: true, rolloverUnanswered: false, photoRequired: true, photos: 1 };
+
+  it("says why a reading cannot be saved, the photo last", () => {
+    expect(readSaveIssue(ready)).toBeNull();
+    expect(readSaveIssue({ ...ready, photos: 0 })).toBe("Add a photo of the dial to save");
+    expect(readSaveIssue({ ...ready, photos: 0, rolloverUnanswered: true })).toBe("Say whether the dial went round");
+    expect(readSaveIssue({ ...ready, photos: 0, dialOk: false })).toBe("Check the dial reading");
+    expect(readSaveIssue({ ...ready, photos: 0, dialEntered: false, dialOk: false })).toBe("Enter the dial reading");
+    expect(readSaveIssue({ ...ready, hasMeter: false })).toContain("no meter");
+  });
+
+  it("saves without a photo when the rule is off", () => {
+    expect(readSaveIssue({ ...ready, photoRequired: false, photos: 0 })).toBeNull();
+    expect(meterChangePhotoIssue({ photoRequired: false, finalPhotos: 0, initialPhotos: 0 })).toBeNull();
+  });
+
+  it("needs a photo of both dials for a meter change", () => {
+    const change = (finalPhotos: number, initialPhotos: number) => meterChangePhotoIssue({ photoRequired: true, finalPhotos, initialPhotos });
+    expect(change(0, 0)).toContain("both dials");
+    expect(change(0, 1)).toContain("old meter");
+    expect(change(1, 0)).toContain("new meter");
+    expect(change(1, 1)).toBeNull();
+  });
+});

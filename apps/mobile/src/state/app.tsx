@@ -10,6 +10,7 @@ import { api, authClient } from "../lib/api";
 import { haptic, type HapticCue } from "../lib/haptics";
 import { coalesce, EMPTY_INBOX, inboxView, markSeen, NOTICE_LIMIT, refreshInbox, unreadIds, type Notice, type PendingRead } from "../lib/notifications";
 import { abilitiesOf, type Abilities } from "../lib/permissions";
+import { readPhotoRule, type ReadingRule } from "../lib/photo-rule";
 import { jobMeterTargets, readJobMeters, type CachedJobMeter } from "../lib/job-meters";
 import { assembleTasks, inChunks, latestPerRoute, mergeTasks, type PastReading, type Round, type RoundTask } from "../lib/readings";
 import { fromPreview, type ReviewBranch } from "../lib/review";
@@ -80,6 +81,8 @@ type Lists = {
   branches: ReviewBranch[];
   rounds: Round[];
   readingTasks: RoundTask[];
+  /** The reading photo rule (M-04), as last pulled. */
+  readingRules: ReadingRule[];
   /** Cleared tasks and orders, so a stale pull cannot bring them back (P1b). */
   tombstones: Tombstone[];
   /** One last valid reading per meter. */
@@ -112,6 +115,7 @@ const keyOf: { [K in keyof Lists]: (row: Lists[K][number]) => string } = {
   branches: (b) => b.branch,
   rounds: byId,
   readingTasks: byId,
+  readingRules: byId,
   tombstones: byId,
   lastReadings: (r) => r.meterId,
   doneToday: byId,
@@ -203,6 +207,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     branches: review.branches,
     rounds: readings.value.rounds,
     readingTasks: readings.value.tasks,
+    readingRules: readings.rules,
     tombstones: readings.removed,
     lastReadings: readings.lastReadings,
     doneToday: readings.doneToday,
@@ -252,6 +257,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
       branches: loadRows<ReviewBranch>(db, "branches"),
       rounds: loadRows<Round>(db, "rounds"),
       readingTasks: loadRows<RoundTask>(db, "readingTasks"),
+      readingRules: loadRows<ReadingRule>(db, "readingRules"),
       tombstones: loadRows<Tombstone>(db, "tombstones"),
       lastReadings: loadRows<LastReading>(db, "lastReadings"),
       doneToday: loadRows<DoneVisit>(db, "doneToday"),
@@ -275,6 +281,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     jobs.setJobMeters(lists.jobMeters);
     review.setBranches(lists.branches);
     readings.setRounds(lists.rounds);
+    readings.setRules(lists.readingRules);
     // Confirmed work clears off the phone as soon as it is opened (before the queue is pruned of it).
     const when = new Date();
     const cleared = settleTasks({ tasks: lists.readingTasks, removed: lists.tombstones, lastReadings: lists.lastReadings, done: clearYesterday(lists.doneToday, when) }, lists.queue, when);
@@ -416,8 +423,11 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     if (!abilities.readings) {
       readings.setRounds([]);
       readings.setTasks([]);
+      readings.setRules([]);
       return;
     }
+    // First and on its own: a failure keeps the last value and does not stop the round.
+    readings.setRules(await readPhotoRule(() => api.metering.readings.photoRule.query()));
     const [heads, routes] = await Promise.all([api.metering.snapshots.list.query({ limit: 100 }), api.hierarchy.routes.query({})]);
     const names = new Map(routes.map((r) => [r.id, r.name]));
     const latest = latestPerRoute(heads, 6);
@@ -499,6 +509,7 @@ export function AppProvider({ children, transport = trpcTransport }: { children:
     review.setBranches([]);
     readings.setRounds([]);
     readings.setTasks([]);
+    readings.setRules([]);
     readings.setRemoved([]);
     readings.setLastReadings([]);
     readings.setDoneToday([]);

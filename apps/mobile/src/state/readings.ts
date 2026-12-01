@@ -2,6 +2,7 @@ import type { ReadingOutcome, ReadingQuality } from "@flowless/shared-types";
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toUploadSpec } from "../lib/attachments";
 import { now, uid } from "../lib/ids";
+import { photoRuleRequired, type ReadingRule } from "../lib/photo-rule";
 import { afterMeterChange, afterVisit, cleanTags, OUTCOME_LABEL, type Round, type RoundTask } from "../lib/readings";
 import type { DoneVisit, LastReading, Tombstone } from "../lib/settle";
 import { meterChangeOps, visitOps } from "../lib/sync/build";
@@ -32,7 +33,10 @@ export type MeterChangeInput = {
   finalRolloverConfirmed: boolean;
   initialValue: number;
   reason: string;
+  /** The old meter's final dial. */
   files?: LocalFile[];
+  /** The new meter's first dial. */
+  initialFiles?: LocalFile[];
   position?: { latitude: number; longitude: number };
 };
 
@@ -41,6 +45,8 @@ export type ReadingsValue = {
   tasks: RoundTask[];
   /** Today's visits the server has, read-only (P1b). Cleared at local midnight. */
   doneToday: DoneVisit[];
+  /** M-04: the reading forms require a photo of the dial (`metering.photos`; true until the server says otherwise). */
+  photoRequired: boolean;
   recordVisit: (input: VisitInput) => void;
   changeMeter: (input: MeterChangeInput) => void;
 };
@@ -59,6 +65,8 @@ export function useReadingsState(deps: { enqueue: Enqueue }) {
   const [removed, setRemoved] = useState<Tombstone[]>([]);
   const [lastReadings, setLastReadings] = useState<LastReading[]>([]);
   const [doneToday, setDoneToday] = useState<DoneVisit[]>([]);
+  /** The photo rule as last pulled, kept for offline use. */
+  const [rules, setRules] = useState<ReadingRule[]>([]);
   /** Record the tombstones now and for a pull that applies later than it began. */
   const markRemoved = (ts: Tombstone[]) => {
     removedRef.current = ts;
@@ -122,11 +130,13 @@ export function useReadingsState(deps: { enqueue: Enqueue }) {
         final: { id: uid(), value: input.finalValue, rolloverConfirmed: input.finalRolloverConfirmed, ...(input.position ? { position: input.position } : {}) },
         initial: { id: uid(), value: input.initialValue, ...(input.position ? { position: input.position } : {}) },
         files: (input.files ?? []).map(toUploadSpec),
+        initialFiles: (input.initialFiles ?? []).map(toUploadSpec),
       }),
     );
   };
 
   const actions = useActions({ recordVisit, changeMeter });
-  const value = useMemo<ReadingsValue>(() => ({ rounds, tasks, doneToday, ...actions }), [rounds, tasks, doneToday, actions]);
-  return { value, setRounds, setTasks, removed, setRemoved, markRemoved, removedRef, lastReadings, setLastReadings, lastRef, tasksRef, doneRef, doneToday, setDoneToday };
+  const photoRequired = photoRuleRequired(rules);
+  const value = useMemo<ReadingsValue>(() => ({ rounds, tasks, doneToday, photoRequired, ...actions }), [rounds, tasks, doneToday, photoRequired, actions]);
+  return { value, rules, setRules, setRounds, setTasks, removed, setRemoved, markRemoved, removedRef, lastReadings, setLastReadings, lastRef, tasksRef, doneRef, doneToday, setDoneToday };
 }
