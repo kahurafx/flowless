@@ -1,6 +1,6 @@
 import type { Transaction } from "@flowless/db";
 import { collectionRun, collectionTask } from "@flowless/db/schema/collections";
-import { addDays, toDecimalString, type EvaluationTrigger } from "@flowless/shared-types";
+import { addDays, toDecimalString, type EvaluationTrigger, todayIn } from "@flowless/shared-types";
 import { inArray } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { ActionEnv } from "../../kernel/action-env";
@@ -14,6 +14,7 @@ import { mapInChunks, todayOf } from "./common";
 import { evaluateAll, type ArrearsFact, type Stage, type StageHit } from "./rules";
 import { includeImportedSetting, rulesSetting } from "./settings";
 import { createTask, isOpen, lastClosed, moveTask, type TaskRow } from "./tasks";
+import { organizationTimeZone } from "../../kernel/regional";
 
 /*
  * The evaluation run (D-01, D-02): one pass over the organization's arrears.
@@ -134,6 +135,7 @@ export async function runEvaluation(env: ActionEnv, options: EvaluateOptions): P
   const openTasks = (await tx.select().from(collectionTask).where(inArray(collectionTask.status, ["open", "in_progress"]))).filter((t) => isOpen(t.status));
   const openByKey = new Map(openTasks.map((t) => [`${t.accountId}:${t.stageKey}`, t]));
   const closed = await mapInChunks([...hits.keys()], (c) => lastClosed(tx, c));
+  const timeZone = await organizationTimeZone(tx);
   const stageByKey = new Map<string, Stage>();
   for (const s of rules.stages) if (!stageByKey.has(s.key) || s.categoryIds.length === 0) stageByKey.set(s.key, s);
 
@@ -164,7 +166,7 @@ export async function runEvaluation(env: ActionEnv, options: EvaluateOptions): P
       result.alreadyOpen += 1;
     } else {
       const last = closed.get(`${accountId}:${hit.stage.key}`);
-      if (last && last.outcome !== "cleared" && last.outcome !== "superseded" && addDays(last.closedAt.toISOString().slice(0, 10), hit.stage.repeatAfterDays) > asOf) {
+      if (last && last.outcome !== "cleared" && last.outcome !== "superseded" && addDays(todayIn(timeZone, last.closedAt), hit.stage.repeatAfterDays) > asOf) {
         disposition = "wait";
         result.waiting += 1;
       } else {

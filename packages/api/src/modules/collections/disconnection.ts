@@ -4,6 +4,7 @@ import { accountRefsById } from "../accounts";
 import { todayOf } from "./common";
 import { exclusionsFor } from "./exclusions";
 import { listTasks, presentTask } from "./tasks";
+import { organizationTimeZone } from "../../kernel/regional";
 
 /*
  * The disconnection list (D-02, D-03): accounts whose stage action is `disconnection_list` and whose task is
@@ -51,10 +52,11 @@ export async function disconnectionList(tx: Transaction, options: { asOf?: strin
   const tasks = fetched.slice(0, limit);
   const ids = [...new Set(tasks.map((t) => t.accountId))];
   const refs = await accountRefsById(tx, ids);
+  const timeZone = await organizationTimeZone(tx);
   const exclusions = await exclusionsFor(tx, ids, asOf);
   const out: DisconnectionList = { asOf, truncated, nextOffset: truncated ? offset + limit : null, eligible: [], excluded: [] };
   for (const t of tasks) {
-    const view = presentTask(t, refs.get(t.accountId));
+    const view = presentTask(t, timeZone, refs.get(t.accountId));
     const entry: DisconnectionEntry = {
       taskId: t.id,
       accountId: t.accountId,

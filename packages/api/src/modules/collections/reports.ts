@@ -1,6 +1,6 @@
 import { STAGE_ACTIONS, TASK_STATUSES } from "@flowless/shared-types";
 import { sql } from "drizzle-orm";
-import { accountScope, dateFilter, defineListReport, enumFilter, textFilter, uuidFilter } from "../../kernel/report-builder";
+import { accountScope, defineListReport, enumFilter, instantFromFilter, localDate, textFilter, uuidFilter } from "../../kernel/report-builder";
 import { visibleAccountIds } from "../accounts";
 
 /*
@@ -26,14 +26,14 @@ export const collectorWorklist = defineListReport({
     { key: "daysOverdue", label: "Days overdue", type: "integer", expr: sql`t.days_overdue` },
     { key: "oldestDueOn", label: "Oldest due date", type: "date", expr: sql`t.oldest_due_on::text` },
     { key: "createdAt", label: "Raised", type: "timestamp", expr: sql`t.created_at` },
-    { key: "ageDays", label: "Age (days)", type: "integer", expr: sql`floor(extract(epoch from (coalesce(t.closed_at, now()) - t.created_at)) / 86400)::int` },
+    { key: "ageDays", label: "Age (days)", type: "integer", expr: sql`${localDate(sql`coalesce(t.closed_at, now())`)} - ${localDate(sql`t.created_at`)}` },
   ],
   filters: [
     enumFilter("status", "Status", TASK_STATUSES, (v) => sql`t.status = ${v}`),
     enumFilter("action", "Action", STAGE_ACTIONS, (v) => sql`t.action = ${v}`),
     textFilter("stageKey", "Stage key", (v) => sql`t.stage_key = ${v}`),
     uuidFilter("assigneeUserId", "Assigned to", (v) => sql`t.assignee_user_id = ${v}::uuid`),
-    dateFilter("raisedFrom", "Raised from", (v) => sql`t.created_at >= ${v}::date`),
+    instantFromFilter("raisedFrom", "Raised from", sql`t.created_at`),
   ],
   orderBy: sql`t.created_at, t.id`,
   scope: accountScope(sql`t.account_id`, async ({ tx, userId, scope }) => (scope.kind === "all" ? undefined : visibleAccountIds(tx, { userId, scope }))),

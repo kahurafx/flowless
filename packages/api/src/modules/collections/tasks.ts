@@ -1,6 +1,6 @@
 import type { Transaction } from "@flowless/db";
 import { collectionTask, collectionTaskEvent } from "@flowless/db/schema/collections";
-import { OPEN_TASK_STATUSES, STAGE_ACTIONS, TASK_OUTCOMES, TASK_STATUSES, type TaskEventKind, type TaskStatus } from "@flowless/shared-types";
+import { OPEN_TASK_STATUSES, STAGE_ACTIONS, TASK_OUTCOMES, TASK_STATUSES, type TaskEventKind, type TaskStatus, daysBetween, todayIn } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -21,7 +21,7 @@ export type TaskEventRow = typeof collectionTaskEvent.$inferSelect;
 
 export const isOpen = (status: TaskStatus) => (OPEN_TASK_STATUSES as readonly string[]).includes(status);
 
-export const presentTask = (row: TaskRow, account?: { number: string; customerName: string } | null) => ({
+export const presentTask = (row: TaskRow, timeZone: string, account?: { number: string; customerName: string } | null) => ({
   id: row.id,
   accountId: row.accountId,
   accountNumber: account?.number ?? null,
@@ -38,8 +38,8 @@ export const presentTask = (row: TaskRow, account?: { number: string; customerNa
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
   closedAt: row.closedAt,
-  /** Whole days since the task was raised (or closed). */
-  ageDays: Math.max(0, Math.floor(((row.closedAt ?? new Date()).getTime() - row.createdAt.getTime()) / 86_400_000)),
+  /** The organization's calendar days from the day the task was raised to today (or the day it closed): 0 is the same day. */
+  ageDays: Math.max(0, daysBetween(todayIn(timeZone, row.createdAt), todayIn(timeZone, row.closedAt ?? new Date()))),
 });
 
 export const presentTaskEvent = (e: TaskEventRow) => ({

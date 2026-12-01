@@ -1,3 +1,4 @@
+import type { Transaction } from "@flowless/db";
 import { collectionRun } from "@flowless/db/schema/collections";
 import { SERVICE_REQUEST_KINDS, WRITE_OFF_KINDS } from "@flowless/shared-types";
 import { desc } from "drizzle-orm";
@@ -23,6 +24,7 @@ import { exclusionsFor } from "./exclusions";
 import { finalBillReview, reviewInput } from "./final-bill-review";
 import { collectionsProcedures as p } from "./procedures";
 import { eventsOf, getTask, listTasks, moveTask, presentTask, presentTaskEvent, taskFilter } from "./tasks";
+import { organizationTimeZone } from "../../kernel/regional";
 
 const id = z.object({ id: z.uuid() });
 /** The client-minted id of the step: the same id again is a replay. */
@@ -52,25 +54,29 @@ const reviewScoped = moduleProcedure("collections", "collections:read", "billing
   next({ ctx: { viewer: { userId: ctx.session.user.id, scope: await ctx.scope() } } }),
 );
 
+/** The task after a step, as the screens show it. */
+const moved = async (tx: Transaction, step: Awaited<ReturnType<typeof moveTask>>) => presentTask(step.task, await organizationTimeZone(tx));
+
 export const createCollectionsRouter =(work: WorkRegistry) => router({
   tasks: router({
     list: p.read.input(taskFilter.default({ limit: 100, offset: 0 })).query(async ({ ctx, input }) => {
       const rows = await listTasks(ctx.tx, input);
       const refs = await accountRefsById(ctx.tx, [...new Set(rows.map((r) => r.accountId))]);
-      return rows.map((r) => presentTask(r, refs.get(r.accountId)));
+      const timeZone = await organizationTimeZone(ctx.tx);
+      return rows.map((r) => presentTask(r, timeZone, refs.get(r.accountId)));
     }),
     get: p.read.input(id).query(async ({ ctx, input }) => {
       const row = await getTask(ctx.tx, input.id);
       const refs = await accountRefsById(ctx.tx, [row.accountId]);
-      return { ...presentTask(row, refs.get(row.accountId)), events: (await eventsOf(ctx.tx, row.id)).map(presentTaskEvent) };
+      return { ...presentTask(row, await organizationTimeZone(ctx.tx), refs.get(row.accountId)), events: (await eventsOf(ctx.tx, row.id)).map(presentTaskEvent) };
     }),
-    assign: p.manage.input(z.object({ id: z.uuid(), assigneeUserId: z.uuid(), ...step })).mutation(async ({ ctx, input }) => presentTask((await moveTask(procedureEnv(ctx), input.id, { id: input.eventId, kind: "assigned", assigneeUserId: input.assigneeUserId })).task)),
-    start: p.manage.input(z.object({ id: z.uuid(), ...step })).mutation(async ({ ctx, input }) => presentTask((await moveTask(procedureEnv(ctx), input.id, { id: input.eventId, kind: "started" })).task)),
-    note: p.manage.input(z.object({ id: z.uuid(), note: text, ...step })).mutation(async ({ ctx, input }) => presentTask((await moveTask(procedureEnv(ctx), input.id, { id: input.eventId, kind: "noted", note: input.note })).task)),
+    assign: p.manage.input(z.object({ id: z.uuid(), assigneeUserId: z.uuid(), ...step })).mutation(async ({ ctx, input }) => moved(ctx.tx, await moveTask(procedureEnv(ctx), input.id, { id: input.eventId, kind: "assigned", assigneeUserId: input.assigneeUserId }))),
+    start: p.manage.input(z.object({ id: z.uuid(), ...step })).mutation(async ({ ctx, input }) => moved(ctx.tx, await moveTask(procedureEnv(ctx), input.id, { id: input.eventId, kind: "started" }))),
+    note: p.manage.input(z.object({ id: z.uuid(), note: text, ...step })).mutation(async ({ ctx, input }) => moved(ctx.tx, await moveTask(procedureEnv(ctx), input.id, { id: input.eventId, kind: "noted", note: input.note }))),
     complete: p.manage
       .input(z.object({ id: z.uuid(), outcome: staffOutcome, note: text.optional(), ...step }))
-      .mutation(async ({ ctx, input }) => presentTask((await moveTask(procedureEnv(ctx), input.id, { id: input.eventId, kind: "completed", outcome: input.outcome, note: input.note })).task)),
-    cancel: p.manage.input(z.object({ id: z.uuid(), note: text, ...step })).mutation(async ({ ctx, input }) => presentTask((await moveTask(procedureEnv(ctx), input.id, { id: input.eventId, kind: "cancelled", note: input.note })).task)),
+      .mutation(async ({ ctx, input }) => moved(ctx.tx, await moveTask(procedureEnv(ctx), input.id, { id: input.eventId, kind: "completed", outcome: input.outcome, note: input.note }))),
+    cancel: p.manage.input(z.object({ id: z.uuid(), note: text, ...step })).mutation(async ({ ctx, input }) => moved(ctx.tx, await moveTask(procedureEnv(ctx), input.id, { id: input.eventId, kind: "cancelled", note: input.note }))),
   }),
 
   runs: router({
