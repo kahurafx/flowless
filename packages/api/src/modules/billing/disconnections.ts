@@ -8,7 +8,7 @@ import { readSetting } from "../../kernel/config-store";
 import { loadEntitlements } from "../../kernel/entitlement-store";
 import { regionalSetting } from "../../kernel/regional";
 import { chargesApplyingTo, runStatusCommand, servicePointsOf, type Viewer } from "../accounts";
-import { meterInstalledAt, readingsFor, recordFinalReading } from "../metering";
+import { finalReadingId as finalReadingIdOf, meterInstalledAt, readingsFor, recordFinalReading } from "../metering";
 import { invoiceTypeIdByCode } from "../tariffs";
 import { openCase, type CaseView } from "./cases";
 import { derivedId } from "./derived-id";
@@ -84,8 +84,10 @@ export interface FinalCore {
   readings: z.infer<typeof readingFactSchema>[];
   /** The meter read at the disconnection, when known (a pending item's stored reading); else the one installed at `readAt`. */
   meterId?: string | undefined;
-  /** The Metering reading id is derived from this (default `final-reading:<id>`); a corrected dial needs its own. */
-  readingSeed?: string | undefined;
+  /** The dial was corrected after the event: the reading gets an id of its own (a stored or refused one keeps the event's). */
+  corrected?: boolean | undefined;
+  /** The field job the dial was read on: its photo is the reading's evidence (M-04). */
+  workOrderId?: string | undefined;
 }
 
 export async function finalContext(env: UserActionEnv, input: Pick<FinalCore, "accountId" | "servicePointId" | "readAt" | "invoiceTypeId" | "meterId">) {
@@ -126,7 +128,7 @@ export async function billFinal(env: UserActionEnv, input: FinalCore) {
   let readings = input.readings;
   let finalReadingId: string | null = null;
   if (meter && point) {
-    const recorded = await recordFinalReading(env, { id: derivedId(input.readingSeed ?? `final-reading:${input.id}`), meterId: meter.meterId, value: input.dial, readAt, ...(input.rollover !== undefined ? { rolloverConfirmed: input.rollover } : {}) });
+    const recorded = await recordFinalReading(env, { id: finalReadingIdOf(input.id, input.corrected ? { dial: input.dial, rollover: input.rollover ?? false } : undefined), meterId: meter.meterId, value: input.dial, readAt, workOrderId: input.workOrderId, ...(input.rollover !== undefined ? { rolloverConfirmed: input.rollover } : {}) });
     if (!recorded.reading.cleared) {
       throw new FinalBillBlocked("reading_blocked", `The final reading was refused: ${recorded.reading.flags.join(", ") || "flagged"}. Check the dial, or confirm a rollover, and send it again.`);
     }

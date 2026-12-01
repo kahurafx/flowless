@@ -2,6 +2,7 @@ import type { Transaction } from "@flowless/db";
 import { installation, meter } from "@flowless/db/schema/metering";
 import { and, desc, eq, isNull, lte, or, sql } from "drizzle-orm";
 import type { UserActionEnv } from "../../kernel/action-env";
+import { jobPhotos } from "./job-readings";
 import { recordReading, type Recorded } from "./readings";
 
 /*
@@ -39,15 +40,17 @@ export async function meterInstalledAt(tx: Transaction, servicePointId: string, 
 
 /**
  * Records the final reading of a disconnection. `id` is derived by the caller from the
- * disconnection event, so a retry returns the same reading (M-04).
+ * disconnection event (`finalReadingId`), so a retry returns the same reading (M-04). `workOrderId`: the field job it was
+ * read on; the job's first uploaded photo becomes the reading's evidence.
  */
-export function recordFinalReading(
+export async function recordFinalReading(
   env: UserActionEnv,
-  input: { id: string; meterId: string; value: number; readAt: Date; rolloverConfirmed?: boolean; note?: string },
+  input: { id: string; meterId: string; value: number; readAt: Date; rolloverConfirmed?: boolean; note?: string; workOrderId?: string | undefined },
 ): Promise<Recorded> {
+  const [photoFileId] = input.workOrderId ? await jobPhotos(env.tx, input.workOrderId) : [];
   return recordReading(
     env,
-    { id: input.id, meterId: input.meterId, value: input.value, readAt: input.readAt, quality: "good", note: input.note ?? "Final reading at disconnection", rolloverConfirmed: input.rolloverConfirmed ?? false },
+    { id: input.id, meterId: input.meterId, value: input.value, readAt: input.readAt, quality: "good", note: input.note ?? "Final reading at disconnection", rolloverConfirmed: input.rolloverConfirmed ?? false, photoFileId },
     { source: "office", purpose: "final" },
   );
 }

@@ -7,6 +7,7 @@ import { meterChangeCapture, meterChangeCompleted, meterInstallationCapture, met
 import { recheckActivation, servicePointOf } from "../accounts";
 import { installMeter, removeMeter, replaceMeter } from "./installations";
 import { installedMeters, meterBySerial } from "./installed";
+import { jobPhotos, jobReadingId } from "./job-readings";
 import { derivedId } from "./outcomes";
 
 /*
@@ -65,12 +66,13 @@ export const installFromJob = defineConsumer({
       // A replay of the event (or a second delivery after the office did it) finds the meter in place: nothing to do.
       if ((await installedMeters(sp, [servicePointId])).some((i) => i.meterId === found.meterId)) return;
       const at = new Date();
+      const [photoFileId] = await jobPhotos(sp, job.workOrderId);
       await installMeter(systemEnv(sp, ctx.organizationId), {
         id: derivedId(`work_order:${job.workOrderId}:install`),
         meterId: found.meterId,
         servicePointId,
         installedAt: at,
-        initialReading: { id: derivedId(`work_order:${job.workOrderId}:initial`), value: capture.data.initialReading, source: "technician", quality: "good", note: "Initial reading at installation", rolloverConfirmed: false },
+        initialReading: { id: jobReadingId(job.workOrderId, "initial"), value: capture.data.initialReading, source: "technician", quality: "good", note: "Initial reading at installation", rolloverConfirmed: false, photoFileId },
       });
     });
     await recheck(ctx.tx, ctx.organizationId, servicePointId);
@@ -91,7 +93,9 @@ export const changeFromJob = defineConsumer({
       if (!oldMeter) throw new TRPCError({ code: "NOT_FOUND", message: `Meter ${capture.data.oldSerial} is not in the meter register` });
       if (!newMeter) throw new TRPCError({ code: "NOT_FOUND", message: `Meter ${capture.data.newSerial} is not in the meter register: register it, then change the meter` });
       if ((await installedMeters(sp, [servicePointId])).some((i) => i.meterId === newMeter.meterId)) return;
-      const reading = (seed: string, value: number, note: string) => ({ id: derivedId(`work_order:${job.workOrderId}:${seed}`), value, source: "technician" as const, quality: "good" as const, note, rolloverConfirmed: false });
+      // M-04: any photo on the job is evidence; the first is taken to show the old meter and the second, if any, the new one.
+      const [oldPhoto, newPhoto = oldPhoto] = await jobPhotos(sp, job.workOrderId);
+      const reading = (step: "final" | "initial", value: number, note: string) => ({ id: jobReadingId(job.workOrderId, step), value, source: "technician" as const, quality: "good" as const, note, rolloverConfirmed: false, photoFileId: step === "final" ? oldPhoto : newPhoto });
       await replaceMeter(systemEnv(sp, ctx.organizationId), {
         id: derivedId(`work_order:${job.workOrderId}:replace`),
         oldMeterId: oldMeter.meterId,

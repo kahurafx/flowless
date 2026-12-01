@@ -61,6 +61,7 @@ export async function applyFieldJob(env: ActionEnv, job: ServiceJobApplication):
       ...(captured ? { dial: captured.dial } : {}),
       ...(captured?.rollover !== undefined ? { rollover: captured.rollover } : {}),
       occurredAt: job.occurredAt,
+      workOrderId: job.workOrderId,
       reason: job.reason,
       reasonCode: job.reasonCode,
     });

@@ -5,10 +5,9 @@ import { readSetting } from "../../kernel/config-store";
 import { loadEntitlements } from "../../kernel/entitlement-store";
 import { regionalSetting } from "../../kernel/regional";
 import { runStatusCommand, servicePointsOf, type Viewer } from "../accounts";
-import { meterInstalledAt, readingById, recordFinalReading } from "../metering";
+import { finalReadingId, meterInstalledAt, readingById, recordFinalReading } from "../metering";
 import { chargeItemByCode } from "../tariffs";
 import { billFinal, FinalBillBlocked, reconnect, type ReconnectCommand } from "./disconnections";
-import { derivedId } from "./derived-id";
 import { finalKey } from "./final";
 import { closePending, openPending, pendingById, pendingForEvent, type PendingView } from "./final-queue";
 import { decideFinalBill, finalBillSetting, type PendingReason } from "./final-timing";
@@ -38,6 +37,8 @@ export const fieldDisconnectionInput = z.object({
   /** Tariffs charge item code of the turn-off fee. */
   turnOffFeeChargeItemCode: z.string().trim().min(1).max(60).optional(),
   readings: z.array(readingFactSchema).max(60).default([]),
+  /** The disconnection job the dial was read on, when a job completed it (M-04: its photo goes on the final reading). */
+  workOrderId: z.uuid().optional(),
 });
 export type FieldDisconnectionInput = z.input<typeof fieldDisconnectionInput>;
 
@@ -95,6 +96,7 @@ export async function recordFieldDisconnection(env: UserActionEnv, viewer: Viewe
             readAt: input.occurredAt,
             ...(feeItem ? { turnOffFeeChargeItemId: feeItem.item.id } : {}),
             readings: input.readings,
+            workOrderId: input.workOrderId,
           });
         } catch (error) {
           if (error instanceof TRPCError && !(error instanceof FinalBillBlocked)) throw new FinalBillBlocked("other", error.message);
@@ -128,7 +130,7 @@ export async function recordFieldDisconnection(env: UserActionEnv, viewer: Viewe
   let readingId: string | null = null;
   if (meter && input.dial !== undefined) {
     try {
-      const recorded = await tx.transaction(() => recordFinalReading(env, { id: derivedId(`final-reading:${input.id}`), meterId: meter.meterId, value: input.dial!, readAt: input.occurredAt, ...(input.rollover !== undefined ? { rolloverConfirmed: input.rollover } : {}) }));
+      const recorded = await tx.transaction(() => recordFinalReading(env, { id: finalReadingId(input.id), meterId: meter.meterId, value: input.dial!, readAt: input.occurredAt, workOrderId: input.workOrderId, ...(input.rollover !== undefined ? { rolloverConfirmed: input.rollover } : {}) }));
       readingId = recorded.reading.id;
       if (!recorded.reading.cleared) {
         reason = "reading_blocked";
@@ -149,7 +151,7 @@ export async function recordFieldDisconnection(env: UserActionEnv, viewer: Viewe
     readingId: readingId ?? undefined,
     reason,
     detail,
-    data: { turnOffFeeChargeItemCode: feeCode ?? null, turnOffFeeChargeItemId: feeItem?.item.id ?? null, ...(heldCode ? { heldCode } : {}) },
+    data: { turnOffFeeChargeItemCode: feeCode ?? null, turnOffFeeChargeItemId: feeItem?.item.id ?? null, ...(heldCode ? { heldCode } : {}), ...(input.workOrderId ? { workOrderId: input.workOrderId } : {}) },
     occurredAt: input.occurredAt,
   });
   return { outcome: "pending", replayed: command.replayed && opened.replayed, pending: opened.item, finalBillDocumentId: null, finalReadingId: readingId };
@@ -208,7 +210,8 @@ export async function issuePending(env: UserActionEnv, input: z.infer<typeof iss
     ...(feeId ? { turnOffFeeChargeItemId: feeId } : {}),
     ...(input.invoiceTypeId ? { invoiceTypeId: input.invoiceTypeId } : {}),
     readings: input.readings,
-    ...(reuse ? {} : { readingSeed: `final-reading:${item.disconnectionEventId}:${dial}:${rollover ? 1 : 0}` }),
+    corrected: !reuse,
+    workOrderId: item.data.workOrderId,
   });
   if (done.bill.outcome === "issued") {
     const closed = await closePending(env, item, "issued", { detail: `Final bill ${done.bill.document.number} issued`, documentId: done.bill.document.id });

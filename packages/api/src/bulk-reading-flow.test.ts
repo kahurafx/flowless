@@ -8,7 +8,7 @@ import { setEntitlements } from "./kernel/entitlement-store";
 import { drainOutbox, replayEvents } from "./kernel/events";
 import { WorkRegistry } from "./kernel/work";
 import { bulkInflow, bulkSchedule, recordFromBulkJob, sweepBulkReadingJobs } from "./modules/metering";
-import { ago, expectCode, setupMeteringEnv, type MeteringEnv } from "./modules/metering/test/test-support";
+import { ago, expectCode, filePhoto, setupMeteringEnv, type MeteringEnv } from "./modules/metering/test/test-support";
 import { syncNrwExceptions } from "./modules/nrw/exceptions";
 import { addMember, type Member } from "./test-support";
 import { staffCovering } from "./modules/work-orders";
@@ -168,6 +168,23 @@ describe("the sweep raises the jobs a schedule asks for", () => {
     expect(await notRaised()).toEqual([]);
     // M-04: a bulk reading is a person's reading; without a photo the reader is asked about it, once.
     expect((await openOf("READING_PHOTO_MISSING")).filter((e) => e.subject_ref === reading!.id)).toMatchObject([{ owner_user_id: reader.userId, occurrences: 1 }]);
+  });
+
+  it("puts the job's photo on the reading, so nothing is asked (M-04)", async () => {
+    const i = await inlet();
+    await schedule([{ dmaId: i.dmaId }]);
+    await sweep();
+    const [job] = await jobsOf(i);
+    const photo = await filePhoto(env.t, env.orgA, "work_order", job!.id, reader.userId);
+    await filePhoto(env.t, env.orgA, "work_order", job!.id, reader.userId, { status: "pending" });
+    await finish(job!.id, { capture: { dial: 1500 } });
+    await drain();
+    const [reading] = await readingsOf(i.meter.id);
+    expect(reading!.photoFileId).toBe(photo);
+    expect(await env.admin.metering.readings.photo({ readingId: reading!.id })).toMatchObject({ status: "uploaded", fileId: photo });
+    expect((await openOf("READING_PHOTO_MISSING")).filter((e) => e.subject_ref === reading!.id)).toEqual([]);
+    expect(await replayEvents(env.t.app, recordFromBulkJob, { organizationId: env.orgA })).toBeGreaterThan(0);
+    expect(await readingsOf(i.meter.id)).toHaveLength(1);
   });
 
   it("raises a one-off once, from its start date, and not again after it is cancelled", async () => {

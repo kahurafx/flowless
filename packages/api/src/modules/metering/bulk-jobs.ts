@@ -13,6 +13,7 @@ import type { WorkRegistry } from "../../kernel/work";
 import { bulkReadingCapture, bulkReadingCompleted, jobCovers, jobSubject, raiseWorkOrder, staffCovering } from "../work-orders";
 import { addDays, bulkSchedule, type BulkDue } from "./bulk";
 import { meterOnPointAt } from "./installed";
+import { jobPhotos, jobReadingId } from "./job-readings";
 import { derivedId } from "./outcomes";
 import { meteringBulkSetting, type BulkScheduleEntry } from "./policy-settings";
 import { recordReading } from "./readings";
@@ -60,7 +61,7 @@ export const recordFromBulkJob = defineConsumer({
     // A device clock running ahead must not date the reading after the server heard of it.
     const readAt = new Date(Math.min(Date.parse(finished), Date.parse(job.completedAt ?? finished)));
     await attempt(ctx.tx, ctx.organizationId, job, async (sp) => {
-      const id = derivedId(`work_order:${job.workOrderId}:reading`);
+      const id = jobReadingId(job.workOrderId, "reading");
       if (await readingById(sp, id)) return; // already recorded: nothing to decide again
       const refuse = (message: string) => new TRPCError({ code: "PRECONDITION_FAILED", message });
       const raisedAt = (await jobSubject(sp, job.workOrderId))?.createdAt;
@@ -72,9 +73,10 @@ export const recordFromBulkJob = defineConsumer({
         throw refuse(`The meter was changed after the job was raised (${raisedFor.serial} then, ${read.serial} when it was read): check which was read and record it in Metering`);
       }
       const system = systemEnv(sp, ctx.organizationId);
+      const [photoFileId] = await jobPhotos(sp, job.workOrderId);
       await recordReading(
         { ...system, actor: { userId: job.completedByUserId } },
-        { id, meterId: read.meterId, value: capture.data.dial, readAt, quality: "good", note: capture.data.notes, rolloverConfirmed: capture.data.rollover ?? false },
+        { id, meterId: read.meterId, value: capture.data.dial, readAt, quality: "good", note: capture.data.notes, rolloverConfirmed: capture.data.rollover ?? false, photoFileId },
         { source: "technician" },
       );
     });

@@ -26,6 +26,8 @@ export interface PendingData {
   turnOffFeeChargeItemCode?: string | null;
   turnOffFeeChargeItemId?: string | null;
   heldCode?: string;
+  /** The disconnection job, for the photo of a reading entered later (M-04). */
+  workOrderId?: string;
   [key: string]: unknown;
 }
 

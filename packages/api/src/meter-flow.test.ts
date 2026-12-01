@@ -4,8 +4,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setEntitlements } from "./kernel/entitlement-store";
 import { activationConfigSchema } from "@flowless/shared-types";
 import { drainOutbox, replayEvents } from "./kernel/events";
+import { jobReadingId } from "./modules/metering/job-readings";
 import { consumers } from "./wiring";
-import { expectCode, setupMeteringEnv, type MeteringEnv } from "./modules/metering/test/test-support";
+import { expectCode, filePhoto, setupMeteringEnv, type MeteringEnv } from "./modules/metering/test/test-support";
 import { checkMeterConsistency, consistencyFindings, sweepMeterConsistency } from "./modules/inventory";
 import { systemEnv } from "./kernel/action-env";
 import { withTenant } from "@flowless/db";
@@ -89,6 +90,60 @@ describe("meter installation and change flow through events (W-01, W-03, I-02, C
     expect(await open("METER_JOB_NOT_APPLIED")).toEqual([]);
   });
 
+  it("puts a job's photos on the readings made from it: old meter first, new meter second (M-04)", async () => {
+    const photo = (jobId: string, minutesAgo: number) => filePhoto(env.t, env.orgA, "work_order", jobId, env.members.technician.userId, { minutesAgo });
+    const photoItems = async (ids: string[]) => (await open("READING_PHOTO_MISSING")).filter((e) => ids.some((id) => e.dedupe_key === `reading-photo:${id}`));
+    const shown = (readingId: string) => env.supervisor().metering.readings.photo({ readingId });
+    const sp = await env.newServicePoint();
+    const first = await bothRegisters();
+    const install = await raise("meter_installation", sp.servicePointId);
+    const installPhoto = await photo(install.id, 5);
+    await complete(install.id, { serial: first.serial, initialReading: 5 });
+    await drain();
+    const [initial] = await env.admin.metering.readings.list({ meterId: first.meterId });
+    expect(initial!.photoFileId).toBe(installPhoto);
+    expect(await shown(initial!.id)).toMatchObject({ status: "uploaded", fileId: installPhoto });
+
+    const second = await bothRegisters();
+    const change = await raise("meter_change", sp.servicePointId);
+    const newPhoto = await photo(change.id, 2);
+    const oldPhoto = await photo(change.id, 9);
+    await complete(change.id, { oldSerial: first.serial, newSerial: second.serial, finalReading: 40, initialReading: 0, reason: "Stuck dial", oldMeter: "return", storeId: first.storeId });
+    await drain();
+    const final = (await env.admin.metering.readings.list({ meterId: first.meterId })).find((r) => r.purpose === "final")!;
+    const [fresh] = await env.admin.metering.readings.list({ meterId: second.meterId });
+    expect([final.photoFileId, fresh!.photoFileId]).toEqual([oldPhoto, newPhoto]);
+    expect(await shown(final.id)).toMatchObject({ status: "uploaded", fileId: oldPhoto });
+    expect(await shown(fresh!.id)).toMatchObject({ status: "uploaded", fileId: newPhoto });
+    expect(await photoItems([initial!.id, final.id, fresh!.id])).toEqual([]);
+
+    // One photo serves both readings of a change.
+    const third = await bothRegisters();
+    const again = await raise("meter_change", sp.servicePointId);
+    const only = await photo(again.id, 1);
+    await complete(again.id, { oldSerial: second.serial, newSerial: third.serial, finalReading: 9, initialReading: 0, reason: "Leaking", oldMeter: "faulty" });
+    await drain();
+    const [last] = await env.admin.metering.readings.list({ meterId: third.meterId });
+    expect(last!.photoFileId).toBe(only);
+    expect((await env.admin.metering.readings.list({ meterId: second.meterId })).find((r) => r.purpose === "final")!.photoFileId).toBe(only);
+
+    // A replayed event, even after the job's photos changed, records nothing again.
+    await photo(install.id, 60);
+    for (const c of consumers.filter((c) => c.name.startsWith("metering."))) await replayEvents(env.t.app, c, { organizationId: env.orgA });
+    expect((await env.admin.metering.readings.list({ meterId: first.meterId })).map((r) => r.photoFileId).sort()).toEqual([installPhoto, oldPhoto].sort());
+
+    // Another job's photo is not evidence: not shown, and the reading is queued.
+    const other = await env.newMeter();
+    const elsewhere = await env.newServicePoint();
+    const borrowed = await env.admin.metering.installations.install({ meterId: other.id, servicePointId: elsewhere.servicePointId, installedAt: new Date(), initialReading: { value: 1, photoFileId: installPhoto } });
+    expect(await shown(borrowed.initialReading!.id)).toMatchObject({ status: "none" });
+    expect(await photoItems([borrowed.initialReading!.id])).toHaveLength(1);
+    // Nor is a job's photo on a reading of the same service point that was not made from that job.
+    const typed = await env.admin.metering.readings.record({ meterId: third.meterId, value: 3, readAt: new Date(), source: "office", photoFileId: only });
+    expect(await shown(typed.reading.id)).toMatchObject({ status: "none" });
+    expect(await photoItems([typed.reading.id])).toHaveLength(1);
+  });
+
   it("changes a meter: the old one comes off to the store (or is retired when faulty), the new one goes on", async () => {
     const sp = await env.newServicePoint();
     const first = await bothRegisters();
@@ -127,6 +182,26 @@ describe("meter installation and change flow through events (W-01, W-03, I-02, C
     expect(opened.map((e) => e.dedupe_key)).toEqual(expect.arrayContaining([`meter_job:${job.id}`, `inventory_job:${job.id}`]));
     expect((await env.admin.metering.installations.list({ servicePointId: sp.servicePointId }))).toHaveLength(0);
     expect((await serialOf(known.serial)).status).toBe("in_store");
+  });
+
+  it("does not let a client's reading borrow a job's id for another service point's photo", async () => {
+    const mine = await env.newServicePoint();
+    const job = await raise("meter_installation", mine.servicePointId);
+    const file = await filePhoto(env.t, env.orgA, "work_order", job.id, env.members.technician.userId);
+    const target = await env.installedMeter(100);
+    const squatted = await env.admin.metering.readings.record({ id: jobReadingId(job.id, "initial"), meterId: target.meter.id, value: 120, readAt: new Date(), source: "office", photoFileId: file });
+    expect(await env.supervisor().metering.readings.photo({ readingId: squatted.reading.id })).toMatchObject({ status: "none" });
+    expect((await open("READING_PHOTO_MISSING")).map((e) => e.dedupe_key)).toContain(`reading-photo:${squatted.reading.id}`);
+  });
+
+  it("does not accept a person's reading under the job's own id on the job's service point", async () => {
+    const sp = await env.newServicePoint();
+    const job = await raise("meter_installation", sp.servicePointId);
+    const file = await filePhoto(env.t, env.orgA, "work_order", job.id, env.members.technician.userId);
+    const m = await env.newMeter();
+    await env.admin.metering.installations.install({ meterId: m.id, servicePointId: sp.servicePointId, installedAt: new Date(Date.now() - 86_400_000) });
+    const squatted = await env.admin.metering.readings.record({ id: jobReadingId(job.id, "initial"), meterId: m.id, value: 5, readAt: new Date(), source: "office", photoFileId: file });
+    expect(await env.supervisor().metering.readings.photo({ readingId: squatted.reading.id })).toMatchObject({ status: "none" });
   });
 
   it("works with Inventory unlicensed: Metering installs, nothing is recorded in Inventory, and the gate falls back to the checklist", async () => {

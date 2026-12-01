@@ -161,6 +161,43 @@ describe("field disconnection with Billing licensed", () => {
   });
 });
 
+describe("the disconnection job's photo is the final reading's evidence (M-04)", () => {
+  const finalReadingOf = async (accountId: string) =>
+    (await rows<{ id: string; photo_file_id: string | null }>(sql`select id, photo_file_id from metering.reading where account_id = ${accountId} and purpose = 'final' order by recorded_at desc limit 1`))[0]!;
+  const evidence = async (accountId: string, jobId: string) => {
+    const reading = await finalReadingOf(accountId);
+    const [photo] = await rows<{ id: string }>(sql`select id from kernel.file where subject_id = ${jobId}`);
+    expect(reading.photo_file_id).toBe(photo!.id);
+    expect(await env.admin.metering.readings.photo({ readingId: reading.id })).toMatchObject({ status: "uploaded", fileId: photo!.id });
+    expect(await rows(sql`select 1 from kernel.exception where dedupe_key = ${`reading-photo:${reading.id}`}`)).toEqual([]);
+    return reading.id;
+  };
+
+  it("on the immediate final bill", async () => {
+    const a = await account();
+    const job = await complete("disconnection", a.servicePointId, { method: "valve_closed", finalReading: { dial: 140 } });
+    await evidence(a.accountId, job.id);
+    await replayAll();
+    await evidence(a.accountId, job.id);
+  });
+
+  it("on a reading waiting for review", async () => {
+    await setFinal({ timing: "review", turnOffFeeChargeItemCode: "turn_off" });
+    const a = await account();
+    const job = await complete("disconnection", a.servicePointId, { method: "valve_closed", finalReading: { dial: 140 } });
+    await evidence(a.accountId, job.id);
+  });
+
+  it("on the reading of a dial the office corrects when it issues the pending bill", async () => {
+    const a = await account();
+    const job = await complete("disconnection", a.servicePointId, { method: "valve_closed", finalReading: { dial: 90 } });
+    const refused = await evidence(a.accountId, job.id);
+    const [item] = await env.admin.billing.finalBills.list({ status: "pending", accountId: a.accountId });
+    await env.admin.billing.finalBills.issue({ id: item!.id, dial: 140 });
+    expect(await evidence(a.accountId, job.id)).not.toBe(refused);
+  });
+});
+
 describe("field reconnection with Billing licensed", () => {
   it("in the same month it supersedes the pending final bill and posts the turn-off fee once", async () => {
     await setFinal({ timing: "review", turnOffFeeChargeItemCode: "turn_off" });
