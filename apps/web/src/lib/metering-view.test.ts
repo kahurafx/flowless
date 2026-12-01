@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvalCaution, canConfirmRollover, canSendPendingPhoto, flagMarks, needsReview, parseDial, photoDisplay, readingChoiceLabel, reviewActions, statusMoves, unitsText } from "./metering-view";
+import { approvalCaution, canConfirmRollover, canSendPendingPhoto, flagMarks, needsReview, officePhotoWarning, parseDial, photoDisplay, readingChoiceLabel, reviewActions, statusMoves, unitsText } from "./metering-view";
 
 describe("reading picker labels", () => {
   it("dates a reading in the organization's time zone", () => {
@@ -93,5 +93,13 @@ describe("a reading's photo", () => {
   });
   it("never takes the place of a phone's or a customer's upload", () => {
     for (const source of ["technician", "customer", "import", "estimate"]) expect(canSendPendingPhoto({ source, readerUserId: "u2" }, approver, false)).toBe(false);
+  });
+});
+
+describe("office entry without a photo", () => {
+  it("warns only when the rule asks for one and none is chosen", () => {
+    expect(officePhotoWarning(true, false)).toContain("exception queue");
+    expect(officePhotoWarning(true, true)).toBeNull();
+    expect(officePhotoWarning(false, false)).toBeNull();
   });
 });

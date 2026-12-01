@@ -87,6 +87,10 @@ export function canSendPendingPhoto(
   return viewer.canApprove || (!inherited && viewer.canCapture && holder.readerUserId === viewer.userId);
 }
 
+/** Office entry: what saving without a photo means, while the rule asks for one (`metering.photos`). Saving stays allowed. */
+export const officePhotoWarning = (required: boolean, chosen: boolean): string | null =>
+  required && !chosen ? "No photo chosen. You can still save the reading, but it will go to the exception queue as missing a photo." : null;
+
 /** A reading the reviewer may confirm as a rollover: it dropped below the last reading and the dial could have wrapped. */
 export const canConfirmRollover = (r: { flags: readonly string[]; rolloverConfirmed: boolean }) => !r.rolloverConfirmed && (r.flags as readonly ReadingFlag[]).includes("ROLLOVER_CANDIDATE");
 
