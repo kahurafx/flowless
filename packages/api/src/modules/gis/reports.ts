@@ -9,6 +9,7 @@ import { areaNames, loadBoundaryValves } from "./dma-store";
 import { notDeletedAsset } from "./deleted";
 import type { GisProcedures } from "./procedures";
 import { listEffective } from "./versioning/engine";
+import { organizationTimeZoneSql, organizationToday } from "../../kernel/regional";
 
 /*
  * Read-only numbers for the office dashboard and reports, ported from Majimap's
@@ -54,16 +55,18 @@ export const conditionTrendReport = defineReport({
   params: z.object({ months: z.number().int().min(1).max(36).default(6) }),
   query: ({ months }) => sql`
     with months as (
-      select generate_series(date_trunc('month', now()) - make_interval(months => ${months - 1}), date_trunc('month', now()), interval '1 month') as m
+      -- the organization's months, as local timestamps
+      select generate_series(date_trunc('month', now() at time zone ${organizationTimeZoneSql}) - make_interval(months => ${months - 1}),
+                             date_trunc('month', now() at time zone ${organizationTimeZoneSql}), interval '1 month') as m
     )
     select to_char(m, 'YYYY-MM') as month, latest.condition::text as condition, count(*)::int as n,
            (select count(*)::int from ${conditionLog} f
-             where f.condition in ('poor', 'critical') and date_trunc('month', f.recorded_at) = m) as flagged
+             where f.condition in ('poor', 'critical') and date_trunc('month', f.recorded_at at time zone ${organizationTimeZoneSql}) = m) as flagged
       from months
       left join lateral (
         select distinct on (l.asset_id) l.asset_id, l.condition
           from ${conditionLog} l
-         where l.branch = ${MAIN} and l.recorded_at < m + interval '1 month' and ${notDeletedAsset(sql`l.asset_id`)}
+         where l.branch = ${MAIN} and l.recorded_at < ((m + interval '1 month') at time zone ${organizationTimeZoneSql}) and ${notDeletedAsset(sql`l.asset_id`)}
          order by l.asset_id, l.recorded_at desc
       ) latest on true
      group by m, latest.condition
@@ -99,9 +102,10 @@ export function reportsRouter(p: GisProcedures) {
       const params = conditionTrendReport.params.parse(input ?? {});
       const result = await ctx.tx.execute<{ month: string; condition: AssetCondition | null; n: number; flagged: number }>(conditionTrendReport.query(params));
       const rows = new Map<string, { month: string; good: number; fair: number; poor: number; critical: number; poorOrCriticalLogs: number }>();
-      const now = new Date();
+      const [year, month] = (await organizationToday(ctx.tx)).split("-").map(Number) as [number, number];
       for (let i = params.months - 1; i >= 0; i--) {
-        const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+        // Calendar arithmetic on the organization's month; UTC is only the neutral calendar.
+        const d = new Date(Date.UTC(year, month - 1 - i, 1));
         const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
         rows.set(key, { month: key, good: 0, fair: 0, poor: 0, critical: 0, poorOrCriticalLogs: 0 });
       }

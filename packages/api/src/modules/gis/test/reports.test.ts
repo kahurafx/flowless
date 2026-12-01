@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterAll, beforeAll, describe, it } from "vitest";
 import { withTenant } from "@flowless/db";
+import { addDays, startOfDayIn, todayIn } from "@flowless/shared-types";
 import { reportPublishProblems } from "../../../kernel/report-guard";
 import { reports } from "../../../wiring";
 import { expectCode, setupTestEnv, type TestEnv } from "./test-support";
@@ -72,5 +73,16 @@ describe("reports", () => {
   it("lists recent findings on live assets", async () => {
     const findings = await env.gisOnly().gis.reports.recentFindings();
     assert.deepEqual(findings.map((f) => f.condition), ["critical"]);
+  });
+
+  // Last: it adds an inspection the findings above do not expect.
+  it("puts an inspection in the organization's month, not the UTC one (NF-33)", async () => {
+    // 00:30 on the 1st of last month in Nairobi (the default zone): the month before in UTC.
+    const lastMonth = addDays(`${todayIn("Africa/Nairobi").slice(0, 7)}-01`, -1).slice(0, 7);
+    const at = new Date(startOfDayIn(`${lastMonth}-01`, "Africa/Nairobi").getTime() + 30 * 60_000);
+    const node = await env.gisOnly().gis.nodes.create({ type: "hydrant", name: "Old", location: { lat: -1.303, lng: 36.8 }, condition: "good" });
+    await env.gisOnly().gis.logs.recordCondition({ assetId: node.id, condition: "poor", recordedAt: at });
+    const trend = await env.gisOnly().gis.reports.conditionTrend({ months: 3 });
+    assert.deepEqual(trend.map((m) => [m.month === lastMonth, m.poor, m.poorOrCriticalLogs]), [[false, 0, 0], [true, 1, 1], [false, 1, 1]]);
   });
 });
