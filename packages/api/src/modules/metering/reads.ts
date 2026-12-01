@@ -1,6 +1,7 @@
 import type { Transaction } from "@flowless/db";
 import { consumptionBetween, type MeterKind, type ReadingPurpose, type ReadingQuality, type ReadingSource, type ReadingStatus } from "@flowless/shared-types";
 import { sql, type SQL } from "drizzle-orm";
+import { startOfDaySql } from "../../kernel/regional";
 
 /*
  * Derived reads over readings (M-02): the status is the newest `reading_status` row, the
@@ -176,7 +177,7 @@ export async function latestActualReading(tx: Transaction, f: { servicePointId?:
 
 /**
  * Published read (Phase 8 M6, Q-10): how many valid readings each account has with a read date in a window of dates
- * (inclusive, UTC calendar days). Accounts without any are left out.
+ * (inclusive, the organization's dates, NF-33). Accounts without any are left out.
  */
 export async function readingCountsByAccount(tx: Transaction, f: { from: string; to: string; accountIds: readonly string[] }): Promise<Map<string, number>> {
   if (f.accountIds.length === 0) return new Map();
@@ -185,7 +186,7 @@ export async function readingCountsByAccount(tx: Transaction, f: { from: string;
     from metering.reading r
     ${latestStatus("r", "s")}
     where s.status = 'valid' and r.account_id in (${sql.join(f.accountIds.map((i) => sql`${i}`), sql`, `)})
-      and r.read_at >= ${f.from}::date and r.read_at < (${f.to}::date + 1)
+      and r.read_at >= ${startOfDaySql(f.from)} and r.read_at < ${startOfDaySql(f.to, 1)}
     group by r.account_id`);
   return new Map(rows.map((r) => [r.account_id, r.n]));
 }

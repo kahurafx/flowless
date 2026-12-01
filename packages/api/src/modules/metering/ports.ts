@@ -8,6 +8,8 @@ import { readingHandoverPort } from "./handover";
 import { installMeter, removeMeter } from "./installations";
 import { derivedId } from "./outcomes";
 import { readingsFor } from "./reads";
+import { todayIn } from "@flowless/shared-types";
+import { organizationTimeZone } from "../../kernel/regional";
 
 /*
  * What Metering tells Accounts (NF-30, NF-31): the `initial_reading` activation gate, the
@@ -22,7 +24,7 @@ import { readingsFor } from "./reads";
 export const initialReadingSource: GateSource = async (tx, _organizationId, accountId) => {
   const readings = await readingsFor(tx, { accountId, actualOnly: true, order: "asc", limit: 20 });
   const first = readings.find((r) => r.purpose === "initial") ?? readings[0];
-  return first ? { met: true, detail: `Reading ${first.value} on ${first.readAt.toISOString().slice(0, 10)}` } : { met: false, detail: "No reading has been taken yet" };
+  return first ? { met: true, detail: `Reading ${first.value} on ${todayIn(await organizationTimeZone(tx), first.readAt)}` } : { met: false, detail: "No reading has been taken yet" };
 };
 
 /**

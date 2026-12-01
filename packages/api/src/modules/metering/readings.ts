@@ -1,6 +1,6 @@
 import type { Transaction } from "@flowless/db";
 import { installation, reading, readingStatus } from "@flowless/db/schema/metering";
-import { READING_FLAGS, READING_PURPOSES, READING_QUALITIES, READING_SOURCES, type ReadingFlag } from "@flowless/shared-types";
+import { READING_FLAGS, READING_PURPOSES, READING_QUALITIES, READING_SOURCES, type ReadingFlag, todayIn, toIsoDate } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -8,7 +8,7 @@ import type { ActionEnv, UserActionEnv } from "../../kernel/action-env";
 import { readSetting } from "../../kernel/config-store";
 import { isUniqueViolation } from "../../kernel/pg-errors";
 import { raiseException, resolveByDedupeKey } from "../../kernel/exception-store";
-import { regionalSetting } from "../../kernel/regional";
+import { organizationTimeZone, regionalSetting } from "../../kernel/regional";
 import { servicePointOf } from "../accounts";
 import { closedThrough } from "../tariffs";
 import { assertNotInOpenCase, closeAgreeingDispute, compareWithStaff, openDisagreement } from "./disagreement";
@@ -132,10 +132,11 @@ async function sameDay(tx: Transaction, meterId: string, readAt: Date, ignoring:
   return rows.length > 0;
 }
 
-/** M-11: the instant falls on or before the last day of the latest closed period. */
+/** M-11: the organization's date of the instant falls on or before the last day of the latest closed period. */
 async function inClosedPeriod(tx: Transaction, organizationId: string, readAt: Date): Promise<boolean> {
   const closed = await closedThrough(tx, organizationId);
-  return closed !== null && readAt.toISOString().slice(0, 10) <= closed.toISOString().slice(0, 10);
+  // `closed` is a calendar date held at UTC midnight (the closed-period port).
+  return closed !== null && todayIn(await organizationTimeZone(tx), readAt) <= toIsoDate(closed);
 }
 
 export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "source"> & { photoFileId?: string | undefined }, options: RecordOptions): Promise<Recorded> {

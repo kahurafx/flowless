@@ -1,7 +1,9 @@
 import type { Transaction } from "@flowless/db";
+import { todayIn } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { sql } from "drizzle-orm";
 import type { ActionEnv } from "../../kernel/action-env";
+import { organizationTimeZone } from "../../kernel/regional";
 import { servicePointsOf, type HeldPeriod } from "../accounts";
 import { customerOutcomes, type CustomerReadingOutcome } from "./disagreement";
 import { currentMeterOf } from "./final-reading";
@@ -23,8 +25,8 @@ export interface CustomerScope {
   periods: readonly HeldPeriod[];
 }
 
-const day = (d: Date) => d.toISOString().slice(0, 10);
-const inPeriods = (periods: readonly HeldPeriod[], at: Date) => periods.some((p) => day(at) >= p.validFrom && (p.validTo === null || day(at) < p.validTo));
+/** Holder periods are organization dates, so the reading's date is too (NF-33). */
+const inPeriods = (periods: readonly HeldPeriod[], day: string) => periods.some((p) => day >= p.validFrom && (p.validTo === null || day < p.validTo));
 
 export interface CustomerMeter {
   accountId: string;
@@ -72,7 +74,8 @@ export async function customerReadings(tx: Transaction, scopes: readonly Custome
     where: [sql`r.source = 'customer'`, sql`r.account_id in (${sql.join(wanted.map((s) => sql`${s.accountId}`), sql`, `)})`],
     limit: f.limit ?? 50,
   });
-  const mine = rows.filter((r) => r.accountId && inPeriods(wanted.find((s) => s.accountId === r.accountId)!.periods, r.readAt));
+  const timeZone = await organizationTimeZone(tx);
+  const mine = rows.filter((r) => r.accountId && inPeriods(wanted.find((s) => s.accountId === r.accountId)!.periods, todayIn(timeZone, r.readAt)));
   const outcomes = await customerOutcomes(tx, mine);
   return mine.map((r) => ({ id: r.id, accountId: r.accountId!, meterId: r.meterId, value: r.value, readAt: r.readAt, recordedAt: r.recordedAt, photoFileId: r.photoFileId, outcome: outcomes.get(r.id)! }));
 }

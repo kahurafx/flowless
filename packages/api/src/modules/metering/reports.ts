@@ -1,6 +1,6 @@
 import { READING_OUTCOMES } from "@flowless/shared-types";
 import { sql } from "drizzle-orm";
-import { accountScope, dateFilter, defineAggregateReport, defineListReport, enumFilter, intFilter, uuidFilter } from "../../kernel/report-builder";
+import { accountScope, defineAggregateReport, defineListReport, enumFilter, instantFromFilter, instantToFilter, intFilter, localMonth, uuidFilter } from "../../kernel/report-builder";
 import { visibleAccountIds } from "../accounts";
 
 /*
@@ -30,7 +30,7 @@ export const readingsByOutcome = defineAggregateReport({
   permissions: PERMISSIONS,
   from: sql`metering.read_attempt a ${routeOf("a.service_point_id")}`,
   dimensions: [
-    { key: "month", label: "Month", type: "text", expr: sql`to_char(a.attempted_at, 'YYYY-MM')` },
+    { key: "month", label: "Month", type: "text", expr: localMonth(sql`a.attempted_at`) },
     { key: "outcome", label: "Outcome", type: "text", expr: sql`a.outcome` },
     { key: "routeId", label: "Route", type: "text", expr: sql`rt.route_id::text` },
     { key: "source", label: "Source", type: "text", expr: sql`a.source` },
@@ -42,8 +42,8 @@ export const readingsByOutcome = defineAggregateReport({
   ],
   defaultGroupBy: ["month", "outcome"],
   filters: [
-    dateFilter("from", "From", (v) => sql`a.attempted_at >= ${v}::date`),
-    dateFilter("to", "To", (v) => sql`a.attempted_at < (${v}::date + 1)`),
+    instantFromFilter("from", "From", sql`a.attempted_at`),
+    instantToFilter("to", "To", sql`a.attempted_at`),
     enumFilter("outcome", "Outcome", READING_OUTCOMES, (v) => sql`a.outcome = ${v}`),
     uuidFilter("routeId", "Route", (v) => sql`rt.route_id = ${v}::uuid`),
   ],
@@ -126,7 +126,7 @@ export const readerQuality = defineAggregateReport({
   baseWhere: sql`r.source in ('technician', 'office') and r.purpose = 'routine' and r.reader_user_id is not null and r.replaces_reading_id is null`,
   dimensions: [
     { key: "readerUserId", label: "Reader", type: "text", expr: sql`r.reader_user_id::text` },
-    { key: "month", label: "Month", type: "text", expr: sql`to_char(r.read_at, 'YYYY-MM')` },
+    { key: "month", label: "Month", type: "text", expr: localMonth(sql`r.read_at`) },
   ],
   measures: [
     { key: "readings", label: "Readings", type: "integer", expr: sql`count(distinct r.id)::int` },
@@ -136,8 +136,8 @@ export const readerQuality = defineAggregateReport({
   ],
   defaultGroupBy: ["readerUserId"],
   filters: [
-    dateFilter("from", "From", (v) => sql`r.read_at >= ${v}::date`),
-    dateFilter("to", "To", (v) => sql`r.read_at < (${v}::date + 1)`),
+    instantFromFilter("from", "From", sql`r.read_at`),
+    instantToFilter("to", "To", sql`r.read_at`),
     uuidFilter("readerUserId", "Reader", (v) => sql`r.reader_user_id = ${v}::uuid`),
   ],
   scope: scopeOn("r.account_id"),

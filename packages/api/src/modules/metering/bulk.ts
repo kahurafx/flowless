@@ -4,7 +4,7 @@ import { todayIn } from "@flowless/shared-types";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { readSetting } from "../../kernel/config-store";
-import { regionalSetting } from "../../kernel/regional";
+import { organizationTimeZone } from "../../kernel/regional";
 import { meteringBulkSetting, type BulkScheduleEntry, type BulkTaskMode } from "./policy-settings";
 import { latestActualReading } from "./reads";
 
@@ -20,8 +20,9 @@ import { latestActualReading } from "./reads";
  * When a meter is due, by the schedule's mode:
  *   off        last actual reading + everyDays, else the start date; never before the start date (the end date is ignored);
  *   repeating  the same, and a due date after the end date means nothing more is due (the meter is left out). A due date
- *              up to the end date that was missed stays overdue until it is read. Reading dates are the organization's;
+ *              up to the end date that was missed stays overdue until it is read;
  *   one_off    the start date, until an actual reading dated on or after it exists; then the meter is left out.
+ * Reading dates and "today" are the organization's (NF-33).
  */
 
 export const bulkDueInputSchema = z.object({ asOf: z.iso.date().optional() });
@@ -51,8 +52,8 @@ function dueDateOf(schedule: BulkScheduleEntry, lastRead: string | null): string
   return schedule.mode === "repeating" && schedule.endDate !== null && dueDate > schedule.endDate ? null : dueDate;
 }
 
-/** The installed bulk and master meters whose DMA has a schedule, with when each is due as of `asOf` (default today, UTC). */
-export async function bulkSchedule(tx: Transaction, asOf: string = new Date().toISOString().slice(0, 10)): Promise<BulkDue[]> {
+/** The installed bulk and master meters whose DMA has a schedule, with when each is due as of `asOf` (default the organization's today). */
+export async function bulkSchedule(tx: Transaction, asOf?: string): Promise<BulkDue[]> {
   const schedules = (await readSetting(tx, meteringBulkSetting)).value.schedules;
   if (!schedules.length) return [];
   const rows = await tx
@@ -60,17 +61,17 @@ export async function bulkSchedule(tx: Transaction, asOf: string = new Date().to
     .from(meter)
     .innerJoin(installation, and(eq(installation.organizationId, meter.organizationId), eq(installation.meterId, meter.id), isNull(installation.removedAt)))
     .where(and(inArray(meter.kind, ["bulk", "master"]), inArray(meter.dmaId, schedules.map((s) => s.dmaId))));
-  const { timeZone } = (await readSetting(tx, regionalSetting)).value;
+  const timeZone = await organizationTimeZone(tx);
+  const today = asOf ?? todayIn(timeZone);
   const out: BulkDue[] = [];
   for (const r of rows) {
     const schedule = schedules.find((s) => s.dmaId === r.dmaId);
     if (!schedule || !r.dmaId || r.kind === "customer") continue;
     const last = await latestActualReading(tx, { meterId: r.id });
-    // Without jobs the reading's date stays the UTC one, as before jobs existed.
-    const lastRead = last ? (schedule.mode === "off" ? last.readAt.toISOString().slice(0, 10) : todayIn(timeZone, last.readAt)) : null;
+    const lastRead = last ? todayIn(timeZone, last.readAt) : null;
     const dueDate = dueDateOf(schedule, lastRead);
     if (!dueDate) continue;
-    out.push({ meterId: r.id, serial: r.serial, kind: r.kind, dmaId: r.dmaId, servicePointId: r.servicePointId, lastReadAt: last?.readAt ?? null, dueDate, due: dueDate <= asOf, mode: schedule.mode });
+    out.push({ meterId: r.id, serial: r.serial, kind: r.kind, dmaId: r.dmaId, servicePointId: r.servicePointId, lastReadAt: last?.readAt ?? null, dueDate, due: dueDate <= today, mode: schedule.mode });
   }
   return out.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.serial.localeCompare(b.serial));
 }

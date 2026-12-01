@@ -13,6 +13,8 @@ import { derivedId } from "./outcomes";
 import { readingById, type ReadingView } from "./reads";
 import { approveReading, correctReading } from "./readings";
 import { lockMeter } from "./steps";
+import { todayIn, daysBetween } from "@flowless/shared-types";
+import { organizationTimeZone } from "../../kernel/regional";
 
 /*
  * Resolving a reading disagreement (Phase 9 P4). Three things staff can do, all through status rows and new readings, never an
@@ -70,7 +72,7 @@ export async function acceptCustomerReading(env: UserActionEnv, input: z.infer<t
     value: customer.value,
     source: "office",
     quality: "good",
-    note: `Customer's reading accepted (${c.reference}): dial read ${customer.readAt.toISOString().slice(0, 10)}`,
+    note: `Customer's reading accepted (${c.reference}): dial read ${todayIn(await organizationTimeZone(env.tx), customer.readAt)}`,
     ...(customer.photoFileId ? { photoFileId: customer.photoFileId } : {}),
     rolloverConfirmed: false,
     reason: `Accepted the customer's reading (${c.reference}): ${input.reason}`,
@@ -126,7 +128,7 @@ export async function disagreementView(tx: Transaction, viewer: Viewer, id: stri
     priority: c.priority,
     billId: c.billId,
     openedAt: c.openedAt,
-    ageDays: Math.floor((Date.now() - c.openedAt.getTime()) / 86_400_000),
+    ageDays: ageDaysOf(c.openedAt, await organizationTimeZone(tx)),
     ...stateOf(steps),
     customerReading: present(customer),
     staffReading: present(staff),
@@ -137,6 +139,9 @@ export async function disagreementView(tx: Transaction, viewer: Viewer, id: stri
     photos: Object.fromEntries([...(await fileLinks(tx, [customer.photoFileId, staff.photoFileId].filter((x): x is string => !!x), storage))]),
   };
 }
+
+/** The organization's calendar days since the case was opened (NF-33): 0 is today. */
+const ageDaysOf = (openedAt: Date, timeZone: string) => Math.max(0, daysBetween(todayIn(timeZone, openedAt), todayIn(timeZone)));
 
 export const listInputSchema = z.object({ state: z.enum(["open", "resolved", "all"]).default("open"), accountId: z.uuid().optional(), limit: z.number().int().min(1).max(200).default(50) });
 
@@ -157,5 +162,6 @@ export async function listDisagreements(tx: Transaction, viewer: Viewer, input: 
     .orderBy(sql`(${readingDisagreement.priority} = 'high') desc`, desc(readingDisagreement.openedAt))
     .limit(input.limit);
   const steps = await stepsOf(tx, rows.map((r) => r.id));
-  return rows.map((r) => ({ id: r.id, reference: r.reference, accountId: r.accountId, meterId: r.meterId, reason: r.reason, origin: r.origin, priority: r.priority, openedAt: r.openedAt, ageDays: Math.floor((Date.now() - r.openedAt.getTime()) / 86_400_000), ...stateOf(steps.get(r.id) ?? []) }));
+  const timeZone = await organizationTimeZone(tx);
+  return rows.map((r) => ({ id: r.id, reference: r.reference, accountId: r.accountId, meterId: r.meterId, reason: r.reason, origin: r.origin, priority: r.priority, openedAt: r.openedAt, ageDays: ageDaysOf(r.openedAt, timeZone), ...stateOf(steps.get(r.id) ?? []) }));
 }
