@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { MoneyText } from "@/components/money-text";
+import { PdfLinks } from "@/components/pdf-links";
 import { Badge } from "@/components/ui/badge";
 import { getAccountStatement } from "@/data/billing";
 import { formatWhen } from "@/lib/dates";
@@ -63,6 +64,11 @@ export async function StatementSection({ account }: { account: { id: string; num
           </div>
         )}
       </dl>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <PdfLinks href={`/accounts/${encodeURIComponent(account.number)}/statement/pdf`} size="sm" />
+        <span className="text-xs text-muted-foreground">The PDF is the customer view.</span>
+      </div>
 
       <StatementTable
         items={data.statement.items}

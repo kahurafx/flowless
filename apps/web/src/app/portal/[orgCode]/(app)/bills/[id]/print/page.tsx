@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { BillLines } from "@/components/portal/bill-lines";
 import { PrintButton } from "@/components/portal/print-button";
 import { Unavailable } from "@/components/portal/states";
-import { ButtonLink } from "@/components/portal/ui";
+import { ButtonLink, PdfLinks } from "@/components/portal/ui";
 import { portalTitle } from "@/data/portal/meta";
 import { getLang, load, portalPath } from "@/data/portal/session";
 import { day, money } from "@/lib/portal/format";
@@ -39,6 +39,7 @@ async function PrintBill({ params }: Pick<PageProps<"/portal/[orgCode]/bills/[id
       <style>{PRINT_CSS}</style>
       <div className="mb-4 flex flex-wrap gap-2 print:hidden">
         <PrintButton label={t(lang, "app.print")} />
+        <PdfLinks href={portalPath(orgCode, `/bills/${bill.id}/pdf`)} preview={t(lang, "pdf.preview")} download={t(lang, "pdf.download")} />
         <ButtonLink href={portalPath(orgCode, `/bills/${bill.id}`)}>{t(lang, "app.back")}</ButtonLink>
       </div>
       <p className="mb-4 text-sm text-muted-foreground print:hidden">{t(lang, "bills.printHint")}</p>

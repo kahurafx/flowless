@@ -1,6 +1,7 @@
 import { AlertCircleIcon, CheckCircle2Icon, ClockIcon, InfoIcon, XCircleIcon } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
+import { downloadHref } from "@/lib/pdf-href";
 import { cn } from "@/lib/utils";
 
 /*
@@ -125,6 +126,21 @@ export function ButtonLink({ href, variant = "secondary", className, children, .
     <Link href={href} className={cn(buttonBase, variants[variant], className)} {...rest}>
       {children}
     </Link>
+  );
+}
+
+/** Preview (a new tab) and download of a PDF route. Plain links: `next/link` would prefetch and create the file unasked. */
+export function PdfLinks({ href, preview, download }: { href: string; preview: string; download: string }) {
+  const cls = cn(buttonBase, variants.secondary, "print:hidden");
+  return (
+    <>
+      <a href={href} target="_blank" rel="noopener" className={cls}>
+        {preview}
+      </a>
+      <a href={downloadHref(href)} className={cls}>
+        {download}
+      </a>
+    </>
   );
 }
 

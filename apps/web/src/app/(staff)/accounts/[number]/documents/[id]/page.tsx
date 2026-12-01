@@ -2,6 +2,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { MoneyText } from "@/components/money-text";
+import { PdfLinks } from "@/components/pdf-links";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -70,6 +71,9 @@ async function Document({ params }: { params: PageProps<"/accounts/[number]/docu
         }
       />
       <div className="grid gap-6">
+        <div className="flex flex-wrap gap-2">
+          <PdfLinks href={`/accounts/${encodeURIComponent(account.number)}/documents/${doc.id}/pdf`} />
+        </div>
         {access.canAdjust && (
           <div className="flex flex-wrap gap-2">
             {correctable && <VoidDialog documentId={doc.id} number={doc.number} />}

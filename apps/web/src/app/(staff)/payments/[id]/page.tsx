@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { MoneyText } from "@/components/money-text";
 import { PaymentStateBadge } from "@/components/payments/badges";
+import { PdfLinks } from "@/components/pdf-links";
 import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -72,6 +73,7 @@ async function Payment({ params }: { params: PageProps<"/payments/[id]">["params
         }
         actions={
           <>
+            {d.receipt && <PdfLinks href={`/payments/${p.id}/pdf`} />}
             {d.can.allocate && actions.retryPosting && <RetryPostingButton paymentEventId={p.id} />}
             {d.can.allocate && actions.assign && (
               <AssignDialog paymentEventId={p.id} suggestions={d.candidates.map((c) => ({ number: c.number, customerName: c.customerName, basis: c.basis }))} />

@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import { TableFrame, Unavailable } from "@/components/portal/states";
-import { Button, EmptyState, FormAlert, PageTitle, SelectField, TextField } from "@/components/portal/ui";
+import { Button, EmptyState, FormAlert, PageTitle, PdfLinks, SelectField, TextField } from "@/components/portal/ui";
 import { portalTitle } from "@/data/portal/meta";
-import { getLang, load } from "@/data/portal/session";
+import { getLang, load, portalPath } from "@/data/portal/session";
 import { day, money } from "@/lib/portal/format";
 import { t } from "@/lib/portal/i18n";
 import { dateParam, uuidParam } from "@/lib/portal/view";
@@ -34,6 +34,7 @@ async function Statements({ params, searchParams }: Pick<PageProps<"/portal/[org
     const result = await load(orgCode, (api) => api.portal.bills.statement({ accountId, ...(from ? { from } : {}), ...(to ? { to } : {}) }));
     if (!result.ok) return <Unavailable lang={lang} title={t(lang, "statements.title")} />;
     const s = result.data;
+    const pdfQuery = new URLSearchParams({ account: accountId, ...(from ? { from } : {}), ...(to ? { to } : {}) });
     body = (
       <section aria-labelledby="stmt" className="mt-6">
         <h2 id="stmt" className="mb-2 text-lg font-semibold">
@@ -49,6 +50,10 @@ async function Statements({ params, searchParams }: Pick<PageProps<"/portal/[org
             <dd className="tabular text-lg font-semibold">{s.closingBalance === null ? "-" : money(s.closingBalance, s.currency, lang)}</dd>
           </div>
         </dl>
+        <div className="mb-3 flex flex-wrap gap-2">
+          <PdfLinks href={portalPath(orgCode, `/statements/pdf?${pdfQuery}`)} preview={t(lang, "pdf.preview")} download={t(lang, "pdf.download")} />
+        </div>
+        {s.truncated ? <p className="mb-3 text-base">{t(lang, "pdf.truncated")}</p> : null}
         {s.items.length === 0 ? (
           <EmptyState>{t(lang, "statements.empty")}</EmptyState>
         ) : (
