@@ -11,7 +11,7 @@ export type DocumentDetail = Awaited<ReturnType<Api["billing"]["documents"]["get
 export type StatementItem = Awaited<ReturnType<Api["billing"]["statement"]>>["items"][number];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const STATEMENT_LIMIT = 1000;
+export const STATEMENT_LIMIT = 1000;
 const DOCUMENT_LIMIT = 200;
 
 /** Billing is licensed (K-04) and the member holds `billing:read` (K-03): the statement is shown, hidden or explained accordingly. */

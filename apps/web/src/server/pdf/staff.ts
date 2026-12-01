@@ -1,0 +1,115 @@
+import { unstable_rethrow } from "next/navigation";
+import { connection } from "next/server";
+import { accountNumberFrom } from "@/data/accounts";
+import { STATEMENT_LIMIT } from "@/data/billing";
+import { getApi, getSession } from "@/data/session";
+import { asMoney, formatDay, statementRowsFor } from "@/lib/billing-view";
+import { formatWhen } from "@/lib/dates";
+import { PAYMENT_CHANNEL_LABELS } from "@/lib/payments-view";
+import { errorCode } from "@/lib/portal/errors";
+import { uuidParam } from "@/lib/portal/view";
+import { formatMoney } from "@flowless/shared-types";
+import { billPdf, receiptPdf, statementPdf, type PdfContext } from "./documents";
+import { errorResponse, notFoundResponse, pdfResponse } from "./respond";
+
+/*
+ * The staff PDFs (P-10, B-17). Authorisation is the procedures': licence, permission and scope (K-03, K-04).
+ * The sender is the organization's own name; nothing here reads the portal module, which may be unlicensed.
+ */
+
+type Api = Awaited<ReturnType<typeof getApi>>["api"];
+
+async function answer(work: (api: Api, context: PdfContext) => Promise<Response>): Promise<Response> {
+  await connection();
+  // Redirects to sign-in when there is no staff session.
+  const { api } = await getApi();
+  try {
+    const { organization } = await getSession();
+    const { locale, timeZone } = organization.settings;
+    return await work(api, {
+      lang: "en",
+      sender: { name: organization.name },
+      format: {
+        money: (minor, currency) => formatMoney(asMoney(minor, currency), locale),
+        day: (value) => formatDay(value, locale),
+        moment: (value) => formatWhen(value, locale, timeZone),
+      },
+    });
+  } catch (error) {
+    unstable_rethrow(error);
+    return errorResponse(error);
+  }
+}
+
+/** The value, or null where the member may not see it or it does not exist. */
+const visible = <T>(read: Promise<T>): Promise<T | null> =>
+  read.catch((error: unknown) => {
+    if (errorCode(error) === "NOT_FOUND" || errorCode(error) === "FORBIDDEN") return null;
+    throw error;
+  });
+
+/** An invoice, credit note, debit note or reversal. Staff notes and tariff detail are left out: it may reach the customer. */
+export function staffDocumentPdf(request: Request, number: string, id: string): Promise<Response> {
+  return answer(async (api, context) => {
+    if (!uuidParam(id)) return notFoundResponse();
+    const [account, doc] = await Promise.all([api.accounts.get({ number: accountNumberFrom(number) }), api.billing.documents.get({ id })]);
+    if (doc.accountId !== account.id) return notFoundResponse();
+    // Who it was billed to, who may no longer hold the account (C-10). No name rather than the wrong one.
+    const billed = !doc.customerId || doc.customerId === account.customerId ? account.customerName : ((await visible(api.accounts.customers.get({ id: doc.customerId })))?.name ?? null);
+    const relatedId = doc.relatedDocumentId ?? doc.reversesDocumentId;
+    const related = relatedId ? await visible(api.billing.documents.get({ id: relatedId })) : null;
+    const model = billPdf(context, {
+      billedTo: { name: billed, accountNumber: account.number },
+      bill: {
+        ...doc,
+        voided: doc.reversedByDocumentId !== null,
+        relatedNumber: related?.number ?? null,
+        lines: doc.lines.map((l) => ({ description: l.description, units: l.quantity, rate: l.unitRate, amount: l.amount })),
+      },
+    });
+    return pdfResponse(request, model, doc.number);
+  });
+}
+
+/** The account's statement as the customer sees it (settled pairs collapsed, B-17). */
+export function staffStatementPdf(request: Request, number: string): Promise<Response> {
+  return answer(async (api, context) => {
+    const account = await api.accounts.get({ number: accountNumberFrom(number) });
+    const [statement, balance] = await Promise.all([api.billing.statement({ accountId: account.id, limit: STATEMENT_LIMIT }), api.billing.balance({ accountId: account.id })]);
+    const truncated = statement.items.length >= STATEMENT_LIMIT;
+    const model = statementPdf(context, {
+      customerName: account.customerName,
+      accountNumber: account.number,
+      currency: statement.currency,
+      createdAt: new Date(),
+      openingBalance: statement.openingBalance,
+      closingBalance: statement.closingBalance,
+      ...(truncated ? { currentBalance: balance.balance } : {}),
+      truncated,
+      items: statementRowsFor(statement.items, "customer").map((r) => ({ date: r.effectiveOn, type: r.lineType, documentNumber: r.documentNumber, amount: r.amount, runningBalance: r.runningBalance })),
+    });
+    return pdfResponse(request, model, `statement-${account.number}`);
+  });
+}
+
+/** A payment's receipt (P-10). A payment without one has no receipt PDF. */
+export function staffReceiptPdf(request: Request, paymentEventId: string): Promise<Response> {
+  return answer(async (api, context) => {
+    if (!uuidParam(paymentEventId)) return notFoundResponse();
+    const { payment, receipt } = await api.payments.get({ paymentEventId });
+    if (!receipt) return notFoundResponse();
+    const model = receiptPdf(context, {
+      customerName: payment.customerName,
+      accountNumber: payment.accountNumber,
+      number: receipt.number,
+      issuedAt: receipt.issuedAt,
+      paidAt: payment.occurredAt,
+      amount: payment.amount,
+      currency: payment.currency,
+      channel: PAYMENT_CHANNEL_LABELS[payment.channel],
+      reference: payment.providerReference,
+      reversed: payment.state === "reversed",
+    });
+    return pdfResponse(request, model, `receipt-${receipt.number}`);
+  });
+}

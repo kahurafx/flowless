@@ -54,6 +54,8 @@ const nextConfig: NextConfig = {
       permanent: false,
     }));
   },
+  // pdfkit reads its font metrics from its own folder, so it is loaded from node_modules, not bundled.
+  serverExternalPackages: ["pdfkit"],
   async headers() {
     return [
       {
@@ -66,6 +68,12 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
           { key: "Cache-Control", value: "private, no-store" },
         ],
+      },
+      // The browser's PDF viewer is a plugin with its own scripts and styles, which the page policy above
+      // would block; a PDF only needs to stay out of frames. The later entry wins.
+      {
+        source: "/portal/:path*/pdf",
+        headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }],
       },
     ];
   },
