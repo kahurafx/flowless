@@ -12,6 +12,7 @@ const DEFAULTS: Record<string, unknown> = {
   [POLICY_KEYS.meteringValidation]: { highFactor: 3, lowFactor: 0, historyIntervals: 3, maxUnitsPerDay: null, rolloverMaxFraction: 0.5 },
   [POLICY_KEYS.meteringMisses]: { revisitAfter: 2, selfReadPromptAfter: 2, escalateAfter: 4, maxConsecutiveEstimates: null },
   [POLICY_KEYS.meteringZero]: { streakAfter: 3 },
+  [POLICY_KEYS.meteringPhotos]: { required: true },
   [POLICY_KEYS.communicationsDelivery]: { maxAttempts: 5, retryBackoffMinutes: 2, holdMinutes: 15, pollAfterMinutes: 15, giveUpAfterHours: 72, batch: 100 },
   [POLICY_KEYS.communicationsTriggers]: {
     billReady: { enabled: true },

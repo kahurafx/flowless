@@ -43,7 +43,7 @@ export function PolicySettingsPage({ area }: { area: "billing" | "metering" | "p
             ? "Receipt numbers, the polling backstop for dropped callbacks, the bank statement column mapping and the reconciliation rules. Every save is a new version with its history. Provider credentials are on their own page."
             : area === "billing"
             ? "How bills are priced and estimated, when and how often routes are billed, how bills are reviewed and how corrections and back-billing are controlled. Every save is a new version with its history; nothing is overwritten."
-            : "How readings are validated, what each visit outcome means for billing, when missed readings escalate, zero consumption and bulk meter schedules. Every save is a new version with its history."
+            : "How readings are validated, whether they need a photo, what each visit outcome means for billing, when missed readings escalate, zero consumption and bulk meter schedules. Every save is a new version with its history."
         }
       />
       <Suspense fallback={<Skeleton className="h-96 max-w-4xl" />}>

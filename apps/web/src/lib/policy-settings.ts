@@ -22,6 +22,7 @@ export const POLICY_KEYS = {
   meteringOutcomes: "metering.outcomes",
   meteringMisses: "metering.misses",
   meteringZero: "metering.zero_consumption",
+  meteringPhotos: "metering.photos",
   meteringBulk: "metering.bulk_schedules",
   paymentsReceipts: "payments.receipts",
   paymentsPolling: "payments.polling",
@@ -51,7 +52,7 @@ export const POLICY_KEYS = {
 } as const;
 export const POLICY_KEY_LIST: readonly string[] = Object.values(POLICY_KEYS);
 export const BILLING_KEYS = [POLICY_KEYS.billingPolicy, POLICY_KEYS.billingCycle, POLICY_KEYS.billingReview, POLICY_KEYS.billingFinalBill, POLICY_KEYS.billingCorrections, POLICY_KEYS.revenueProtection] as const;
-export const METERING_KEYS = [POLICY_KEYS.meteringValidation, POLICY_KEYS.meteringOutcomes, POLICY_KEYS.meteringMisses, POLICY_KEYS.meteringZero, POLICY_KEYS.meteringBulk] as const;
+export const METERING_KEYS = [POLICY_KEYS.meteringValidation, POLICY_KEYS.meteringPhotos, POLICY_KEYS.meteringOutcomes, POLICY_KEYS.meteringMisses, POLICY_KEYS.meteringZero, POLICY_KEYS.meteringBulk] as const;
 
 export const PAYMENTS_KEYS = [POLICY_KEYS.paymentsReceipts, POLICY_KEYS.paymentsPolling, POLICY_KEYS.paymentsStatementFormat, POLICY_KEYS.paymentsReconciliation] as const;
 
@@ -198,6 +199,12 @@ export const POLICY_SPECS: Record<string, PolicySpec> = {
       { path: "maxUnitsPerDay", label: "Hard ceiling in units a day", kind: "number", min: 0, nullable: true, hint: "Empty for none." },
       { path: "rolloverMaxFraction", label: "Rollover candidate when wrapped use is under this share of the dial", kind: "number", min: 0.01, max: 1 },
     ],
+  },
+  [POLICY_KEYS.meteringPhotos]: {
+    key: POLICY_KEYS.meteringPhotos,
+    title: "Reading photos",
+    description: "Whether a reading a person enters needs a photo of the meter (M-04, M-05). A reading without one is still accepted and billed as usual; it waits in the exception queue for review.",
+    fields: [{ path: "required", label: "A reading needs a photo of the meter", kind: "bool" }],
   },
   [POLICY_KEYS.meteringMisses]: {
     key: POLICY_KEYS.meteringMisses,
