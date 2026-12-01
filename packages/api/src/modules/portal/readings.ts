@@ -8,6 +8,8 @@ import { notify } from "../../kernel/notification-store";
 import { customerMeters, customerReadings, readingById, readingDisagreementResolved, submitCustomerReading } from "../metering";
 import { customerEnv, getBill, inScope, need, notFound, scopesOf, type AccountScope, type CustomerCtx } from "./customer";
 import { readingDisputeSetting } from "./settings";
+import { daysBetween } from "@flowless/shared-types";
+import { organizationToday } from "../../kernel/regional";
 
 /*
  * Customer readings in the portal (Phase 9 P4: M-03, M-11). The customer sends the value they see on their dial, with a photo
@@ -116,7 +118,8 @@ export async function disputeBillReading(ctx: CustomerCtx, input: z.infer<typeof
   if (!scope.current) throw notFound("That bill");
   const settings = await ctx.config(readingDisputeSetting);
   if (settings.photoRequired && !input.photoFileId) throw new TRPCError({ code: "BAD_REQUEST", message: "Please attach a photo of your meter's dial so we can check your reading quickly." });
-  const age = Math.floor((Date.now() - new Date(`${bill.issuedOn}T00:00:00Z`).getTime()) / DAY_MS);
+  // Bills carry organization dates, so their age counts in them (NF-33).
+  const age = daysBetween(bill.issuedOn, await organizationToday(ctx.tx));
   const inWindow = age <= settings.windowDays;
   const priority = inWindow && input.photoFileId ? ("high" as const) : ("normal" as const);
   // The disputed bill's own cycle, so a reading sent after the month ends still meets the meter reader's reading for it.

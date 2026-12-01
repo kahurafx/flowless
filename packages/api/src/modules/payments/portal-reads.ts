@@ -5,6 +5,8 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { defineSetting } from "../../kernel/config-store";
 import type { HeldPeriod } from "../accounts";
+import { todayIn } from "@flowless/shared-types";
+import { organizationTimeZone } from "../../kernel/regional";
 
 /*
  * Payments' published reads for the customer portal (U-04, P-01, P-10) and the setting for paying from it.
@@ -93,12 +95,14 @@ async function scoped(tx: Transaction, scopes: readonly PortalPaymentScope[], op
     )
     .orderBy(desc(paymentEvent.occurredAt), desc(paymentEvent.id))
     .limit(options.eventId ? 1 : 1000);
+  const timeZone = await organizationTimeZone(tx);
   const out: PortalPayment[] = [];
   for (const r of rows) {
     const status = STATUS_OF[r.state];
     const scope = r.accountId ? byId.get(r.accountId) : r.event.accountReference ? byNumber.get(r.event.accountReference.toUpperCase()) : undefined;
     if (!status || !scope) continue;
-    const day = r.event.occurredAt.toISOString().slice(0, 10);
+    // Holder periods are organization dates, so the payment's date is too (NF-33).
+    const day = todayIn(timeZone, r.event.occurredAt);
     if (!scope.periods.some((p) => day >= p.validFrom && (p.validTo === null || day < p.validTo))) continue;
     out.push({
       id: r.event.id,

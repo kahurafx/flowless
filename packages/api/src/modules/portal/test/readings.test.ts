@@ -270,6 +270,34 @@ describe("my reading is different (bill dispute)", () => {
   });
 });
 
+describe("the dispute window counts organization dates (NF-33)", () => {
+  it("measures a bill's age from the organization's today", async () => {
+    // Whichever of UTC+14 and UTC-12 is on another date than UTC at this hour.
+    const zone = new Date().getUTCHours() >= 10 ? "Pacific/Kiritimati" : "Etc/GMT+12";
+    const set = async (key: string, value: object) => {
+      const found = (await staff().config.list()).find((s: { key: string }) => s.key === key)!;
+      await staff().config.set({ key, value, expectedVersion: found.latestVersion });
+    };
+    const h = await home("Zone Zena");
+    await technician(h, 197, 20);
+    await staff().billing.invoices.issueUsage({ idempotencyKey: `window-${randomUUID()}`, accountId: h.accountId, categoryId, invoiceTypeId, period: "2025-03", reading: { dial: 125 }, readings: [{ period: "2025-02", kind: "actual", dial: 110 }] });
+    const [bill] = await asCustomer(h.token).portal.bills.list({});
+    await set("kernel.regional", { timeZone: zone, locale: "en-KE" });
+    try {
+      const today = todayIn(zone);
+      // Ahead of UTC the bill is 15 days old there (14 by UTC): outside. Behind it is 14 days old (15 by UTC): inside.
+      const ahead = today > new Date().toISOString().slice(0, 10);
+      await t.admin.execute(sql`update billing.document set issued_on = ${addDays(today, ahead ? -15 : -14)}::date where id = ${bill!.id}`);
+      await set("portal.readingDispute", { windowDays: 14, photoRequired: false, perDayLimit: 10 });
+      const sent = await asCustomer(h.token).portal.bills.disputeReading({ id: randomUUID(), billId: bill!.id, value: 191 });
+      expect(sent.outsideWindow).toBe(ahead);
+    } finally {
+      await set("kernel.regional", { timeZone: ZONE, locale: "en-KE" });
+      await set("portal.readingDispute", { windowDays: 14, photoRequired: true, perDayLimit: 10 });
+    }
+  });
+});
+
 describe("customer photos", () => {
   it("accepts photos only, keeps them to their owner, and announces idempotently", async () => {
     const h = await home("Photo Pia");
