@@ -1,3 +1,16 @@
+import { startOfDayIn } from "@flowless/shared-types";
+import { nextDay } from "./account-forms";
+
+/** True for a real calendar day typed as `YYYY-MM-DD`. */
+export function isDay(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const parsed = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(text);
+}
+
+/** The last instant of the calendar day `day` in the organization's time zone; its first is `startOfDayIn`. */
+export const endOfDayIn = (day: string, timeZone: string): Date => new Date(startOfDayIn(nextDay(day), timeZone).getTime() - 1);
+
 /** A moment in the organization's time zone and language (K-10). */
 export function formatWhen(value: Date | string, locale: string, timeZone: string, style: "short" | "date" = "short"): string {
   const date = typeof value === "string" ? new Date(value) : value;

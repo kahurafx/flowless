@@ -1,6 +1,7 @@
 "use server";
 
 import { runAction } from "@/data/run-action";
+import { getSession } from "@/data/session";
 import { expiryFromDate, rateLimitFrom } from "@/lib/payments-view";
 
 /*
@@ -11,7 +12,8 @@ import { expiryFromDate, rateLimitFrom } from "@/lib/payments-view";
 export async function createApiKeyAction(input: { name: string; permissions: string[]; expiry: string; rateLimit: string }) {
   if (!input.name.trim()) return { error: "Give the key a name" } as const;
   if (input.permissions.length === 0) return { error: "Choose at least one permission" } as const;
-  const expiry = expiryFromDate(input.expiry, new Date());
+  const { organization } = await getSession();
+  const expiry = expiryFromDate(input.expiry, new Date(), organization.settings.timeZone);
   if (!expiry.ok) return { error: expiry.problem } as const;
   const rate = rateLimitFrom(input.rateLimit);
   if (rate === null) return { error: "The rate limit is a whole number of requests a minute, from 1 to 10000" } as const;

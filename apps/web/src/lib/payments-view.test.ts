@@ -15,6 +15,7 @@ import {
   expiryFromDate,
   isAcceptableKind,
   paymentActions,
+  queueRange,
   rateLimitFrom,
   statementHint,
 } from "./payments-view";
@@ -89,10 +90,21 @@ describe("provider credentials form", () => {
 describe("API key and webhook inputs", () => {
   const now = new Date("2026-01-10T00:00:00Z");
   it("reads an expiry date and refuses the past", () => {
-    expect(expiryFromDate("", now)).toEqual({ ok: true, value: null });
-    expect(expiryFromDate("2026-02-01", now)).toEqual({ ok: true, value: new Date("2026-02-01T23:59:59Z") });
-    expect(expiryFromDate("2025-12-31", now).ok).toBe(false);
-    expect(expiryFromDate("tomorrow", now).ok).toBe(false);
+    expect(expiryFromDate("", now, "UTC")).toEqual({ ok: true, value: null });
+    expect(expiryFromDate("2025-12-31", now, "UTC").ok).toBe(false);
+    expect(expiryFromDate("tomorrow", now, "UTC").ok).toBe(false);
+    expect(expiryFromDate("2026-02-30", now, "UTC").ok).toBe(false);
+  });
+  it("expires at the end of that day in the organization's time zone", () => {
+    expect(expiryFromDate("2026-11-30", now, "Africa/Nairobi")).toEqual({ ok: true, value: new Date("2026-11-30T20:59:59.999Z") });
+    // At 00:30 on 1 December in Nairobi, 30 November is over although UTC is still on it.
+    expect(expiryFromDate("2026-11-30", new Date("2026-11-30T21:30:00Z"), "Africa/Nairobi").ok).toBe(false);
+    // West of UTC the day ends later than the UTC one.
+    expect(expiryFromDate("2026-11-30", new Date("2026-12-01T02:00:00Z"), "America/New_York")).toEqual({ ok: true, value: new Date("2026-12-01T04:59:59.999Z") });
+  });
+  it("filters the payment queue by whole days of the organization", () => {
+    expect(queueRange("2026-12-01", "2026-12-01", "Africa/Nairobi")).toEqual({ from: new Date("2026-11-30T21:00:00.000Z"), to: new Date("2026-12-01T20:59:59.999Z") });
+    expect(queueRange("nonsense", undefined, "Africa/Nairobi")).toEqual({});
   });
   it("reads a rate limit as a whole number from 1 to 10000", () => {
     expect(rateLimitFrom("60")).toBe(60);

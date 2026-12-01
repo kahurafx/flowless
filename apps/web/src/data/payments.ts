@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { orNull } from "./accounts";
 import { listPeople, nameOf } from "./people";
 import { getApi, requireModule } from "./session";
-import { channelOf, stateOf } from "@/lib/payments-view";
+import { channelOf, queueRange, stateOf } from "@/lib/payments-view";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -33,15 +33,13 @@ export async function listPaymentQueue(params: { state?: string | undefined; cha
   const { api } = await getApi();
   const state = stateOf(params.state);
   const channel = channelOf(params.channel);
-  const day = (text: string | undefined, end: boolean) => (text && /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T${end ? "23:59:59" : "00:00:00"}Z`) : undefined);
   const [page, counts] = await Promise.all([
     api.payments.queue({
       limit: 50,
       ...(state ? { states: [state] } : {}),
       ...(channel ? { channels: [channel] } : {}),
       ...(params.q ? { search: params.q } : {}),
-      ...(day(params.from, false) ? { from: day(params.from, false)! } : {}),
-      ...(day(params.to, true) ? { to: day(params.to, true)! } : {}),
+      ...queueRange(params.from, params.to, session.organization.settings.timeZone),
       ...(params.cursor ? { cursor: params.cursor } : {}),
     }),
     api.payments.counts(),

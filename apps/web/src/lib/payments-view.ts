@@ -1,4 +1,5 @@
-import { PAYMENT_CHANNELS, PAYMENT_STATES, RECONCILIATION_ACCEPTABLE_KINDS, type PaymentChannel, type PaymentState, type ReconciliationKind } from "@flowless/shared-types";
+import { PAYMENT_CHANNELS, PAYMENT_STATES, RECONCILIATION_ACCEPTABLE_KINDS, startOfDayIn, type PaymentChannel, type PaymentState, type ReconciliationKind } from "@flowless/shared-types";
+import { endOfDayIn, isDay } from "./dates";
 
 /*
  * The pure part of the Payments screens (P-01 to P-11, K-11): labels, tones, small formatters
@@ -215,19 +216,28 @@ export function callbackUrls(provider: "mpesa" | "bank" | "card", base: string, 
     : [{ label: "Events", url: `${root}/api/payments/${provider}/${token}/events` }];
 }
 
+/* ---------- the queue's date filter (P-05) ---------- */
+
+/** The `from` and `to` days of the address as the instants the API filters on (both inclusive): whole days of the organization. A day that is not one is left out. */
+export function queueRange(from: string | undefined, to: string | undefined, timeZone: string): { from?: Date; to?: Date } {
+  return {
+    ...(from && isDay(from) ? { from: startOfDayIn(from, timeZone) } : {}),
+    ...(to && isDay(to) ? { to: endOfDayIn(to, timeZone) } : {}),
+  };
+}
+
 /* ---------- API keys and webhooks (K-11) ---------- */
 
 export const API_KEY_STATUS_TONES: Record<"active" | "expired" | "revoked", Tone> = { active: "success", expired: "warning", revoked: "outline" };
 export const WEBHOOK_STATUS_TONES: Record<string, Tone> = { active: "success", paused: "warning", disabled: "destructive" };
 export const DELIVERY_STATUS_TONES: Record<"pending" | "delivered" | "failed", Tone> = { pending: "info", delivered: "success", failed: "destructive" };
 
-/** Expiry typed as a date (end of that day, UTC), or null for none; a date in the past is refused. */
-export function expiryFromDate(text: string, now: Date): { ok: true; value: Date | null } | { ok: false; problem: string } {
+/** Expiry typed as a date (the end of that day in the organization's time zone), or null for none; a date in the past is refused. */
+export function expiryFromDate(text: string, now: Date, timeZone: string): { ok: true; value: Date | null } | { ok: false; problem: string } {
   const t = text.trim();
   if (t === "") return { ok: true, value: null };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return { ok: false, problem: "Enter the expiry as a date" };
-  const date = new Date(`${t}T23:59:59Z`);
-  if (Number.isNaN(date.getTime())) return { ok: false, problem: "Enter the expiry as a date" };
+  if (!isDay(t)) return { ok: false, problem: "Enter the expiry as a date" };
+  const date = endOfDayIn(t, timeZone);
   if (date.getTime() <= now.getTime()) return { ok: false, problem: "The expiry must be in the future" };
   return { ok: true, value: date };
 }
