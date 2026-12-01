@@ -1,5 +1,5 @@
 import { startTestDatabase, tenants, type TestDatabase } from "@flowless/db/testing";
-import { activationConfigSchema } from "@flowless/shared-types";
+import { activationConfigSchema, addDays, startOfDayIn, todayIn } from "@flowless/shared-types";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -25,7 +25,17 @@ const staff = () => callerFor(t, owner);
 const mem = createMemoryStorage();
 const asCustomer = (token: string) => createCaller({ db: t.app, session: null, customerToken: token, clientIp: null, storage: mem.storage });
 const code = (p: Promise<unknown>) => p.then(() => "OK", (e: { code?: string }) => e.code ?? "ERROR");
-const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
+const ago = (days: number, from = new Date()) => new Date(from.getTime() - days * 86_400_000);
+const ZONE = "Africa/Nairobi";
+const monthBefore = (month: string) => addDays(`${month}-01`, -1).slice(0, 7);
+const LAST_MONTH = monthBefore(todayIn(ZONE).slice(0, 7));
+/** Noon, organization time, on a day of last month: recent enough for a customer to send, whatever today is. */
+const lastMonth = (day: number) => new Date(startOfDayIn(`${LAST_MONTH}-${day}`, ZONE).getTime() + 12 * 3_600_000);
+/**
+ * When the customer reads the dial in the comparison tests. The reader's reading 10 days earlier is then in the same cycle (the
+ * calendar month), which "10 days before now" is not in the first days of a month.
+ */
+const READ_AT = lastMonth(20);
 const BANDS = [{ from: 0, to: null, rate: 8250n }];
 let zone: string;
 let categoryId: string;
@@ -42,8 +52,8 @@ interface Home {
   identity: string;
 }
 
-/** A customer with an account, a meter installed 100 days ago at 100 and office readings 130 (70 days ago) and 160 (40 days ago): one unit a day. */
-async function home(name: string, options: { history?: boolean } = {}): Promise<Home> {
+/** A customer with an account, a meter installed 100 days before `asAt` (default now) at 100 and office readings 130 (70 days before) and 160 (40 days before): one unit a day. */
+async function home(name: string, options: { history?: boolean; asAt?: Date } = {}): Promise<Home> {
   const typed = `0750${String(200_000 + ++phoneN)}`;
   const c = await staff().accounts.customers.create({ type: "person", name, contacts: [{ channel: "phone", value: typed, isPrimary: true }] });
   const a = await staff().accounts.create({ customerId: c.id });
@@ -51,9 +61,9 @@ async function home(name: string, options: { history?: boolean } = {}): Promise<
   const sp = await staff().accounts.servicePoints.create({ accountId: a.id, address: "Plot 1", location: { lat: -1.2, lng: 36.9 }, zoneId: zone, connectionStatus: "CONNECTED" });
   await t.admin.execute(sql`update accounts.account_holder set valid_from = '2025-01-01' where account_id = ${a.id}`);
   const meter = (await staff().metering.meters.register({ serial: `PM-${randomUUID().slice(0, 8)}`, dialDigits: 6 })).meter;
-  await staff().metering.installations.install({ meterId: meter.id, servicePointId: sp.id, installedAt: ago(100), initialReading: { value: 100 } });
+  await staff().metering.installations.install({ meterId: meter.id, servicePointId: sp.id, installedAt: ago(100, options.asAt), initialReading: { value: 100 } });
   if (options.history !== false) {
-    for (const [d, v] of [[70, 130], [40, 160]] as const) await staff().metering.readings.record({ id: randomUUID(), meterId: meter.id, value: v, readAt: ago(d), source: "office" });
+    for (const [d, v] of [[70, 130], [40, 160]] as const) await staff().metering.readings.record({ id: randomUUID(), meterId: meter.id, value: v, readAt: ago(d, options.asAt), source: "office" });
   }
   const identity = randomUUID();
   const { token, hash } = newSessionToken(A);
@@ -63,8 +73,8 @@ async function home(name: string, options: { history?: boolean } = {}): Promise<
   return { customerId: c.id, accountId: a.id, number: a.number, meterId: meter.id, servicePointId: sp.id, token, identity };
 }
 
-/** The meter reader's reading, 10 days ago, 190 (one unit a day since 160 forty days ago would be 190: on trend). */
-const technician = (h: Home, value = 190, daysAgo = 10) => staff().metering.readings.record({ id: randomUUID(), meterId: h.meterId, value, readAt: ago(daysAgo), source: "technician" });
+/** The meter reader's reading, 10 days before `asAt` (default now), 190 (one unit a day since 160 forty days before would be 190: on trend). */
+const technician = (h: Home, value = 190, daysAgo = 10, asAt?: Date) => staff().metering.readings.record({ id: randomUUID(), meterId: h.meterId, value, readAt: ago(daysAgo, asAt), source: "technician" });
 
 let photoN = 0;
 async function photo(h: Home): Promise<string> {
@@ -136,12 +146,12 @@ describe("sending a reading", () => {
   });
 
   it("does not raise a disagreement for a reading that agrees, including a higher one the days between explain", async () => {
-    const h = await home("Agree Ann");
-    await technician(h);
-    const close = await asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: h.accountId, value: 191 });
+    const h = await home("Agree Ann", { asAt: READ_AT });
+    await technician(h, 190, 10, READ_AT);
+    const close = await asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: h.accountId, value: 191, readAt: READ_AT });
     expect(close).toMatchObject({ status: "received", reference: null });
     // 10 days at about a unit a day: 200 is plausible.
-    const later = await asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: h.accountId, value: 199 });
+    const later = await asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: h.accountId, value: 199, readAt: new Date(READ_AT.getTime() + 60_000) });
     expect(later).toMatchObject({ status: "received", reference: null });
     expect(await cases(close.readingId)).toHaveLength(0);
     const rows = await t.admin.execute<{ cleared: boolean; flags: string[]; type: string | null }>(sql`
@@ -154,9 +164,9 @@ describe("sending a reading", () => {
   });
 
   it("raises a case when the customer reads lower than the meter reader (even with no validation flag), tells them once, and never says discarded", async () => {
-    const h = await home("Lower Lucy");
-    await technician(h, 197);
-    const sent = await asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: h.accountId, value: 191 });
+    const h = await home("Lower Lucy", { asAt: READ_AT });
+    await technician(h, 197, 10, READ_AT);
+    const sent = await asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: h.accountId, value: 191, readAt: READ_AT });
     expect(sent).toMatchObject({ status: "under_review", replayed: false });
     expect(sent.reference).toMatch(/^RD-[A-Z0-9]{6}$/);
     const [c] = await cases(sent.readingId);
@@ -171,17 +181,17 @@ describe("sending a reading", () => {
   });
 
   it("raises a case when the customer is higher than the days between can explain", async () => {
-    const h = await home("Excess Eve");
-    await technician(h);
-    const sent = await asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: h.accountId, value: 400 });
+    const h = await home("Excess Eve", { asAt: READ_AT });
+    await technician(h, 190, 10, READ_AT);
+    const sent = await asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: h.accountId, value: 400, readAt: READ_AT });
     expect(sent.status).toBe("under_review");
     expect((await cases(sent.readingId))[0]).toMatchObject({ reason: "excess" });
   });
 
   it("with no history to learn from, judges only readings taken close together", async () => {
-    const h = await home("Bare Bella", { history: false });
-    await technician(h, 130, 0.01);
-    const same = await asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: h.accountId, value: 160 });
+    const h = await home("Bare Bella", { history: false, asAt: READ_AT });
+    await technician(h, 130, 0.01, READ_AT);
+    const same = await asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: h.accountId, value: 160, readAt: READ_AT });
     expect(same.status).toBe("under_review");
     expect((await cases(same.readingId))[0]).toMatchObject({ reason: "excess" });
   });
@@ -203,17 +213,6 @@ describe("sending a reading", () => {
     expect(await code(ok(173))).toBe("TOO_MANY_REQUESTS");
     const after = await staff().config.history({ key: "portal.readingDispute" });
     await staff().config.set({ key: "portal.readingDispute", value: { windowDays: 14, photoRequired: true, perDayLimit: 10 }, expectedVersion: after.length });
-  });
-
-  it("accepts a late reading inside a closed period but never lets it stand by itself (M-11)", async () => {
-    const h = await home("Closed Cora", { history: false });
-    // A bill for a period closes the months up to it.
-    await staff().billing.invoices.issueUsage({ idempotencyKey: `closed-${randomUUID()}`, accountId: h.accountId, categoryId, invoiceTypeId, period: "2026-10", reading: { dial: 170 }, readings: [{ period: "2026-09", kind: "actual", dial: 160 }] });
-    const sent = await asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: h.accountId, value: 166, readAt: ago(Math.ceil((Date.now() - Date.parse("2026-10-15")) / 86_400_000)) });
-    expect(sent.status).toBe("under_review");
-    const [r] = await t.admin.execute<{ cleared: boolean; flags: string[] }>(sql`select s.cleared, r.flags from metering.reading r join lateral (select cleared from metering.reading_status where reading_id = r.id order by seq desc limit 1) s on true where r.id = ${sent.readingId}`);
-    expect(r!.cleared).toBe(false);
-    expect(r!.flags).toContain("CLOSED_PERIOD");
   });
 });
 
@@ -284,5 +283,19 @@ describe("customer photos", () => {
     const other = await home("Photo Paul");
     expect(await code(asCustomer(other.token).portal.uploads.confirm({ id }))).toBe("NOT_FOUND");
     expect(await code(asCustomer(other.token).portal.uploads.announce({ id, fileName: "a.jpg", mimeType: "image/jpeg", sizeBytes: 500 }))).toBe("CONFLICT");
+  });
+});
+
+// Last in the file: a bill closes its month and every month before it for the whole organization.
+describe("a reading inside a closed period", () => {
+  it("accepts a late reading inside a closed period but never lets it stand by itself (M-11)", async () => {
+    const h = await home("Closed Cora", { history: false });
+    // A bill for a period closes the months up to it.
+    await staff().billing.invoices.issueUsage({ idempotencyKey: `closed-${randomUUID()}`, accountId: h.accountId, categoryId, invoiceTypeId, period: LAST_MONTH, reading: { dial: 170 }, readings: [{ period: monthBefore(LAST_MONTH), kind: "actual", dial: 160 }] });
+    const sent = await asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: h.accountId, value: 166, readAt: lastMonth(15) });
+    expect(sent.status).toBe("under_review");
+    const [r] = await t.admin.execute<{ cleared: boolean; flags: string[] }>(sql`select s.cleared, r.flags from metering.reading r join lateral (select cleared from metering.reading_status where reading_id = r.id order by seq desc limit 1) s on true where r.id = ${sent.readingId}`);
+    expect(r!.cleared).toBe(false);
+    expect(r!.flags).toContain("CLOSED_PERIOD");
   });
 });
