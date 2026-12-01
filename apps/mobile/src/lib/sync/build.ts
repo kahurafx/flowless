@@ -93,10 +93,14 @@ export type MeterChangeSpec = {
   initial: { id: string; value: number; position?: Located };
   /** Photos of the old meter's final dial, attached to the final reading. */
   files: readonly UploadSpec[];
+  /** Photos of the new meter's first dial, attached to the initial reading. */
+  initialFiles?: readonly UploadSpec[];
 };
 
 export function meterChangeOps(m: MeterChangeSpec): Op[] {
   const photo = m.files[0];
+  const initialFiles = m.initialFiles ?? [];
+  const initialPhoto = initialFiles[0];
   return [
     {
       proc: "metering.installations.replace",
@@ -107,9 +111,10 @@ export function meterChangeOps(m: MeterChangeSpec): Op[] {
         replacedAt: m.replacedAt,
         reason: m.reason,
         finalReading: { id: m.final.id, value: m.final.value, quality: "good", note: "", rolloverConfirmed: m.final.rolloverConfirmed, ...(photo ? { photoFileId: photo.id } : {}), ...(m.final.position ?? {}) },
-        initialReading: { id: m.initial.id, value: m.initial.value, quality: "good", note: "", rolloverConfirmed: false, ...(m.initial.position ?? {}) },
+        initialReading: { id: m.initial.id, value: m.initial.value, quality: "good", note: "", rolloverConfirmed: false, ...(initialPhoto ? { photoFileId: initialPhoto.id } : {}), ...(m.initial.position ?? {}) },
       },
     },
     ...uploadOps(m.files, { kind: "reading", id: m.final.id }),
+    ...uploadOps(initialFiles, { kind: "reading", id: m.initial.id }),
   ];
 }
