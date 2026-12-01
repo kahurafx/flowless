@@ -19,6 +19,21 @@ export const meteringValidationSchema = z.object({
 });
 export type MeteringValidation = z.infer<typeof meteringValidationSchema>;
 
+/** Photo evidence on readings (M-04, M-05, NF-32). A missing photo never rejects a reading or holds it from billing. */
+export const meteringPhotosSchema = z.object({
+  /** While on, a reading a person enters without a photo raises a READING_PHOTO_MISSING exception for review. */
+  required: z.boolean().default(true),
+});
+
+export const meteringPhotosSetting = defineSetting({
+  key: "metering.photos",
+  module: "metering",
+  label: "Reading photos",
+  description: "Whether a reading entered by a person needs a photo of the meter. A reading without one is accepted and put in the exception queue.",
+  schema: meteringPhotosSchema,
+  default: { required: true },
+});
+
 export const meteringValidationSetting = defineSetting({
   key: "metering.validation",
   module: "metering",

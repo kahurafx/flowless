@@ -75,6 +75,7 @@ export const exceptionTypeLabel: Record<ExceptionType, string> = {
   WEBHOOK_FAILURE: "Webhook delivery",
   READING_EXCEPTION: "Reading",
   READING_DISAGREEMENT: "Reading disagreement",
+  READING_PHOTO_MISSING: "Reading without photo",
   COMPLAINT_OPEN: "Customer complaint",
   LOW_STOCK: "Low stock",
   METER_JOB_NOT_APPLIED: "Meter job not applied",

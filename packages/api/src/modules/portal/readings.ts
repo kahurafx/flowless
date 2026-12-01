@@ -5,7 +5,7 @@ import { z } from "zod";
 import { ownUploadedPhotos } from "../../kernel/customer-files";
 import { defineConsumer } from "../../kernel/events";
 import { notify } from "../../kernel/notification-store";
-import { customerMeters, customerReadings, readingById, readingDisagreementResolved, submitCustomerReading } from "../metering";
+import { customerMeters, customerReadings, readingById, readingDisagreementResolved, readingPhotoRequired, submitCustomerReading } from "../metering";
 import { customerEnv, getBill, inScope, need, notFound, scopesOf, type AccountScope, type CustomerCtx } from "./customer";
 import { readingDisputeSetting } from "./settings";
 import { daysBetween } from "@flowless/shared-types";
@@ -140,7 +140,9 @@ export async function myMeters(ctx: CustomerCtx) {
   await need(ctx, "metering", "Readings");
   const scopes = await scopesOf(ctx);
   const meters = await customerMeters(ctx.tx, scopes.map(toScope));
-  return meters.map((m) => ({ accountNumber: scopes.find((s) => s.accountId === m.accountId)!.number, accountId: m.accountId, meterId: m.meterId, dialDigits: m.dialDigits, lastReading: m.lastReading }));
+  // M-04: the organization's `metering.photos` rule, so the form can ask for the photo. The server accepts a reading without one.
+  const photoRequired = await readingPhotoRequired(ctx.tx);
+  return meters.map((m) => ({ photoRequired, accountNumber: scopes.find((s) => s.accountId === m.accountId)!.number, accountId: m.accountId, meterId: m.meterId, dialDigits: m.dialDigits, lastReading: m.lastReading }));
 }
 
 /**

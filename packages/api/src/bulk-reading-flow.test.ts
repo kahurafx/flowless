@@ -166,6 +166,8 @@ describe("the sweep raises the jobs a schedule asks for", () => {
     expect(await readingsOf(i.meter.id)).toHaveLength(1);
     expect(await openOf("METER_JOB_NOT_APPLIED")).toEqual([]);
     expect(await notRaised()).toEqual([]);
+    // M-04: a bulk reading is a person's reading; without a photo the reader is asked about it, once.
+    expect((await openOf("READING_PHOTO_MISSING")).filter((e) => e.subject_ref === reading!.id)).toMatchObject([{ owner_user_id: reader.userId, occurrences: 1 }]);
   });
 
   it("raises a one-off once, from its start date, and not again after it is cancelled", async () => {

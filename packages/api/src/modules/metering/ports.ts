@@ -79,7 +79,7 @@ export const closeAndOpenOnRelocation = defineConsumer({
       to: "in_stock",
       reason: "Relocated: the account moved to a new service point",
       ...(finalValue !== null ? { finalReading: entry(finalValue, `relocation:${e.commandId}:final`) } : {}),
-    });
+    }, { photoExempt: true });
     if (initialValue !== null) {
       await installMeter(env, {
         id: derivedId(`relocation:${e.commandId}:install`),
@@ -87,7 +87,7 @@ export const closeAndOpenOnRelocation = defineConsumer({
         servicePointId: e.toServicePointId,
         installedAt: at,
         initialReading: entry(initialValue, `relocation:${e.commandId}:initial`),
-      });
+      }, { photoExempt: true });
     } else {
       await raiseException(ctx.tx, ctx.organizationId, {
         type: "READING_EXCEPTION",

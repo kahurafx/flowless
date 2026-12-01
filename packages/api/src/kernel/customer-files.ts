@@ -98,6 +98,12 @@ export async function ownUploadedPhotos(tx: Transaction, identityId: string, ids
   return new Set(rows.map((r) => r.id));
 }
 
+/** What the file service knows of one file id: where it is attached and whether the bytes are up. Null before it is announced. */
+export async function fileRecord(tx: Transaction, id: string) {
+  const [row] = await tx.select({ subjectKind: file.subjectKind, subjectId: file.subjectId, status: file.status }).from(file).where(eq(file.id, id));
+  return row ?? null;
+}
+
 /** Short-lived download links for uploaded files by id (the caller has already decided the viewer may see them). */
 export async function fileLinks(tx: Transaction, ids: readonly string[], storage: Storage = defaultStorage()) {
   if (ids.length === 0) return new Map<string, { fileName: string; mimeType: string; url: string; latitude: number | null; longitude: number | null }>();

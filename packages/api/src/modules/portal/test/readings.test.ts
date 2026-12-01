@@ -7,7 +7,7 @@ import { drainOutbox } from "../../../kernel/events";
 import { setEntitlements } from "../../../kernel/entitlement-store";
 import { createMemoryStorage } from "../../../kernel/storage";
 import { createCaller } from "../../../root";
-import { addMember, callerFor, type Member } from "../../../test-support";
+import { addMember, callerFor, sessionOf, type Member } from "../../../test-support";
 import { activationSetting } from "../../accounts";
 import { consumers } from "../../../wiring";
 import { newSessionToken } from "../secrets";
@@ -123,7 +123,7 @@ describe("sending a reading", () => {
   it("shows the meters held and the last reading that stands for billing, read-only", async () => {
     const h = await home("Meters Mary");
     const meters = await asCustomer(h.token).portal.readings.meters();
-    expect(meters).toMatchObject([{ accountNumber: h.number, meterId: h.meterId, dialDigits: expect.any(Number), lastReading: { value: 160, by: "utility", units: 30 } }]);
+    expect(meters).toMatchObject([{ accountNumber: h.number, meterId: h.meterId, dialDigits: expect.any(Number), photoRequired: true, lastReading: { value: 160, by: "utility", units: 30 } }]);
     // Another customer's account and meter are not found.
     const other = await home("Other Olive");
     expect(await code(asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: other.accountId, value: 170 }))).toBe("NOT_FOUND");
@@ -213,6 +213,56 @@ describe("sending a reading", () => {
     expect(await code(ok(173))).toBe("TOO_MANY_REQUESTS");
     const after = await staff().config.history({ key: "portal.readingDispute" });
     await staff().config.set({ key: "portal.readingDispute", value: { windowDays: 14, photoRequired: true, perDayLimit: 10 }, expectedVersion: after.length });
+  });
+});
+
+describe("a customer's reading and the photo rule (M-04, NF-24)", () => {
+  const photoItem = (readingId: string) => t.admin.execute<{ owner_user_id: string | null; status: string }>(sql`select owner_user_id, status from kernel.exception where dedupe_key = ${`reading-photo:${readingId}`}`);
+
+  it("is accepted without a photo and owned by an approver whose scope covers the place, a supervisor first", async () => {
+    const away = await addMember(t, A, "supervisor");
+    const h = await home("Photoless Phil");
+    const elsewhere = (await staff().hierarchy.createRoute({ code: `PX-${phoneN}`, name: "Elsewhere" })).id;
+    await staff().access.setScope({ userId: away.userId, areaIds: [], routeIds: [elsewhere] });
+    const near = await addMember(t, A, "supervisor");
+    await staff().access.setScope({ userId: near.userId, areaIds: [zone], routeIds: [] });
+    const sent = await asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: h.accountId, value: 175 });
+    expect(sent.status).toBe("accepted");
+    expect(await photoItem(sent.readingId)).toEqual([{ owner_user_id: near.userId, status: "open" }]);
+    await asCustomer(h.token).portal.readings.submit({ id: sent.readingId, accountId: h.accountId, value: 175 });
+    expect(await photoItem(sent.readingId)).toHaveLength(1);
+  });
+
+  it("raises nothing with a photo, which staff can open from the reading", async () => {
+    const h = await home("Pictured Pia");
+    const photoFileId = await photo(h);
+    const sent = await asCustomer(h.token).portal.readings.submit({ id: randomUUID(), accountId: h.accountId, value: 175, photoFileId });
+    expect(await photoItem(sent.readingId)).toEqual([]);
+    const seen = await createCaller({ db: t.app, session: sessionOf(owner), storage: mem.storage }).metering.readings.photo({ readingId: sent.readingId });
+    expect(seen).toMatchObject({ status: "uploaded", fileId: photoFileId, url: expect.stringContaining("memory://") });
+  });
+
+  it("queues a bill dispute sent without a photo, also when the system closes the case at once, and follows the setting", async () => {
+    const h = await home("Dispute Pat");
+    const found = (await staff().config.list()).find((s: { key: string }) => s.key === "metering.photos")!;
+    await staff().config.set({ key: "metering.photos", value: { required: false }, expectedVersion: found.latestVersion });
+    try {
+      expect((await asCustomer(h.token).portal.readings.meters())[0]!.photoRequired).toBe(false);
+    } finally {
+      await staff().config.set({ key: "metering.photos", value: { required: true }, expectedVersion: found.latestVersion + 1 });
+    }
+    await technician(h, 190, 20);
+    await staff().billing.invoices.issueUsage({ idempotencyKey: `photo-${randomUUID()}`, accountId: h.accountId, categoryId, invoiceTypeId, period: "2025-03", reading: { dial: 125 }, readings: [{ period: "2025-02", kind: "actual", dial: 110 }] });
+    const [bill] = await asCustomer(h.token).portal.bills.list({});
+    const rule = (await staff().config.list()).find((s: { key: string }) => s.key === "portal.readingDispute")!;
+    await staff().config.set({ key: "portal.readingDispute", value: { windowDays: 14, photoRequired: false, perDayLimit: 10 }, expectedVersion: rule.latestVersion });
+    try {
+      const sent = await asCustomer(h.token).portal.bills.disputeReading({ id: randomUUID(), billId: bill!.id, value: 191 });
+      expect(sent.status).toBe("reviewed");
+      expect(await photoItem(sent.readingId)).toMatchObject([{ status: "open" }]);
+    } finally {
+      await staff().config.set({ key: "portal.readingDispute", value: { windowDays: 14, photoRequired: true, perDayLimit: 10 }, expectedVersion: rule.latestVersion + 1 });
+    }
   });
 });
 

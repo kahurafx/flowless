@@ -77,9 +77,12 @@ async function openInstallation(tx: Transaction, meterId: string) {
   return row;
 }
 
-async function boundary(env: ActionEnv, meterId: string, at: Date, installationId: string, purpose: "initial" | "final", r: BoundaryReading): Promise<ReadingView> {
+/** `photoExempt`: the system makes the boundary readings itself (the relocation consumer). */
+export type MeterChangeOptions = { photoExempt?: boolean };
+
+async function boundary(env: ActionEnv, meterId: string, at: Date, installationId: string, purpose: "initial" | "final", r: BoundaryReading, extra: MeterChangeOptions = {}): Promise<ReadingView> {
   const { source, ...rest } = r;
-  return (await recordReading(env, { ...rest, meterId, readAt: at }, { source, purpose, installationId })).reading;
+  return (await recordReading(env, { ...rest, meterId, readAt: at }, { source, purpose, installationId, ...extra })).reading;
 }
 
 async function openAt(env: ActionEnv, m: MeterRow, servicePointId: string, at: Date, extra: Record<string, unknown> = {}) {
@@ -96,7 +99,7 @@ async function openAt(env: ActionEnv, m: MeterRow, servicePointId: string, at: D
   return { inst: inst!, sp, extra };
 }
 
-export async function installMeter(env: ActionEnv, input: z.infer<typeof installInputSchema>) {
+export async function installMeter(env: ActionEnv, input: z.infer<typeof installInputSchema>, options: MeterChangeOptions = {}) {
   const fingerprint = fingerprintOf({ meterId: input.meterId, servicePointId: input.servicePointId, installedAt: input.installedAt, initial: input.initialReading?.value });
   const earlier = await earlierStep(env, input.id, { meterId: input.meterId, kind: "install", fingerprint });
   const m = await lockMeter(env.tx, input.meterId);
@@ -104,7 +107,7 @@ export async function installMeter(env: ActionEnv, input: z.infer<typeof install
   notFuture(input.installedAt);
   if (!INSTALLABLE.includes(m.status)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `A meter that is ${m.status.replace("_", " ")} cannot be installed` });
   const { inst, sp } = await openAt(env, m, input.servicePointId, input.installedAt);
-  const initial = input.initialReading ? await boundary(env, m.id, input.installedAt, inst.id, "initial", input.initialReading) : null;
+  const initial = input.initialReading ? await boundary(env, m.id, input.installedAt, inst.id, "initial", input.initialReading, options) : null;
   const moved = await moveMeter(env, m, {
     id: input.id,
     meterId: m.id,
@@ -142,7 +145,7 @@ async function endInstallation(env: ActionEnv, instId: string, removedAt: Date, 
   await env.tx.update(installation).set({ removedAt, removedByUserId: env.actor.userId, removalReason: reason }).where(eq(installation.id, instId));
 }
 
-export async function removeMeter(env: ActionEnv, input: z.infer<typeof removeInputSchema>) {
+export async function removeMeter(env: ActionEnv, input: z.infer<typeof removeInputSchema>, options: MeterChangeOptions = {}) {
   const fingerprint = fingerprintOf({ meterId: input.meterId, removedAt: input.removedAt, to: input.to, reason: input.reason, final: input.finalReading?.value });
   const earlier = await earlierStep(env, input.id, { meterId: input.meterId, kind: "remove", fingerprint });
   const m = await lockMeter(env.tx, input.meterId);
@@ -152,7 +155,7 @@ export async function removeMeter(env: ActionEnv, input: z.infer<typeof removeIn
   }
   if (!canMoveMeter("installed", input.to)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `An installed meter cannot become ${input.to.replace("_", " ")}` });
   const inst = await closeInstallation(env, m, input.removedAt);
-  const final = input.finalReading ? await boundary(env, m.id, input.removedAt, inst.id, "final", input.finalReading) : null;
+  const final = input.finalReading ? await boundary(env, m.id, input.removedAt, inst.id, "final", input.finalReading, options) : null;
   await endInstallation(env, inst.id, input.removedAt, input.reason);
   const moved = await moveMeter(env, m, {
     id: input.id,

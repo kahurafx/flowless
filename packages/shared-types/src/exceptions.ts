@@ -8,6 +8,8 @@ import type { ModuleKey } from "./modules";
 export const EXCEPTION_TYPES = [
   "UNBILLED_ACCOUNT",
   "READING_EXCEPTION",
+  // M-04, M-05: a reading a person entered without a photo of the meter, while the organization requires one. Never holds billing.
+  "READING_PHOTO_MISSING",
   "UNMATCHED_PAYMENT",
   "UNDELIVERED_MESSAGE",
   "STALE_ACTIVATION",

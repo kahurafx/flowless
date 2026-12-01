@@ -369,6 +369,10 @@ describe("Accounts ports (C-06, C-08, C-10, C-12)", () => {
     expect(installs.map((i) => [i.servicePointId, i.removedAt === null])).toEqual([[to.id, true], [a.servicePointId, false]]);
     const readings = await env.admin.metering.readings.list({ meterId: a.meterId });
     expect(readings.map((r) => [r.purpose, r.value]).sort()).toEqual([["final", 150], ["initial", 150], ["routine", 140], ["initial", 100]].sort());
+    // M-04: the relocation's own two readings ask for no photo.
+    const moved = readings.filter((r) => r.value === 150).map((r) => `reading-photo:${r.id}`);
+    const asked = await env.t.admin.execute<{ dedupe_key: string }>(sql`select dedupe_key from kernel.exception where type = 'READING_PHOTO_MISSING'`);
+    expect(asked.map((e) => e.dedupe_key).filter((k) => moved.includes(k))).toEqual([]);
     // Replaying the whole event stream changes nothing.
     await env.t.admin.execute(sql`delete from kernel.consumer_receipt where organization_id = ${env.orgA} and consumer = 'metering.close_and_open_on_relocation'`);
     await drainOutbox(env.t.app, consumers);

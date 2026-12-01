@@ -71,7 +71,11 @@ describe("meter installation and change flow through events (W-01, W-03, I-02, C
     const installs = await env.admin.metering.installations.list({ servicePointId: sp.servicePointId });
     expect(installs).toHaveLength(1);
     expect(installs[0]).toMatchObject({ meterId: meter.meterId, removedAt: null });
-    expect((await env.admin.metering.readings.list({ meterId: meter.meterId })).length).toBeGreaterThan(0);
+    const [initial] = await env.admin.metering.readings.list({ meterId: meter.meterId });
+    // M-04: the job's reading has no photo; nobody on the staff entered it through Metering, so an approver owns the item.
+    expect((await open("READING_PHOTO_MISSING")).filter((e) => e.dedupe_key === `reading-photo:${initial!.id}`)).toHaveLength(1);
+    const [owned] = await rows(sql`select owner_user_id from kernel.exception where dedupe_key = ${`reading-photo:${initial!.id}`}`);
+    expect(owned!.owner_user_id).toBe(env.members.supervisor.userId);
     // Inventory: issued to the technician, then installed against the service point.
     const unit = await serialOf(meter.serial);
     expect(unit.status).toBe("installed");

@@ -7,7 +7,7 @@ import { meteringBulkSetting, meteringMissesSetting, meteringOutcomesSetting, me
 import { closeAndOpenOnRelocation, registerPorts } from "./ports";
 import { recordFromBulkJob } from "./bulk-jobs";
 import { changeFromJob, installFromJob } from "./work-jobs";
-import { meteringValidationSetting } from "./settings";
+import { meteringPhotosSetting, meteringValidationSetting } from "./settings";
 
 /*
  * The Metering module's published interface (NF-30): what `root.ts` and the kernel registries
@@ -15,7 +15,9 @@ import { meteringValidationSetting } from "./settings";
  * below, with their own transaction, never from the `metering` schema.
  */
 export { meteringRouter } from "./router";
-export { meteringValidationSchema, meteringValidationSetting, type MeteringValidation } from "./settings";
+export { meteringPhotosSchema, meteringPhotosSetting, meteringValidationSchema, meteringValidationSetting, type MeteringValidation } from "./settings";
+// M-04: whether a reading needs a photo (the portal tells the customer).
+export { readingPhotoRequired, type ReadingPhoto } from "./photo-rule";
 export { meterInstalled, meterRemoved, meterReplaced, meterStatusChanged, readingRecorded, readingStatusChanged } from "./events";
 
 // Derived reads for Billing and Phase 5 jobs (M-02, M-03): baseline, previous reading and units are computed, never stored.
@@ -40,6 +42,7 @@ export { eligibilitySnapshotTaken, estimateCapReached, missThresholdReached, rea
 /** Adds Metering's setting and file subject to the kernel's registries; called in `wiring.ts`. */
 export function registerKernel(kernel: KernelRegistrar) {
   kernel.setting(meteringValidationSetting);
+  kernel.setting(meteringPhotosSetting);
   kernel.setting(meteringOutcomesSetting);
   kernel.setting(meteringMissesSetting);
   kernel.setting(meteringZeroSetting);

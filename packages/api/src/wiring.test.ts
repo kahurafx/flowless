@@ -103,6 +103,7 @@ describe("wiring", () => {
     expect(keys).toContain("billing.payments");
     expect(keys).toContain("billing.finalBill");
     expect(keys).toContain("metering.validation");
+    expect(keys).toContain("metering.photos");
     const policies = approvals.map((a) => `approvals.${a.key}`);
     expect(keys.slice(-policies.length)).toEqual(policies);
     expect(new Set(keys).size).toBe(keys.length);

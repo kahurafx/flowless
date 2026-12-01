@@ -10,6 +10,7 @@ import type { Storage } from "../../kernel/storage";
 import { accountVisibleTo, servicePointOf, visibleAccountIds, type Viewer } from "../accounts";
 import { billingFactsFor, compareWithStaff, disagreementRow, finishDisagreement, stateOf, stepsOf, type DisagreementRow } from "./disagreement";
 import { derivedId } from "./outcomes";
+import { resolveMissingPhoto } from "./photo-rule";
 import { readingById, type ReadingView } from "./reads";
 import { approveReading, correctReading } from "./readings";
 import { lockMeter } from "./steps";
@@ -53,6 +54,8 @@ export async function confirmStaffReading(env: UserActionEnv, input: z.infer<typ
   const staff = (await readingById(env.tx, c.staffReadingId))!;
   const customer = (await readingById(env.tx, c.customerReadingId))!;
   if (staff.status !== "valid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: `The technician's reading is ${staff.status}; ask for a re-read instead` });
+  // Deciding the case is the review of the customer's reading (it cannot be approved or voided while the case is open).
+  await resolveMissingPhoto(env.tx, customer.id, input.reason);
   const billed = await finishDisagreement(env, c, "confirmed_staff", input.reason, null, customer.readAt);
   return { disagreementId: c.id, reference: c.reference, outcome: "confirmed_staff" as const, billed: billed as boolean | null, resultReadingId: null as string | null, replayed: false as const };
 }
@@ -76,9 +79,10 @@ export async function acceptCustomerReading(env: UserActionEnv, input: z.infer<t
     ...(customer.photoFileId ? { photoFileId: customer.photoFileId } : {}),
     rolloverConfirmed: false,
     reason: `Accepted the customer's reading (${c.reference}): ${input.reason}`,
-  });
+  }, { photoExempt: true });
   let result = corrected.reading;
   if (!result.cleared) result = (await approveReading(env, { readingId: result.id, rollover: false, reason: `Accepted the customer's reading (${c.reference})` })).reading;
+  await resolveMissingPhoto(env.tx, customer.id, input.reason);
   const billed = await finishDisagreement(env, c, "accepted_customer", input.reason, result.id, staff.readAt);
   return { disagreementId: c.id, reference: c.reference, outcome: "accepted_customer" as const, billed: billed as boolean | null, resultReadingId: result.id as string | null, replayed: false as const };
 }

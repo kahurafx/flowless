@@ -1137,6 +1137,8 @@ const CALLS: Record<string, (b: Canary) => unknown[]> = {
   "metering.readings.approve": (b) => [{ readingId: b.metering.flagged, reason: "A approves B's reading" }],
   "metering.readings.void": (b) => [{ readingId: b.metering.reading, reason: "A voids B's reading" }],
   "metering.readings.get": (b) => [{ readingId: b.metering.reading }],
+  "metering.readings.photo": (b) => [{ readingId: b.metering.reading }],
+  "metering.readings.photoRule": () => [undefined],
   "metering.readings.list": (b) => [{}, { meterId: b.metering.meter }, { servicePointId: b.metering.servicePoint }, { needsReview: true }],
   "metering.readings.latestActual": (b) => [{ meterId: b.metering.meter }, { servicePointId: b.metering.servicePoint }],
   "metering.attempts.record": (b) => [{ servicePointId: b.metering.servicePoint, outcome: "meter_faulty", attemptedAt: new Date("2026-04-03T08:00:00Z") }],

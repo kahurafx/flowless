@@ -7,12 +7,13 @@ import { z } from "zod";
 import type { ActionEnv, UserActionEnv } from "../../kernel/action-env";
 import { readSetting } from "../../kernel/config-store";
 import { isUniqueViolation } from "../../kernel/pg-errors";
-import { raiseException, resolveByDedupeKey } from "../../kernel/exception-store";
+import { openExceptionsByKey, raiseException, resolveByDedupeKey } from "../../kernel/exception-store";
 import { organizationTimeZone, regionalSetting } from "../../kernel/regional";
 import { servicePointOf } from "../accounts";
 import { closedThrough } from "../tariffs";
 import { assertNotInOpenCase, closeAgreeingDispute, compareWithStaff, openDisagreement } from "./disagreement";
 import type { Comparison } from "./disagreement-math";
+import { missingPhotoKey, requirePhoto, resolveMissingPhoto } from "./photo-rule";
 import { applyReadingPolicy } from "./policy";
 import { readingRecorded, readingStatusChanged } from "./events";
 import { queryReadings, readingById, type ReadingView } from "./reads";
@@ -69,6 +70,8 @@ export interface RecordOptions {
   source: (typeof READING_SOURCES)[number];
   purpose?: (typeof READING_PURPOSES)[number];
   replaces?: string;
+  /** A reading the system makes (the relocation consumer, accepting a customer's reading): no missing-photo exception. */
+  photoExempt?: boolean;
   /** Use this installation instead of finding the one covering `readAt` (a replacement closes one and opens another in the same step). */
   installationId?: string;
   reason?: string;
@@ -274,6 +277,7 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
   if (options.replaces) {
     await env.tx.insert(readingStatus).values({ organizationId: env.organizationId, readingId: options.replaces, status: "superseded", cleared: false, reason: options.reason ?? "Corrected", actorUserId: env.actor.userId, source: env.source });
     await resolveByDedupeKey(env.tx, `reading:${options.replaces}`, "The reading was corrected");
+    await resolveMissingPhoto(env.tx, options.replaces, "The reading was corrected");
   }
 
   if (!cleared && !legacy && !confirming && !agrees && !pendingCase) {
@@ -290,6 +294,9 @@ export async function recordReading(env: ActionEnv, input: Omit<RecordInput, "so
       dedupeKey: `reading:${row.id}`,
     });
   }
+
+  // M-04, M-05: asked of every reading however it was judged above; it never changes `cleared` or the flags.
+  if (!legacy && !options.photoExempt) await requirePhoto(env, row, { serial: m.serial, areaId: sp?.areaId ?? null, routeId: sp?.routeId ?? null });
 
   await env.audit({ action: "metering.reading_record", subjectType: "reading", subjectId: row.id, after: { meterId: m.id, value: row.value, readAt: row.readAt, source: row.source, purpose, flags, cleared } });
   await env.publish(readingRecorded, {
@@ -323,7 +330,7 @@ export function recordEstimate(env: UserActionEnv, input: z.infer<typeof estimat
 }
 
 /** Replaces a reading with a corrected one; the old one is superseded (M-02). */
-export async function correctReading(env: UserActionEnv, input: z.infer<typeof correctInputSchema>): Promise<Recorded> {
+export async function correctReading(env: UserActionEnv, input: z.infer<typeof correctInputSchema>, extra: { photoExempt?: boolean } = {}): Promise<Recorded> {
   const old = await readingById(env.tx, input.readingId);
   if (!old) throw new TRPCError({ code: "NOT_FOUND", message: "Reading not found" });
   const [earlier] = input.id ? await env.tx.select().from(reading).where(eq(reading.id, input.id)) : [];
@@ -331,12 +338,13 @@ export async function correctReading(env: UserActionEnv, input: z.infer<typeof c
   // A retry of the same correction replays inside recordReading; a new one needs a valid reading (the unique index also refuses a second correction).
   if (!earlier && old.status !== "valid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: `That reading is ${old.status}; only a valid reading can be corrected` });
   const { readingId, reason, readAt, source, ...rest } = input;
-  return recordReading(env, { ...rest, meterId: old.meterId, readAt: readAt ?? old.readAt }, { source, replaces: readingId, reason, purpose: old.purpose });
+  return recordReading(env, { ...rest, meterId: old.meterId, readAt: readAt ?? old.readAt }, { source, replaces: readingId, reason, purpose: old.purpose, ...extra });
 }
 
 async function statusChange(env: UserActionEnv, current: ReadingView, next: { status: "valid" | "voided"; cleared: boolean; rolloverConfirmed: boolean; reason: string }, action: string) {
   await env.tx.insert(readingStatus).values({ organizationId: env.organizationId, readingId: current.id, status: next.status, cleared: next.cleared, rolloverConfirmed: next.rolloverConfirmed, reason: next.reason, actorUserId: env.actor.userId, source: env.source });
   await resolveByDedupeKey(env.tx, `reading:${current.id}`, next.reason);
+  await resolveMissingPhoto(env.tx, current.id, next.reason);
   await env.audit({ action, subjectType: "reading", subjectId: current.id, before: { status: current.status, cleared: current.cleared }, after: { status: next.status, cleared: next.cleared, rolloverConfirmed: next.rolloverConfirmed }, reason: next.reason });
   await env.publish(readingStatusChanged, { readingId: current.id, meterId: current.meterId, servicePointId: current.servicePointId, accountId: current.accountId, status: next.status, cleared: next.cleared, rolloverConfirmed: next.rolloverConfirmed, reason: next.reason });
 }
@@ -356,7 +364,14 @@ export async function approveReading(env: UserActionEnv, input: z.infer<typeof a
   await assertNotInOpenCase(env.tx, first.id);
   const current = (await readingById(env.tx, input.readingId))!;
   if (current.status !== "valid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: `That reading is ${current.status}` });
-  if (current.cleared && current.rolloverConfirmed === input.rollover) return { reading: current, replayed: true };
+  if (current.cleared && current.rolloverConfirmed === input.rollover) {
+    // Nothing to clear, but the reviewer has accepted the reading: an open missing-photo item is done.
+    if ((await openExceptionsByKey(env.tx, [missingPhotoKey(current.id)])).size > 0) {
+      await resolveMissingPhoto(env.tx, current.id, input.reason);
+      await env.audit({ action: "metering.reading_photo_accept", subjectType: "reading", subjectId: current.id, reason: input.reason });
+    }
+    return { reading: current, replayed: true };
+  }
   if (current.kind === "estimate") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "An estimate is not reviewed" });
   if (input.rollover) {
     const capacity = 10 ** current.dialDigits;
