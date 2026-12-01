@@ -32,6 +32,8 @@ describe("organization time", () => {
   });
   it("never formats a date in the server's or the browser's zone", () => {
     expect(matches(/toLocaleDateString|toLocaleTimeString|resolvedOptions\(\)\.timeZone/)).toEqual([]);
+  });
+  it("names the zone of every date formatter", () => {
     const unzoned = files.flatMap((f) => [...f.text.matchAll(/new Intl\.DateTimeFormat\(/g)].filter((m) => !callAt(f.text, m.index).includes("timeZone")).map(() => f.name));
     expect(unzoned).toEqual([]);
   });
@@ -40,6 +42,9 @@ describe("organization time", () => {
   });
   it("never takes today from the UTC clock", () => {
     expect(matches(/new Date\(\)\.toISOString\(\)\.(slice|split|substring)/)).toEqual([]);
+  });
+  it("never ends a typed day on the UTC clock", () => {
+    expect(matches(/23:59:59/)).toEqual([]);
   });
   it("never reads or fills a date-time input on the browser's clock", () => {
     expect(matches(/getTimezoneOffset|new Date\((dueAt|when)\)\.toISOString/)).toEqual([]);
