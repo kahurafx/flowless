@@ -174,7 +174,7 @@ export function createFilesRouter(subjects: readonly FileSubjectDef[]) {
      */
     confirm: tenantProcedure.input(z.object({ id: z.uuid() })).mutation(async ({ ctx, input }) => {
       const row = await findRow(ctx, input.id);
-      const { manage } = await authorize(ctx, row.subjectKind, row.subjectId, "write");
+      const { subject, manage } = await authorize(ctx, row.subjectKind, row.subjectId, "write");
       ownOrManage(ctx, row, manage, "Only the person who added a file can confirm it");
       if (row.status === "uploaded") return { file: present(row), problem: null };
 
@@ -193,6 +193,7 @@ export function createFilesRouter(subjects: readonly FileSubjectDef[]) {
         subjectId: row.subjectId,
         after: { file: row.id, name: row.fileName, sizeBytes: row.sizeBytes },
       });
+      await subject.uploaded?.({ tx: ctx.tx, organizationId: ctx.organizationId }, { id: row.id, subjectId: row.subjectId });
       return { file: present(updated!), problem: null };
     }),
 

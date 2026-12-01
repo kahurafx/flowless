@@ -77,6 +77,19 @@ export async function enqueueJob<T>(
 }
 
 /**
+ * Finishes a job that is still waiting to run, as skipped: what it was queued to check no longer matters. A job already
+ * running or finished is left alone. Returns whether one was cancelled.
+ */
+export async function cancelQueuedJob(tx: Transaction, type: string, idempotencyKey: string, why: string): Promise<boolean> {
+  const rows = await tx
+    .update(job)
+    .set({ status: "done", finishedAt: new Date(), result: { skipped: why } })
+    .where(and(eq(job.type, type), eq(job.idempotencyKey, idempotencyKey), eq(job.status, "queued")))
+    .returning({ id: job.id });
+  return rows.length > 0;
+}
+
+/**
  * Queues many jobs of one kind in the caller's transaction (a billing run queues one per
  * account). Each item carries its own idempotency key; keys already queued are skipped.
  * Returns how many were newly queued.

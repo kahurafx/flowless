@@ -1,6 +1,6 @@
 import { exception, type Transaction } from "@flowless/db";
-import type { ExceptionSubjectKind, ExceptionType, ModuleKey } from "@flowless/shared-types";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import type { ExceptionSubjectKind, ExceptionType, ModuleKey, Scope } from "@flowless/shared-types";
+import { and, eq, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import { isForeignKeyViolation } from "./pg-errors";
 
 export interface RaiseException {
@@ -72,6 +72,26 @@ export async function openExceptionsByKey(
     .from(exception)
     .where(and(ne(exception.status, "resolved"), inArray(exception.dedupeKey, [...keys])));
   return new Map(rows.flatMap((r) => (r.key ? [[r.key, { id: r.id, ownerUserId: r.ownerUserId, status: r.status, raisedAt: r.raisedAt }] as const] : [])));
+}
+
+/** Limited members see exceptions placed in their areas or routes (K-03); unplaced ones are organization-wide. */
+export function exceptionInScope(scope: Scope): SQL | undefined {
+  if (scope.kind === "all") return undefined;
+  const areas = [...scope.areaIds];
+  const routes = [...scope.routeIds];
+  return or(
+    areas.length ? inArray(exception.areaId, areas) : undefined,
+    routes.length ? inArray(exception.routeId, routes) : undefined,
+  ) ?? sql`false`;
+}
+
+/** The id of the open exception for `dedupeKey` when this scope sees it (the caller has checked `exceptions:read`). */
+export async function visibleOpenExceptionId(tx: Transaction, scope: Scope, dedupeKey: string): Promise<string | null> {
+  const [row] = await tx
+    .select({ id: exception.id })
+    .from(exception)
+    .where(and(eq(exception.dedupeKey, dedupeKey), ne(exception.status, "resolved"), exceptionInScope(scope)));
+  return row?.id ?? null;
 }
 
 /** Resolves the open exception for `dedupeKey`, if any: the problem went away by itself. */

@@ -1,6 +1,6 @@
 import { file, type Transaction } from "@flowless/db";
 import type { FileLimits, ModuleKey, Permission, Scope } from "@flowless/shared-types";
-import { and, eq, inArray, like, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, like, sql } from "drizzle-orm";
 
 export interface FileSubjectContext {
   tx: Transaction;
@@ -25,6 +25,8 @@ export interface FileSubjectDef {
   readonly label: string;
   readonly limits?: Partial<FileLimits>;
   authorize(ctx: FileSubjectContext, subjectId: string, mode: "read" | "write" | "remove"): Promise<{ manage: boolean }>;
+  /** Called in `files.confirm`'s transaction when a file of this subject has arrived (once per file), e.g. to close what waited for it. */
+  uploaded?(ctx: { tx: Transaction; organizationId: string }, file: { id: string; subjectId: string }): Promise<void>;
 }
 
 export function defineFileSubject(def: FileSubjectDef): FileSubjectDef {
@@ -53,4 +55,14 @@ export async function photoCounts(tx: Transaction, subjectKind: string, subjectI
     )
     .groupBy(file.subjectId);
   return new Map(rows.map((r) => [r.id, r.n]));
+}
+
+/** The ids of one record's uploaded photos, first uploaded first: for a module that puts one on its own record as evidence (M-04). */
+export async function uploadedPhotoIds(tx: Transaction, subjectKind: string, subjectId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ id: file.id })
+    .from(file)
+    .where(and(eq(file.subjectKind, subjectKind), eq(file.subjectId, subjectId), eq(file.status, "uploaded"), like(file.mimeType, "image/%")))
+    .orderBy(asc(file.uploadedAt), asc(file.id));
+  return rows.map((r) => r.id);
 }

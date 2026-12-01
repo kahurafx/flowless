@@ -2,10 +2,11 @@ import { exception, job, outboxEvent, type Transaction } from "@flowless/db";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { DEFAULT_AGE_THRESHOLDS, EXCEPTION_TYPES, addDays, startOfDayIn, todayIn, type AgeBucket, type ExceptionItem, type ExceptionType, type Scope } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { permittedProcedure, router } from "../trpc";
 import { isForeignKeyViolation, isUniqueViolation } from "./pg-errors";
+import { exceptionInScope } from "./exception-store";
 import { organizationTimeZone } from "./regional";
 
 const columns = {
@@ -32,19 +33,8 @@ const columns = {
 const SUMMARY_DAYS = 30;
 const RETRYABLE = new Set(["JOB_FAILURE", "EVENT_FAILURE"]);
 
-/** Limited members see exceptions placed in their areas or routes (K-03); unplaced ones are organization-wide. */
-function inScope(scope: Scope): SQL | undefined {
-  if (scope.kind === "all") return undefined;
-  const areas = [...scope.areaIds];
-  const routes = [...scope.routeIds];
-  return or(
-    areas.length ? inArray(exception.areaId, areas) : undefined,
-    routes.length ? inArray(exception.routeId, routes) : undefined,
-  ) ?? sql`false`;
-}
-
 async function findVisible(tx: Transaction, scope: Scope, id: string) {
-  const [row] = await tx.select(columns).from(exception).where(and(eq(exception.id, id), inScope(scope)));
+  const [row] = await tx.select(columns).from(exception).where(and(eq(exception.id, id), exceptionInScope(scope)));
   if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Exception not found" });
   return row;
 }
@@ -76,7 +66,7 @@ export const exceptionsRouter = router({
             input.view === "active" ? ne(exception.status, "resolved") : eq(exception.status, "resolved"),
             input.type ? eq(exception.type, input.type) : undefined,
             input.ownerUserId === null ? isNull(exception.ownerUserId) : input.ownerUserId ? eq(exception.ownerUserId, input.ownerUserId) : undefined,
-            inScope(await ctx.scope()),
+            exceptionInScope(await ctx.scope()),
           ),
         )
         // Oldest first: the queue is worked from the top (NF-40).
@@ -93,7 +83,7 @@ export const exceptionsRouter = router({
    * dates, NF-33) for the last 30 days. Counts only, no titles or details.
    */
   summary: permittedProcedure("exceptions:read").query(async ({ ctx }) => {
-    const scope = inScope(await ctx.scope());
+    const scope = exceptionInScope(await ctx.scope());
     const asOf = new Date();
     const asOfSql = sql`${asOf.toISOString()}::timestamptz`;
     const timeZone = await organizationTimeZone(ctx.tx);
