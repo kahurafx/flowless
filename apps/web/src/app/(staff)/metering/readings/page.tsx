@@ -9,8 +9,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listReadings } from "@/data/metering";
 import { formatWhen } from "@/lib/dates";
-import { SOURCE_LABELS, flagMarks, needsReview, unitsText } from "@/lib/metering-view";
+import { SOURCE_LABELS, flagMarks, reviewActions, unitsText } from "@/lib/metering-view";
 import { RecordReadingDialog, ReviewButtons, VoidButton } from "./reading-dialogs";
+import { ReadingReviewDialog } from "./review-dialog";
+import { ReadingStatusMarks } from "./status-marks";
 
 export const metadata = { title: "Readings" };
 
@@ -55,7 +57,9 @@ async function Readings({ searchParams }: { searchParams: PageProps<"/metering/r
               <TableHead className="text-right">Units</TableHead>
               <TableHead>Source</TableHead>
               <TableHead>Checks</TableHead>
-              {data.canApprove && <TableHead className="w-0" />}
+              <TableHead className="w-0">
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -68,12 +72,14 @@ async function Readings({ searchParams }: { searchParams: PageProps<"/metering/r
             ) : (
               data.rows.map((r) => {
                 const l = r.accountId ? data.labels[r.accountId] : undefined;
+                const serial = data.serials[r.meterId] ?? r.meterId.slice(0, 8);
+                const actions = reviewActions(r, data.canApprove);
                 return (
                   <TableRow key={r.id}>
                     <TableCell className="whitespace-nowrap">{when(r.readAt)}</TableCell>
                     <TableCell>
                       <Link href={`/metering/meters/${r.meterId}`} className="text-primary hover:underline">
-                        {data.serials[r.meterId] ?? r.meterId.slice(0, 8)}
+                        {serial}
                       </Link>
                     </TableCell>
                     <TableCell>{l ? <Link href={`/accounts/${encodeURIComponent(l.number)}`} className="text-primary hover:underline">{l.number}</Link> : "-"}</TableCell>
@@ -84,19 +90,27 @@ async function Readings({ searchParams }: { searchParams: PageProps<"/metering/r
                       {r.purpose !== "routine" && <Badge variant="outline" className="ml-1">{r.purpose}</Badge>}
                     </TableCell>
                     <TableCell>
-                      {r.status !== "valid" ? <Badge variant="outline">{r.status}</Badge> : r.cleared ? <Badge variant="success">Cleared</Badge> : <Badge variant="warning">Needs review</Badge>}
-                      {r.rolloverConfirmed && <Badge variant="info" className="ml-1">Rollover</Badge>}
+                      <ReadingStatusMarks reading={r} />
                       {flagMarks(r.flags).map((f) => (
                         <Badge key={f.code} variant={f.blocking ? "destructive" : "secondary"} className="ml-1" title={f.label}>
                           {f.label}
                         </Badge>
                       ))}
                     </TableCell>
-                    {data.canApprove && (
-                      <TableCell>
-                        {needsReview(r) ? <ReviewButtons readingId={r.id} flags={r.flags} rolloverConfirmed={r.rolloverConfirmed} /> : r.status === "valid" ? <VoidButton readingId={r.id} /> : null}
-                      </TableCell>
-                    )}
+                    <TableCell>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <ReadingReviewDialog
+                          reading={r}
+                          meter={serial}
+                          account={l?.number ?? null}
+                          reader={data.readers[r.id] ?? ""}
+                          locale={data.locale}
+                          timeZone={data.timeZone}
+                          viewer={{ userId: data.userId, canApprove: data.canApprove, canCapture: data.canCapture }}
+                        />
+                        {actions === "review" ? <ReviewButtons readingId={r.id} flags={r.flags} rolloverConfirmed={r.rolloverConfirmed} /> : actions === "void" ? <VoidButton readingId={r.id} /> : null}
+                      </div>
+                    </TableCell>
                   </TableRow>
                 );
               })

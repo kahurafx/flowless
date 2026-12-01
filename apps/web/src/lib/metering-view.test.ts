@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canConfirmRollover, flagMarks, needsReview, parseDial, readingChoiceLabel, statusMoves, unitsText } from "./metering-view";
+import { approvalCaution, canConfirmRollover, canSendPendingPhoto, flagMarks, needsReview, parseDial, photoDisplay, readingChoiceLabel, reviewActions, statusMoves, unitsText } from "./metering-view";
 
 describe("reading picker labels", () => {
   it("dates a reading in the organization's time zone", () => {
@@ -52,5 +52,46 @@ describe("form values", () => {
     expect(parseDial("12.5").ok).toBe(false);
     expect(parseDial("-3").ok).toBe(false);
     expect(parseDial("").ok).toBe(false);
+  });
+});
+
+describe("reviewing a reading", () => {
+  const waiting = { status: "valid", cleared: false };
+  it("offers approve and void only to an approver, on the readings the table offers them", () => {
+    expect(reviewActions(waiting, true)).toBe("review");
+    expect(reviewActions({ status: "valid", cleared: true }, true)).toBe("void");
+    expect(reviewActions({ status: "voided", cleared: false }, true)).toBeNull();
+    expect(reviewActions({ status: "superseded", cleared: true }, true)).toBeNull();
+    expect(reviewActions(waiting, false)).toBeNull();
+  });
+  it("cautions where approving clears a reading no check blocks", () => {
+    expect(approvalCaution({ ...waiting, flags: ["AGREES_WITH_STAFF"] })).toBe(true);
+    expect(approvalCaution({ ...waiting, flags: [] })).toBe(true);
+    expect(approvalCaution({ ...waiting, flags: ["BELOW_LAST"] })).toBe(false);
+    expect(approvalCaution({ status: "valid", cleared: true, flags: [] })).toBe(false);
+  });
+});
+
+describe("a reading's photo", () => {
+  it("shows what can be shown", () => {
+    expect(photoDisplay({ status: "none" }, false)).toBe("none");
+    expect(photoDisplay({ status: "pending" }, false)).toBe("pending");
+    expect(photoDisplay({ status: "uploaded", url: "https://s3.example/a" }, false)).toBe("image");
+    expect(photoDisplay({ status: "uploaded", url: "https://s3.example/a" }, true)).toBe("unshowable");
+    expect(photoDisplay({ status: "uploaded", url: "memory://a" }, false)).toBe("no_storage");
+  });
+  const clerk = { userId: "u1", canCapture: true, canApprove: false };
+  const approver = { userId: "u2", canCapture: false, canApprove: true };
+  it("lets the reader or an approver send an office entry's pending photo", () => {
+    const mine = { source: "office", readerUserId: "u1" };
+    expect(canSendPendingPhoto(mine, clerk, false)).toBe(true);
+    expect(canSendPendingPhoto(mine, approver, false)).toBe(true);
+    expect(canSendPendingPhoto(mine, { ...clerk, userId: "u3" }, false)).toBe(false);
+    expect(canSendPendingPhoto(mine, { ...clerk, canCapture: false }, false)).toBe(false);
+    expect(canSendPendingPhoto(mine, clerk, true)).toBe(false);
+    expect(canSendPendingPhoto(mine, approver, true)).toBe(true);
+  });
+  it("never takes the place of a phone's or a customer's upload", () => {
+    for (const source of ["technician", "customer", "import", "estimate"]) expect(canSendPendingPhoto({ source, readerUserId: "u2" }, approver, false)).toBe(false);
   });
 });

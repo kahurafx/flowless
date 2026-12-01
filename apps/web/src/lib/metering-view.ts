@@ -1,5 +1,6 @@
 import { METER_TRANSITIONS, READING_FLAGS, isBlockingFlag, type EligibilityReason, type MeterStatus, type ReadingFlag } from "@flowless/shared-types";
 import { formatWhen } from "./dates";
+import { isWebAddress } from "./photo-upload";
 
 /*
  * Metering display and form helpers (M-01 to M-12). Pure; the procedures decide.
@@ -55,6 +56,36 @@ export function flagMarks(flags: readonly string[]): FlagMark[] {
 
 /** A flagged reading waits for review when a blocking flag is on it and it is still valid and not cleared. */
 export const needsReview = (r: { status: string; cleared: boolean }) => r.status === "valid" && !r.cleared;
+
+/** What a reviewer may do to a reading: approve or void one waiting for review, only void another valid one. */
+export function reviewActions(r: { status: string; cleared: boolean }, canApprove: boolean): "review" | "void" | null {
+  if (!canApprove) return null;
+  return needsReview(r) ? "review" : r.status === "valid" ? "void" : null;
+}
+
+/** Waiting for review although no check blocks it: a confirming reading, or a customer's that agrees. Approving still clears it. */
+export const approvalCaution = (r: { status: string; cleared: boolean; flags: readonly string[] }) => needsReview(r) && !r.flags.some(isBlockingFlag);
+
+/** What the review dialog can do with a reading's photo, from `metering.readings.photo` and whether the image loaded. */
+export function photoDisplay(photo: { status: "none" | "pending" } | { status: "uploaded"; url: string }, broken: boolean): "none" | "pending" | "image" | "unshowable" | "no_storage" {
+  if (photo.status !== "uploaded") return photo.status;
+  if (!isWebAddress(photo.url)) return "no_storage";
+  return broken ? "unshowable" : "image";
+}
+
+/**
+ * Whether the member may send a reading's pending photo from the web. Only for a photo of an office entry: a phone or a
+ * customer sends its own under the same id, and a staff upload would take its place. `holder` is the reading that names
+ * the photo (this one, or the earlier one it is inherited from); who may add mirrors the file subject `reading`.
+ */
+export function canSendPendingPhoto(
+  holder: { source: string; readerUserId: string | null },
+  viewer: { userId: string; canCapture: boolean; canApprove: boolean },
+  inherited: boolean,
+): boolean {
+  if (holder.source !== "office") return false;
+  return viewer.canApprove || (!inherited && viewer.canCapture && holder.readerUserId === viewer.userId);
+}
 
 /** A reading the reviewer may confirm as a rollover: it dropped below the last reading and the dial could have wrapped. */
 export const canConfirmRollover = (r: { flags: readonly string[]; rolloverConfirmed: boolean }) => !r.rolloverConfirmed && (r.flags as readonly ReadingFlag[]).includes("ROLLOVER_CANDIDATE");

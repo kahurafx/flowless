@@ -1,8 +1,9 @@
 "use server";
 
-import { METER_DIRECTIONS, METER_KINDS, METER_STATUSES, READING_QUALITIES, type MeterKind, type MeterStatus } from "@flowless/shared-types";
+import { METER_DIRECTIONS, METER_KINDS, METER_STATUSES, READING_QUALITIES, type FileMimeType, type MeterKind, type MeterStatus } from "@flowless/shared-types";
 import { orNull } from "@/data/accounts";
 import { billingAction } from "@/data/billing-run";
+import { runAction } from "@/data/run-action";
 import { getApi } from "@/data/session";
 import { parseDial, REMOVE_TARGETS } from "@/lib/metering-view";
 import { optionalText } from "@/lib/optional-text";
@@ -111,17 +112,49 @@ export async function replaceMeterAction(input: {
   );
 }
 
-/** Office entry of a reading (M-04): the meter by id, the dial as digits. The result says if validation flagged it. */
-export async function recordReadingAction(input: { id: string; meterId: string; dialDigits: number; value: string; readAt: string; quality: string; note: string; rollover: boolean }) {
+/**
+ * Office entry of a reading (M-04): the meter by id, the dial as digits, and the id its photo will be uploaded under, if one
+ * was chosen. The result says which photo the reading holds (a replay keeps the first call's) and if validation flagged it.
+ */
+export async function recordReadingAction(input: { id: string; meterId: string; dialDigits: number; value: string; readAt: string; quality: string; note: string; rollover: boolean; photoFileId?: string }) {
   const dial = parseDial(input.value, input.dialDigits);
   if (!dial.ok) return { error: dial.problem } as const;
   const when = at(input.readAt);
   if (!when) return { error: "Choose when the meter was read" } as const;
   return billingAction((api) =>
     api.metering.readings
-      .record({ id: input.id, meterId: input.meterId, value: dial.value, readAt: when, source: "office", quality: quality(input.quality), rolloverConfirmed: input.rollover, ...optionalText("note", input.note) })
-      .then((r) => ({ flags: r.reading.flags, cleared: r.reading.cleared, replayed: r.replayed })),
+      .record({ id: input.id, meterId: input.meterId, value: dial.value, readAt: when, source: "office", quality: quality(input.quality), rolloverConfirmed: input.rollover, ...(input.photoFileId ? { photoFileId: input.photoFileId } : {}), ...optionalText("note", input.note) })
+      .then((r) => ({ flags: r.reading.flags, cleared: r.reading.cleared, replayed: r.replayed, readingId: r.reading.id, photoFileId: r.reading.photoFileId })),
   );
+}
+
+/** The photo of a reading (M-04) with a link that expires, so it is asked for each time; an inherited one comes with its earlier reading. */
+export async function readingPhotoAction(readingId: string) {
+  return runAction(
+    async (api) => {
+      const photo = await api.metering.readings.photo({ readingId });
+      const from = photo.status === "none" ? null : photo.inheritedFromReadingId;
+      const earlier = from ? await orNull(api.metering.readings.get({ readingId: from })) : null;
+      return { photo, earlier: earlier && { value: earlier.value, readAt: earlier.readAt, source: earlier.source, readerUserId: earlier.readerUserId } };
+    },
+    { refresh: false },
+  );
+}
+
+/* The three steps of a reading's photo upload (K-08), under the file subject `reading`. */
+
+export async function announceReadingPhotoAction(input: { id: string; readingId: string; fileName: string; mimeType: FileMimeType; sizeBytes: number; capturedAt: string }) {
+  const { readingId, capturedAt, fileName, ...rest } = input;
+  const taken = at(capturedAt);
+  return runAction((api) => api.files.announce({ ...rest, fileName: fileName.slice(0, 200) || "photo", subjectKind: "reading", subjectId: readingId, ...(taken ? { capturedAt: taken } : {}) }), { refresh: false });
+}
+
+export async function confirmReadingPhotoAction(id: string) {
+  return runAction((api) => api.files.confirm({ id }), { refresh: false });
+}
+
+export async function removeReadingPhotoAction(id: string) {
+  return runAction((api) => api.files.remove({ id }).then(() => null), { refresh: false });
 }
 
 export async function approveReadingAction(input: { readingId: string; rollover: boolean; reason: string }) {

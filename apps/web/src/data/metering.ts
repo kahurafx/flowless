@@ -95,14 +95,18 @@ export async function listReadings(params: { review?: string | undefined; status
     ...(before && !Number.isNaN(before.getTime()) ? { before } : {}),
   });
   const [labels, serials, people] = await Promise.all([accountLabels(rows.flatMap((r) => (r.accountId ? [r.accountId] : []))), meterSerials(rows.map((r) => r.meterId)), listPeople()]);
+  const canCapture = session.access.permissions.includes("readings:capture");
+  const photoRequired = canCapture && (await api.metering.readings.photoRule()).required;
   return {
     rows,
     labels: labelsObject(labels),
     serials,
     readers: Object.fromEntries(rows.map((r) => [r.id, nameOf(people, r.readerUserId) ?? ""])),
     next: rows.length === READINGS_PAGE ? rows[rows.length - 1]!.readAt.toISOString() : null,
+    userId: session.user.id,
     canApprove: session.access.permissions.includes("readings:approve"),
-    canCapture: session.access.permissions.includes("readings:capture"),
+    canCapture,
+    photoRequired,
     locale: session.organization.settings.locale,
     timeZone: session.organization.settings.timeZone,
   };
