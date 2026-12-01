@@ -27,7 +27,7 @@ async function NewReading({ params, searchParams }: Pick<PageProps<"/portal/[org
   return (
     <>
       <PageTitle lead={t(lang, "readings.lead")}>{t(lang, "readings.send")}</PageTitle>
-      {meters.data.length === 0 ? <EmptyState>{t(lang, "readings.noMeters")}</EmptyState> : <ReadingForm orgCode={orgCode} lang={lang} meters={meters.data.map((m) => ({ meterId: m.meterId, accountNumber: m.accountNumber, dialDigits: m.dialDigits }))} initialMeter={initial} />}
+      {meters.data.length === 0 ? <EmptyState>{t(lang, "readings.noMeters")}</EmptyState> : <ReadingForm orgCode={orgCode} lang={lang} meters={meters.data.map((m) => ({ meterId: m.meterId, accountNumber: m.accountNumber, dialDigits: m.dialDigits, photoRequired: m.photoRequired }))} initialMeter={initial} />}
     </>
   );
 }

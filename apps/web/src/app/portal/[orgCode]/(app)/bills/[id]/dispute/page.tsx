@@ -30,7 +30,7 @@ async function Dispute({ params }: Pick<PageProps<"/portal/[orgCode]/bills/[id]/
   if (bill.data.kind !== "invoice" || bill.data.status === "voided") notFound();
   const meters = await load(orgCode, (api) => api.portal.readings.meters());
   if (!meters.ok) return <Unavailable lang={lang} title={t(lang, "dispute.title")} />;
-  const options = meters.data.filter((m) => m.accountId === bill.data.accountId).map((m) => ({ meterId: m.meterId, accountNumber: m.accountNumber, dialDigits: m.dialDigits }));
+  const options = meters.data.filter((m) => m.accountId === bill.data.accountId).map((m) => ({ meterId: m.meterId, accountNumber: m.accountNumber, dialDigits: m.dialDigits, photoRequired: m.photoRequired }));
   return (
     <>
       <PageTitle lead={t(lang, "dispute.lead")}>{t(lang, "dispute.title")}</PageTitle>

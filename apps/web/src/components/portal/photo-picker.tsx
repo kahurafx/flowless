@@ -26,22 +26,28 @@ function put(url: string, headers: Record<string, string>, file: File, onProgres
 /**
  * Photos for a form: choose or take one, it uploads straight to storage with progress, and the ids of the finished
  * uploads travel in hidden inputs named `name`. A failed upload keeps its file and offers a retry with the same id
- * (the API replays it), and `onBusyChange` lets the form hold its submit button until the uploads end.
+ * (the API replays it), and `onBusyChange` lets the form hold its submit button until the uploads end. A form that
+ * cannot be sent without a photo passes `required` (so a failed upload says what that means) and learns how many are
+ * ready from `onDoneChange`.
  */
-export function PhotoPicker({ lang, name, label, hint, max = 1, onBusyChange, error }: { lang: Lang; name: string; label: string; hint?: string; max?: number; onBusyChange?: (busy: boolean) => void; error?: string | undefined }) {
+export function PhotoPicker({ lang, name, label, hint, max = 1, required = false, onBusyChange, onDoneChange, error }: { lang: Lang; name: string; label: string; hint?: string; max?: number; required?: boolean; onBusyChange?: (busy: boolean) => void; onDoneChange?: (count: number) => void; error?: string | undefined }) {
   const [items, setItems] = useState<Item[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const busy = items.some((i) => i.status === "uploading");
   const patch = (key: string, change: Partial<Item>) => setItems((all) => all.map((i) => (i.key === key ? { ...i, ...change } : i)));
 
+  const ready = items.filter((i) => i.status === "done").length;
+  const unavailable: Key = required ? "upload.unavailableRequired" : "upload.unavailable";
+
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange]);
+  useEffect(() => onDoneChange?.(ready), [ready, onDoneChange]);
 
   async function send(item: Item) {
     patch(item.key, { status: "uploading", percent: 0, error: null });
     const announced = await announcePhotoAction({ id: item.id, fileName: item.name, mimeType: item.file.type, sizeBytes: item.file.size });
-    if (!announced.ok) return patch(item.key, { status: "error", error: announced.reason === "invalid" ? "upload.notPhoto" : "upload.unavailable" });
+    if (!announced.ok) return patch(item.key, { status: "error", error: announced.reason === "invalid" ? "upload.notPhoto" : unavailable });
     if (announced.url !== null) {
-      if (!isUploadable(announced.url)) return patch(item.key, { status: "error", error: "upload.unavailable" });
+      if (!isUploadable(announced.url)) return patch(item.key, { status: "error", error: unavailable });
       const sent = await put(announced.url, announced.headers, item.file, (percent) => patch(item.key, { percent }));
       if (!sent) return patch(item.key, { status: "error", error: "upload.failed" });
     }
@@ -115,7 +121,7 @@ export function PhotoPicker({ lang, name, label, hint, max = 1, onBusyChange, er
         </>
       ) : null}
       {error ? (
-        <p id={`${name}-error`} className="text-sm font-medium text-destructive">
+        <p id={`${name}-error`} role="alert" className="text-sm font-medium text-destructive">
           {error}
         </p>
       ) : null}

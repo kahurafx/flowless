@@ -12,5 +12,12 @@ export function photoProblem(file: { type: string; size: number }): Key | null {
   return null;
 }
 
+/**
+ * Whether a reading form needs a dial photo (M-04): a bill dispute always does (M-11), a reading on its own when the
+ * meter's row says so (`photoRequired`, the organization's rule). The server accepts a reading without one, so this is
+ * the forms' rule only. Unknown means needed.
+ */
+export const photoNeeded = (dispute: boolean, meter: { photoRequired: boolean } | undefined): boolean => dispute || (meter?.photoRequired ?? true);
+
 /** An upload address the browser can PUT to. The in-memory development store gives `memory://`, which it cannot. */
 export const isUploadable = (url: string): boolean => /^https?:\/\//i.test(url);

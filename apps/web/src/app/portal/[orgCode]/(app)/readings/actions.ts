@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getLang, isOrgCode, portalApi, portalPath, refusal } from "@/data/portal/session";
 import { digitsOnly } from "@/lib/portal/format";
 import { translator, type Translate } from "@/lib/portal/i18n";
+import { photoNeeded } from "@/lib/portal/upload";
 import { uuidParam } from "@/lib/portal/view";
 import { READING_START, type ReadingState } from "./reading-state";
 
@@ -21,8 +22,9 @@ function failure(tr: Translate, kind: string, message: string | null): string {
 
 /**
  * Sends a meter reading, either on its own (M-03) or against an issued bill ("my reading is different", M-11).
- * The dial value is checked against the meter's width here as well as in the form; the reading id is minted by
- * the browser for this attempt, so a repeated post replays instead of sending twice.
+ * The dial value is checked against the meter's width, and the photo against the organization's rule, here as well
+ * as in the form; the reading id is minted by the browser for this attempt, so a repeated post replays instead of
+ * sending twice.
  */
 export async function submitReadingAction(_: ReadingState, form: FormData): Promise<ReadingState> {
   const orgCode = text(form, "orgCode");
@@ -33,7 +35,7 @@ export async function submitReadingAction(_: ReadingState, form: FormData): Prom
   if (!isOrgCode(orgCode)) return { ...base, error: tr("form.tryAgain") };
   const api = await portalApi();
 
-  // The meter (and so the dial's width) is one of the viewer's: look it up, never trust the form.
+  // The meter (and so the dial's width and the photo rule) is one of the viewer's: look it up, never trust the form.
   let meters: Awaited<ReturnType<typeof api.portal.readings.meters>>;
   try {
     meters = await api.portal.readings.meters();
@@ -48,7 +50,7 @@ export async function submitReadingAction(_: ReadingState, form: FormData): Prom
   const parsed = meter ? parseDialValue(values.value, meter.dialDigits) : null;
   if (meter && parsed && !parsed.ok) fields.value = values.value === "" ? tr("readings.empty.value") : /^\d+$/.test(values.value) ? tr("readings.tooLong") : tr("readings.digitsOnly");
   const photoFileId = uuidParam(text(form, "photoFileId"));
-  if (billId && !photoFileId) fields.photo = tr("dispute.photoRequired");
+  if ((meter || billId) && !photoFileId && photoNeeded(Boolean(billId), meter)) fields.photo = tr("readings.photoRequired");
   if (Object.keys(fields).length > 0 || !meter || !parsed || !parsed.ok) return { ...base, fields };
   const id = uuidParam(text(form, "readingId")) ?? crypto.randomUUID();
 

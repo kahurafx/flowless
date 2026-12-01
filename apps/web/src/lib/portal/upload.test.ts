@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_PHOTO_BYTES, isUploadable, photoProblem } from "./upload";
+import { MAX_PHOTO_BYTES, isUploadable, photoNeeded, photoProblem } from "./upload";
 
 describe("photoProblem", () => {
   it("accepts a normal photo", () => {
@@ -15,5 +15,14 @@ describe("photoProblem", () => {
   it("tells a real upload address from the development store", () => {
     expect(isUploadable("https://bucket.s3.example/key?sig=1")).toBe(true);
     expect(isUploadable("memory://abc")).toBe(false);
+  });
+});
+
+describe("photoNeeded", () => {
+  it("follows the organization's rule for a reading, and always asks on a dispute", () => {
+    expect(photoNeeded(false, { photoRequired: true })).toBe(true);
+    expect(photoNeeded(false, { photoRequired: false })).toBe(false);
+    expect(photoNeeded(true, { photoRequired: false })).toBe(true);
+    expect(photoNeeded(false, undefined)).toBe(true);
   });
 });
