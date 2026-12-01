@@ -1,4 +1,5 @@
 import { withTenant } from "@flowless/db";
+import { addDays, todayIn } from "@flowless/shared-types";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { systemEnv } from "../../../kernel/action-env";
@@ -285,15 +286,18 @@ describe("window, exceptions and the daily job", () => {
     const dma = await env.newDma("Scheduled");
     const inlet = await env.bulkMeter(dma, "inlet", 100, 2);
     await setting("metering.bulk_schedules", { schedules: [{ dmaId: dma, everyDays: 30, startDate: "2025-01-01" }] });
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIn("Africa/Nairobi");
+    // Last read at 00:30 on 1 March in Nairobi, which is February in UTC: the item names the organization's date.
+    await env.admin.metering.readings.record({ meterId: inlet.meter.id, value: 150, readAt: new Date("2026-02-28T21:30:00Z"), source: "technician" });
     const run = () => withTenant(env.t.app, env.orgA, (tx) => syncNrwExceptions(systemEnv(tx, env.orgA), today));
     await run();
     const raised = (await openExceptions("NRW_BULK_READING_MISSING")).filter((e) => e.detail.includes("Scheduled"));
     expect(raised).toHaveLength(1);
+    expect(raised[0]!.detail).toContain("last read 2026-03-01");
     expect(raised[0]!.raisedAt).toBeInstanceOf(Date);
     // Running it again counts nothing new.
     expect((await run()).raised).toBe(0);
-    await env.readBulk(inlet.meter.id, 200, today.slice(0, 7) === "2025-02" ? "2025-02-28" : new Date(Date.now() - 86_400_000).toISOString().slice(0, 10));
+    await env.readBulk(inlet.meter.id, 200, addDays(today, -1));
     await run();
     expect((await openExceptions("NRW_BULK_READING_MISSING")).filter((e) => e.detail.includes("Scheduled"))).toHaveLength(0);
   });

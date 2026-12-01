@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_STATUS_RULES } from "@flowless/shared-types";
+import { DEFAULT_STATUS_RULES, todayIn } from "@flowless/shared-types";
 import { setEntitlements } from "./kernel/entitlement-store";
 import { drainOutbox, replayEvents } from "./kernel/events";
 import { consumers } from "./wiring";
@@ -205,7 +205,7 @@ describe("charging materials consumed on a job (I-05)", () => {
     expect(raised[0]!.owner_user_id).toBe(env.members.supervisor.userId);
     // The office fixes the price and retries.
     const found = (await env.admin.tariffs.chargeItems.list({})).find((c) => c.code === code)!;
-    await env.admin.tariffs.chargeItems.addAmountVersion({ chargeItemId: found.id, amount: 5_000n, effectiveFrom: new Date().toISOString().slice(0, 10) });
+    await env.admin.tariffs.chargeItems.addAmountVersion({ chargeItemId: found.id, amount: 5_000n, effectiveFrom: todayIn("Africa/Nairobi") });
     const retried = await inv().charges.retry({ movementId: move });
     expect(retried.status).toBe("charged");
     expect((await open()).filter((e) => e.dedupe_key === `material_charge:${move}`)).toEqual([]);

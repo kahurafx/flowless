@@ -8,6 +8,8 @@ import { readSetting } from "../../kernel/config-store";
 import { dmaMembership } from "../accounts";
 import { bulkSchedule, dmasWithBulkMeters } from "../metering";
 import { nrwScheduleSetting } from "./settings";
+import { todayIn } from "@flowless/shared-types";
+import { organizationTimeZone } from "../../kernel/regional";
 
 /*
  * The exceptions NRW raises (X-02, NF-24), each with an age (from when it was raised), placed on the DMA's area so a limited member
@@ -107,12 +109,13 @@ export async function syncNrwExceptions(env: ActionEnv, today: string): Promise<
       areaId: dmaId,
     });
   }
+  const timeZone = await organizationTimeZone(tx);
   for (const o of overdue) {
     wants.set(bulkMissingKey(o.meterId), {
       key: bulkMissingKey(o.meterId),
       type: "NRW_BULK_READING_MISSING",
       title: `Bulk reading overdue: ${o.serial}`,
-      detail: `The ${o.kind} meter ${o.serial} in ${nameOf(o.dmaId)} was due for reading on ${o.dueDate}${o.lastReadAt ? ` (last read ${o.lastReadAt.toISOString().slice(0, 10)})` : " and has never been read"}. Until it is read the water balance of the DMA is incomplete.`,
+      detail: `The ${o.kind} meter ${o.serial} in ${nameOf(o.dmaId)} was due for reading on ${o.dueDate}${o.lastReadAt ? ` (last read ${todayIn(timeZone, o.lastReadAt)})` : " and has never been read"}. Until it is read the water balance of the DMA is incomplete.`,
       subject: { kind: "meter", ref: o.serial },
       areaId: o.dmaId,
     });
