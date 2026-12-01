@@ -83,8 +83,14 @@ describe("numbers", () => {
   });
   it("words a window and a run age", () => {
     expect(windowLabel("2025-02-01", "2025-02-28", "en")).toBe("Feb 1, 2025 to Feb 28, 2025");
-    expect(runAge(new Date("2025-03-01T10:00:00Z"), new Date("2025-03-01T20:00:00Z")).label).toBe("Today");
-    expect(runAge(new Date("2025-03-01T10:00:00Z"), new Date("2025-03-04T10:00:00Z")).label).toBe("3 days ago");
+    expect(runAge(new Date("2025-03-01T10:00:00Z"), new Date("2025-03-01T20:00:00Z"), "UTC").label).toBe("Today");
+    expect(runAge(new Date("2025-03-01T10:00:00Z"), new Date("2025-03-04T10:00:00Z"), "UTC").label).toBe("3 days ago");
+  });
+  it("counts a run's age in the organization's calendar days", () => {
+    // 23:30 on 30 November and 00:30 on 1 December in Nairobi: one hour apart, but yesterday.
+    expect(runAge(new Date("2026-11-30T20:30:00Z"), new Date("2026-11-30T21:30:00Z"), "Africa/Nairobi").label).toBe("1 day ago");
+    // 00:30 and 23:30 on 1 December in Nairobi: two UTC days, one Nairobi day.
+    expect(runAge(new Date("2026-11-30T21:30:00Z"), new Date("2026-12-01T20:30:00Z"), "Africa/Nairobi").label).toBe("Today");
   });
 });
 

@@ -1,6 +1,7 @@
 import {
   NRW_BILLED_MISSING_FLAGS,
   NRW_SYSTEM_INPUT_MISSING_FLAGS,
+  todayIn,
   type NrwBalanceFlag,
   type NrwBalanceStatus,
   type NrwLossCode,
@@ -132,9 +133,10 @@ export function windowLabel(from: string, to: string, locale: string): string {
 }
 
 const DAY_MS = 86_400_000;
-/** How long ago a balance was computed ("today", "1 day ago"). */
-export function runAge(computedAt: Date, now: Date): { days: number; label: string } {
-  const days = Math.max(0, Math.floor((now.getTime() - computedAt.getTime()) / DAY_MS));
+/** How long ago a balance was computed, in calendar days of the organization ("Today", "1 day ago"). */
+export function runAge(computedAt: Date, now: Date, timeZone: string): { days: number; label: string } {
+  const day = (at: Date) => Date.parse(todayIn(timeZone, at));
+  const days = Math.max(0, (day(now) - day(computedAt)) / DAY_MS);
   return { days, label: days === 0 ? "Today" : days === 1 ? "1 day ago" : `${days} days ago` };
 }
 

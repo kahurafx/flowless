@@ -109,7 +109,7 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/nrw">["sea
                         </ul>
                       )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{runAge(b.computedAt, d.now).label}</TableCell>
+                    <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{runAge(b.computedAt, d.now, d.timeZone).label}</TableCell>
                     {d.canRun && (
                       <TableCell>
                         <RunNowButton dmaId={b.dmaId} dmaName={b.dmaName} />

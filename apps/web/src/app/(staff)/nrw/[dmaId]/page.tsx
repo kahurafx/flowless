@@ -62,7 +62,7 @@ async function Dma({ params }: { params: PageProps<"/nrw/[dmaId]">["params"] }) 
         description={
           b ? (
             <>
-              Window {windowLabel(b.windowFrom, b.windowTo, d.locale)}. Computed {formatWhen(b.computedAt, d.locale, d.timeZone)} ({runAge(b.computedAt, d.now).label.toLowerCase()}), {b.trigger === "schedule" ? "by the schedule" : "on request"}.
+              Window {windowLabel(b.windowFrom, b.windowTo, d.locale)}. Computed {formatWhen(b.computedAt, d.locale, d.timeZone)} ({runAge(b.computedAt, d.now, d.timeZone).label.toLowerCase()}), {b.trigger === "schedule" ? "by the schedule" : "on request"}.
               Saved as it was: recomputing with changed inputs adds a new balance and keeps this one.
             </>
           ) : (
