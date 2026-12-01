@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import type { ReviewRow } from "@/data/final-bill-review";
 import { formatWhen } from "@/lib/dates";
-import { bulkTargets, canAct, canIssue, RECOMMENDATION_HELP, RECOMMENDATION_TONES, REVIEW_REASON_LABELS, summarizeBulk, waitedDays, type BulkItem, type ReviewReason } from "@/lib/final-bill-review-view";
+import { bulkTargets, canAct, canIssue, RECOMMENDATION_HELP, RECOMMENDATION_TONES, REVIEW_REASON_LABELS, summarizeBulk, waitedLabel, type BulkItem, type ReviewReason } from "@/lib/final-bill-review-view";
 import { bulkDoneAction, issueFinalAction, issueStoredAction, skipFinalAction } from "./actions";
 
 interface Frame {
@@ -178,7 +178,7 @@ export function ReviewTable({ rows, frame }: { rows: ReviewRow[]; frame: Frame }
                         <Badge variant={r.pending.status === "pending" ? "warning" : "secondary"}>{r.pending.status === "pending" ? "Waiting" : r.pending.status === "skipped" ? "Skipped" : r.pending.status === "superseded" ? "Superseded" : "Issued"}</Badge>
                         <div className="text-xs text-muted-foreground">
                           {REVIEW_REASON_LABELS[r.pending.reason as ReviewReason] ?? r.pending.reason}
-                          {r.pending.status === "pending" ? `, ${waitedDays(r.pending.raisedAt, now)} days` : ""}
+                          {r.pending.status === "pending" ? `, ${waitedLabel(r.pending.raisedAt, now, frame.timeZone)}` : ""}
                         </div>
                       </div>
                     ) : (

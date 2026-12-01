@@ -1,4 +1,4 @@
-import { FINAL_BILL_RECOMMENDATIONS, isBulkIssuable, type FinalBillRecommendation } from "@flowless/shared-types";
+import { daysBetween, FINAL_BILL_RECOMMENDATIONS, isBulkIssuable, todayIn, type FinalBillRecommendation } from "@flowless/shared-types";
 import type { Tone } from "./billing-view";
 
 /*
@@ -115,9 +115,10 @@ export function summarizeBulk(items: readonly BulkItem[]): string {
   return parts.join(", ");
 }
 
-/** The days a pending item has waited, for the age column. */
-export function waitedDays(raisedAt: Date, now: Date): number {
-  return Math.max(0, Math.floor((now.getTime() - raisedAt.getTime()) / 86_400_000));
+/** How long a pending item has waited, in calendar days of the organization (NF-33), for the age column. */
+export function waitedLabel(raisedAt: Date, now: Date, timeZone: string): string {
+  const days = Math.max(0, daysBetween(todayIn(timeZone, raisedAt), todayIn(timeZone, now)));
+  return `${days} day${days === 1 ? "" : "s"}`;
 }
 
 /** The URL of the review for a period and filters (empty values leave a parameter out). */
