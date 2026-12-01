@@ -93,7 +93,7 @@ export async function getBill(ctx: CustomerCtx, id: string) {
   return bill;
 }
 
-/** The bill as structured, printable data (the web app renders it; a PDF is a later step). */
+/** The bill as structured, printable data (the web app renders it as a page and a PDF). */
 export async function printBill(ctx: CustomerCtx, id: string) {
   const bill = await getBill(ctx, id);
   const scopes = await scopesOf(ctx);
