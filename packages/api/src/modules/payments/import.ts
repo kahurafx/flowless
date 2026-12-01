@@ -11,6 +11,7 @@ import { assertInLegacyWindow, postPayment } from "../billing";
 import { originalByReference } from "./aliases";
 import { reversePaymentEvent } from "./reverse";
 import { eventById, latestTransition, lockPayment, moveTo } from "./store";
+import { organizationToday } from "../../kernel/regional";
 
 /*
  * Payment history import (Q-03 to Q-07, P-02, P-04). Not the live ingest path: no suspense queue, receipt, SMS,
@@ -23,7 +24,6 @@ import { eventById, latestTransition, lockPayment, moveTo } from "./store";
  */
 
 const message = (error: unknown) => (error instanceof TRPCError ? error.message : error instanceof Error ? error.message : String(error));
-const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 
 /** Legacy words for the channel; Flowless channel names are accepted as they are. */
 export const LEGACY_CHANNEL_WORDS: Readonly<Record<PaymentChannel, readonly string[]>> = {
@@ -72,7 +72,7 @@ export const paymentHistoryLoader = defineImportLoader({
     const paidAt = r.date("paid_at", { required: true });
     const amount = r.signedAmount("amount", { required: true });
     if (amount !== null && amount <= 0n) r.fail("amount", "A payment amount must be positive (a reversed payment is an adjustment)");
-    if (paidAt && paidAt > tomorrow()) r.fail("paid_at", "paid_at is in the future");
+    if (paidAt && paidAt > (await organizationToday(ctx.tx))) r.fail("paid_at", "paid_at is in the future");
     if (account && !(await ctx.exists("accounts", account))) r.fail("account_legacy_id", `Account "${account}" is not in this batch and was not imported before`);
     return r.done({ account_legacy_id: account, channel, reference, paid_at: paidAt, amount: amount?.toString() ?? null });
   },

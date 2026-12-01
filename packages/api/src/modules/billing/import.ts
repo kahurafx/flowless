@@ -24,7 +24,6 @@ import { organizationCurrency, todayOf } from "./usage";
  */
 
 const message = (error: unknown) => (error instanceof TRPCError ? error.message : error instanceof Error ? error.message : String(error));
-const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 const ROLLBACK_REASON = "Import rolled back";
 
 /* ---------- opening balances ---------- */
@@ -60,7 +59,7 @@ export const openingBalancesLoader = defineImportLoader({
     const openingDate = r.date("opening_date");
     const amount = r.signedAmount("opening_balance", { required: true });
     const closing = r.signedAmount("closing_balance");
-    if (cutover && cutover > tomorrow()) r.fail("cutover_date", "cutover_date is in the future");
+    if (cutover && cutover > (await todayOf(ctx.tx))) r.fail("cutover_date", "cutover_date is in the future");
     if (cutover && openingDate && openingDate > cutover) r.fail("opening_date", "opening_date is after the cutover date");
     if (account) {
       if (!(await ctx.exists("accounts", account))) r.fail("account_legacy_id", `Account "${account}" is not in this batch and was not imported before`);
@@ -283,7 +282,7 @@ export const invoiceHistoryLoader = defineImportLoader({
       if (CANCELLED_WORDS.includes(word)) r.fail("status", `status "${status}": a cancelled invoice has no effect on the balance; leave it out of the file`);
       else if (!ISSUED_WORDS.includes(word)) r.fail("status", `status "${status}" is not known; use ${ISSUED_WORDS.join(", ")}`);
     }
-    if (issue && issue > tomorrow()) r.fail("issue_date", "issue_date is in the future");
+    if (issue && issue > (await todayOf(ctx.tx))) r.fail("issue_date", "issue_date is in the future");
     if (issue && due && due < issue) r.fail("due_date", "due_date is before issue_date");
     if ((from === null) !== (to === null)) r.fail(from ? "period_to" : "period_from", "Give both period_from and period_to, or neither");
     if (from && to && to < from) r.fail("period_to", "period_to is before period_from");
@@ -468,7 +467,7 @@ export const adjustmentHistoryLoader = defineImportLoader({
     const stated = r.text("reason", { max: 500 });
     const narrative = r.text("description", { max: 500 });
     const reference = r.text("reference", { max: 100 });
-    if (date && date > tomorrow()) r.fail("adjustment_date", "adjustment_date is in the future");
+    if (date && date > (await todayOf(ctx.tx))) r.fail("adjustment_date", "adjustment_date is in the future");
     if (account && !(await ctx.exists("accounts", account))) r.fail("account_legacy_id", `Account "${account}" is not in this batch and was not imported before`);
     const reason = stated ?? narrative;
     const reasonSource: LegacyReasonSource = stated ? "stated" : narrative ? "inferred" : "unknown";

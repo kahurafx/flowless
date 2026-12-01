@@ -1,5 +1,5 @@
 import { meter, meterEvent, reading } from "@flowless/db/schema/metering";
-import { canMoveMeter, MAX_DIAL_DIGITS, MIN_DIAL_DIGITS, READING_PURPOSES, READING_QUALITIES, type MeterStatus } from "@flowless/shared-types";
+import { canMoveMeter, MAX_DIAL_DIGITS, MIN_DIAL_DIGITS, READING_PURPOSES, READING_QUALITIES, type MeterStatus, addDays, todayIn } from "@flowless/shared-types";
 import type { Transaction } from "@flowless/db";
 import { TRPCError } from "@trpc/server";
 import { and, eq, ne, sql } from "drizzle-orm";
@@ -14,6 +14,7 @@ import { readingsFor } from "./reads";
 import { recordReading, voidReading } from "./readings";
 import { changeMeterStatus, registerMeter } from "./register";
 import { appendStep, fingerprintOf, lockMeter } from "./steps";
+import { organizationTimeZone, organizationToday } from "../../kernel/regional";
 
 /*
  * Import loaders for meters and last readings (M-01, M-02, Q-03, Q-05, Q-07, Q-08). A meter row is the register entry
@@ -50,6 +51,13 @@ const acceptedWords = Object.entries(LEGACY_METER_WORDS).map(([s, w]) => `${w.jo
 
 /** A date at a time of day, but never later than now (a record cannot be dated in the future). */
 const at = (isoDate: string, time: string) => new Date(Math.min(new Date(`${isoDate}T${time}Z`).getTime(), Date.now()));
+
+/**
+ * The date a stored reading counts as: the organization's (NF-33), except that an imported one anchored at noon UTC
+ * carries the legacy file's date.
+ */
+const readingDay = (r: { readAt: Date; source: string }, timeZone: string) =>
+  r.source === "import" && r.readAt.toISOString().endsWith("T12:00:00.000Z") ? r.readAt.toISOString().slice(0, 10) : todayIn(timeZone, r.readAt);
 
 interface MeterMapped {
   serial: string;
@@ -107,7 +115,7 @@ export const metersLoader = defineImportLoader({
     const sp = r.text("service_point_legacy_id");
     const installedAt = r.date("installed_at");
     const removedAt = r.date("removed_at");
-    const today = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const today = await organizationToday(ctx.tx);
     if (installedAt && installedAt > today) r.fail("installed_at", "installed_at is in the future");
     if (removedAt && removedAt > today) r.fail("removed_at", "removed_at is in the future");
     if (installedAt && removedAt && removedAt < installedAt) r.fail("removed_at", "removed_at is before installed_at");
@@ -240,7 +248,7 @@ export const lastReadingsLoader = defineImportLoader({
       else value = Number(raw);
     }
     const readAt = r.date("read_at", { required: true });
-    if (readAt && readAt > new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)) r.fail("read_at", "read_at is in the future");
+    if (readAt && readAt > (await organizationToday(ctx.tx))) r.fail("read_at", "read_at is in the future");
     const quality = r.choice("quality", READING_QUALITIES, { fallback: "good" });
     const voided = r.yesNo("voided") ?? false;
     if (meterRef) {
@@ -269,7 +277,7 @@ export const lastReadingsLoader = defineImportLoader({
           const env: UserActionEnv = { ...ctx.env, tx: nested };
           if (!m.voided) {
             const [existing] = await readingsFor(nested, { meterId, validOnly: true, limit: 1 });
-            if (existing) throw new TRPCError({ code: "CONFLICT", message: `Meter "${m.meter}" already has a valid reading (${existing.value} on ${existing.readAt.toISOString().slice(0, 10)}); only one last reading per meter is imported` });
+            if (existing) throw new TRPCError({ code: "CONFLICT", message: `Meter "${m.meter}" already has a valid reading (${existing.value} on ${readingDay(existing, await organizationTimeZone(nested))}); only one last reading per meter is imported` });
           }
           const recorded = await recordReading(
             env,
@@ -336,7 +344,7 @@ export const readingHistoryLoader = defineImportLoader({
       else value = Number(raw);
     }
     const readAt = r.date("read_at", { required: true });
-    if (readAt && readAt > new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)) r.fail("read_at", "read_at is in the future");
+    if (readAt && readAt > (await organizationToday(ctx.tx))) r.fail("read_at", "read_at is in the future");
     const quality = r.choice("quality", READING_QUALITIES, { fallback: "good" });
     const purpose = r.choice("purpose", READING_PURPOSES, { fallback: "routine" });
     const voided = r.yesNo("voided") ?? false;
@@ -365,15 +373,18 @@ export const readingHistoryLoader = defineImportLoader({
           if (!meterId) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Meter "${m.meter}" has not been created` });
           const env: UserActionEnv = { ...ctx.env, tx: nested };
           // The same meter, day, value and voided state is already there (the last reading, an earlier run): skip it.
-          const sameDay = await readingsFor(nested, { meterId, from: new Date(`${m.readAt}T00:00:00Z`), to: new Date(`${m.readAt}T23:59:59.999Z`), validOnly: false });
-          const twin = sameDay.find((x) => x.value === m.value && (x.status === "voided") === m.voided && x.purpose === m.purpose);
+          const timeZone = await organizationTimeZone(nested);
+          // Two days either side cover every zone; `readingDay` says which of them are on the row's date.
+          const near = await readingsFor(nested, { meterId, from: new Date(`${addDays(m.readAt, -2)}T00:00:00Z`), to: new Date(`${addDays(m.readAt, 2)}T23:59:59.999Z`), validOnly: false });
+          const twin = near.find((x) => readingDay(x, timeZone) === m.readAt && x.value === m.value && (x.status === "voided") === m.voided && x.purpose === m.purpose);
           if (twin) return twin.id;
           if (!m.voided) {
             // A history reading can never become a second baseline: it must be older than the meter's trusted last reading.
             const [latest] = await readingsFor(nested, { meterId, validOnly: true, limit: 1 });
             if (!latest) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Meter "${m.meter}" has no last reading yet: import last_readings first so this history cannot become its baseline` });
-            if (m.readAt >= latest.readAt.toISOString().slice(0, 10)) {
-              throw new TRPCError({ code: "PRECONDITION_FAILED", message: `A reading dated ${m.readAt} is not older than the meter's last reading (${latest.value} on ${latest.readAt.toISOString().slice(0, 10)}); history before the baseline only` });
+            const latestDay = readingDay(latest, timeZone);
+            if (m.readAt >= latestDay) {
+              throw new TRPCError({ code: "PRECONDITION_FAILED", message: `A reading dated ${m.readAt} is not older than the meter's last reading (${latest.value} on ${latestDay}); history before the baseline only` });
             }
           }
           const recorded = await recordReading(env, { id: randomUUID(), meterId, value: m.value, readAt: at(m.readAt, "12:00:00"), quality: m.quality, note: HISTORY_NOTE, rolloverConfirmed: false }, { source: "import", purpose: m.purpose, legacy: { voided: m.voided } });

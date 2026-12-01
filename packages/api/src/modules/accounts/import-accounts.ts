@@ -12,6 +12,7 @@ import type { Viewer } from "./access";
 import { assertMembershipClass } from "./memberships";
 import { openAccount } from "./open-account";
 import { createServicePoint } from "./service-points";
+import { organizationToday } from "../../kernel/regional";
 
 /*
  * Import loaders for accounts and service points (C-02, C-03, C-12; Q-03, Q-05, Q-07). Accounts are opened through
@@ -113,7 +114,7 @@ export const accountsLoader = defineImportLoader({
     if (serviceRaw && !service) r.fail("service_status", `service_status "${serviceRaw}" is not a known status; use ${accepted(LEGACY_SERVICE_WORDS)}`);
     if (commercial && !serviceRaw) service = commercial === "ACTIVE" ? "CONNECTED" : "DISCONNECTED";
     if (commercial && service === "CONNECTED" && commercial !== "ACTIVE" && commercial !== "DORMANT") r.fail("service_status", `A ${commercial} account cannot have its service connected (only ACTIVE or DORMANT can)`);
-    if (openedDate && openedDate > new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)) r.fail("opened_date", "opened_date is in the future");
+    if (openedDate && openedDate > (await organizationToday(ctx.tx))) r.fail("opened_date", "opened_date is in the future");
 
     if (customer && !(await ctx.exists("customers", customer))) r.fail("customer_legacy_id", `Customer "${customer}" is not in this batch and was not imported before`);
     if (category && !(await ctx.exists("categories", category))) r.fail("category_legacy_id", `Category "${category}" is not in this batch and was not imported before`);
