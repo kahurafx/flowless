@@ -40,7 +40,7 @@ export async function listExceptions(): Promise<{
   const names = new Map(members.map((m) => [m.userId, m.user.name]));
   const asOf = new Date();
   const withAge = <T extends { raisedAt: Date }>(row: T) => {
-    const age = exceptionAge(row.raisedAt, asOf);
+    const age = exceptionAge(row.raisedAt, asOf, organization.settings.timeZone);
     return { ...row, ageDays: age.days, ageBucket: age.bucket };
   };
   const canRaise = canRaiseMeterCheck(organization.entitlements, access.permissions);
@@ -67,7 +67,7 @@ export async function listExceptions(): Promise<{
     ...demoExceptions
       .filter((e) => e.org === organization.code && e.status !== "resolved")
       .map(({ org: _org, raisedDaysAgo, ...e }) =>
-        withAge({ ...e, raisedAt: new Date(asOf.getTime() - raisedDaysAgo * DAY_MS - 3_600_000), occurrences: 1, retryable: false, demo: true, jobHref: null, about: subjectView(e.subject, viewer) }),
+        withAge({ ...e, raisedAt: new Date(asOf.getTime() - raisedDaysAgo * DAY_MS), occurrences: 1, retryable: false, demo: true, jobHref: null, about: subjectView(e.subject, viewer) }),
       ),
   ].sort((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime());
 
@@ -98,7 +98,7 @@ export async function getExceptionSummary() {
     names: new Map(members.map((m) => [m.userId, m.user.name])),
     viewerName: user.name,
     mine: mine.map((e) => {
-      const age = exceptionAge(e.raisedAt, aggregate.asOf);
+      const age = exceptionAge(e.raisedAt, aggregate.asOf, organization.settings.timeZone);
       return { id: e.id, title: e.title, type: e.type as ExceptionType, ageDays: age.days, ageBucket: age.bucket };
     }),
   };
@@ -106,14 +106,14 @@ export async function getExceptionSummary() {
 
 /** The viewer's oldest open items for the Overview (up to 6, from the scoped `exceptions.list`; demo rows never show). */
 export async function getMyOpenItems() {
-  const [{ user }] = await Promise.all([requirePermission("exceptions:read"), connection()]);
+  const [{ user, organization }] = await Promise.all([requirePermission("exceptions:read"), connection()]);
   const { api } = await getApi();
   const asOf = new Date();
   const mine = await api.exceptions.list({ ownerUserId: user.id, limit: 6 });
   return {
     viewerName: user.name,
     items: mine.map((e) => {
-      const age = exceptionAge(e.raisedAt, asOf);
+      const age = exceptionAge(e.raisedAt, asOf, organization.settings.timeZone);
       return { id: e.id, title: e.title, type: e.type as ExceptionType, ageDays: age.days, ageBucket: age.bucket };
     }),
   };

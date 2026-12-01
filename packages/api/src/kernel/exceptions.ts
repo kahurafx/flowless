@@ -87,16 +87,17 @@ export const exceptionsRouter = router({
 
   /**
    * Counts for the summary page (X-02, NF-24), within the member's scope (K-03): open and
-   * in-progress exceptions grouped by type, source, status, owner and age bucket (age from
-   * `raisedAt` at request time, the default thresholds as the grid uses), plus raised and
-   * resolved per day (the organization's dates, NF-33) for the last 30 days. Counts only,
-   * no titles or details.
+   * in-progress exceptions grouped by type, source, status, owner and age bucket (age is the
+   * organization's calendar days since `raisedAt`, as `exceptionAge` counts them, with the
+   * default thresholds the grid uses), plus raised and resolved per day (the organization's
+   * dates, NF-33) for the last 30 days. Counts only, no titles or details.
    */
   summary: permittedProcedure("exceptions:read").query(async ({ ctx }) => {
     const scope = inScope(await ctx.scope());
     const asOf = new Date();
     const asOfSql = sql`${asOf.toISOString()}::timestamptz`;
-    const ageDays = sql`floor(extract(epoch from (${asOfSql} - ${exception.raisedAt})) / 86400)`;
+    const timeZone = await organizationTimeZone(ctx.tx);
+    const ageDays = sql`((${asOfSql} at time zone ${timeZone})::date - (${exception.raisedAt} at time zone ${timeZone})::date)`;
     const bucket = sql<AgeBucket>`case when ${ageDays} >= ${DEFAULT_AGE_THRESHOLDS.overdueAfterDays} then 'overdue' when ${ageDays} >= ${DEFAULT_AGE_THRESHOLDS.ageingAfterDays} then 'ageing' else 'fresh' end`;
     const open = await ctx.tx
       .select({
@@ -112,7 +113,6 @@ export const exceptionsRouter = router({
       // By position: the bucket expression carries bind parameters, which Postgres will not match twice.
       .groupBy(sql`1, 2, 3, 4, 5`);
 
-    const timeZone = await organizationTimeZone(ctx.tx);
     const firstDay = addDays(todayIn(timeZone, asOf), 1 - SUMMARY_DAYS);
     const start = startOfDayIn(firstDay, timeZone);
     const dayOf = (column: AnyPgColumn) => sql<string>`to_char(${column} at time zone ${timeZone}, 'YYYY-MM-DD')`;

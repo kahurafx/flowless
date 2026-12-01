@@ -49,7 +49,7 @@ export function ApplicationStageBadge({ stage }: { stage: ApplicationStage }) {
 
 const age: Record<AgeBucket, Tone> = { fresh: "success", ageing: "warning", overdue: "destructive" };
 
-/** Exception age, derived at read time (NF-24). */
+/** Exception age in the organization's calendar days, derived at read time (`exceptionAge`; NF-24, NF-33). */
 export function AgeBadge({ days, bucket }: { days: number; bucket: AgeBucket }) {
   return (
     <Badge variant={age[bucket]} className="tabular">

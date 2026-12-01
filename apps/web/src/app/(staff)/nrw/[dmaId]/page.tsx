@@ -298,7 +298,7 @@ function Exceptions({ d }: { d: DmaPage }) {
       ) : (
         <ul className="grid gap-2">
           {d.exceptions.map((e) => {
-            const age = exceptionAge(e.raisedAt, d.now);
+            const age = exceptionAge(e.raisedAt, d.now, d.timeZone);
             return (
               <li key={e.id} className="flex flex-wrap items-start justify-between gap-2 rounded-xl border bg-card p-4">
                 <div className="min-w-0">

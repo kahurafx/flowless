@@ -35,14 +35,22 @@ describe("buildStatement", () => {
   });
 });
 
+// NF-24, NF-33: ages are the organization's calendar days, not elapsed 24-hour periods.
 describe("exceptionAge", () => {
-  const raised = new Date("2026-11-01T08:00:00Z");
   it.each([
-    ["2026-11-01T20:00:00Z", 0, "fresh"],
-    ["2026-11-03T08:00:00Z", 2, "ageing"],
-    ["2026-11-08T08:00:00Z", 7, "overdue"],
-  ] as const)("at %s is %i days, %s", (now, days, bucket) => {
-    expect(exceptionAge(raised, new Date(now))).toEqual({ days, bucket });
+    // 23:30 on 30 November in Nairobi, read at 00:30 on 1 December.
+    ["2026-11-30T20:30:00Z", "2026-11-30T21:30:00Z", 1, "fresh"],
+    // 00:30 to 23:00 on 1 December: 22.5 hours, the same day.
+    ["2026-11-30T21:30:00Z", "2026-12-01T20:00:00Z", 0, "fresh"],
+    // 25 hours across two midnights.
+    ["2026-11-30T20:30:00Z", "2026-12-01T21:30:00Z", 2, "ageing"],
+    ["2026-11-01T20:30:00Z", "2026-11-07T21:30:00Z", 7, "overdue"],
+  ] as const)("raised %s, at %s is %i days, %s", (raised, now, days, bucket) => {
+    expect(exceptionAge(new Date(raised), new Date(now), "Africa/Nairobi")).toEqual({ days, bucket });
+  });
+
+  it("counts on the zone it is given", () => {
+    expect(exceptionAge(new Date("2026-11-30T20:30:00Z"), new Date("2026-11-30T21:30:00Z"), "UTC").days).toBe(0);
   });
 });
 

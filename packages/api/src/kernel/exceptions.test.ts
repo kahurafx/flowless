@@ -242,6 +242,14 @@ describe("exception queue", () => {
     expect((await as(owner).exceptions.list()).some((e) => e.title === "B's own")).toBe(false);
   });
 
+  // 23:30 on 30 November to 00:30 on 1 December in Nairobi (the default zone): a day old, an hour later.
+  it("the report ages a resolved exception by the organization's dates (NF-24, NF-33)", async () => {
+    const { id } = await raise(tenants.a.id);
+    await t.admin.execute(sql`update kernel.exception set status = 'resolved', raised_at = '2026-11-30T20:30Z', resolved_at = '2026-11-30T21:30Z' where id = ${id}`);
+    const report = await as(owner).reports.run({ key: "kernel.exceptions", params: { groupBy: ["age"], measures: ["oldestDays"] } });
+    expect(report.rows).toEqual([{ age: "1-7 days", oldestDays: 1 }]);
+  });
+
   // The summary page's aggregate (X-02, NF-24): same permission and scope as the list, counts only.
   it("summary counts by type, owner and age, per day, within scope, and never across tenants", async () => {
     const technician = await addMember(t, tenants.a.id, "technician");

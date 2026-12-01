@@ -1,14 +1,15 @@
 import { EXCEPTION_STATUSES } from "@flowless/shared-types";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { defineAggregateReport, enumFilter, inIds, textFilter } from "./report-builder";
+import { defineAggregateReport, enumFilter, inIds, localDate, textFilter } from "./report-builder";
 
 /**
  * Exceptions by type, status, owner and age (X-01, X-02): the queue as a report, from the
- * kernel table (age is derived from `raised_at`, never stored). Limited members see the
- * exceptions placed in their areas and routes, the same rule as the queue (K-03).
+ * kernel table (age is derived from `raised_at`, never stored: the organization's calendar
+ * days to today, or to the day it was resolved, NF-33). Limited members see the exceptions
+ * placed in their areas and routes, the same rule as the queue (K-03).
  */
-const ageOf = sql`extract(epoch from (coalesce(e.resolved_at, now()) - e.raised_at)) / 86400`;
+const ageOf = sql`(${localDate(sql`coalesce(e.resolved_at, now())`)} - ${localDate(sql`e.raised_at`)})`;
 
 export const exceptionsReport = defineAggregateReport({
   key: "kernel.exceptions",
@@ -27,7 +28,7 @@ export const exceptionsReport = defineAggregateReport({
   ],
   measures: [
     { key: "exceptions", label: "Exceptions", type: "integer", expr: sql`count(*)::int` },
-    { key: "oldestDays", label: "Oldest (days)", type: "integer", expr: sql`coalesce(floor(max(${ageOf})), 0)::int` },
+    { key: "oldestDays", label: "Oldest (days)", type: "integer", expr: sql`coalesce(max(${ageOf}), 0)::int` },
   ],
   defaultGroupBy: ["type", "status"],
   filters: [

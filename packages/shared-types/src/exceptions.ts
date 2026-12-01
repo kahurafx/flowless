@@ -1,3 +1,4 @@
+import { daysBetween, todayIn } from "./dating";
 import type { ModuleKey } from "./modules";
 
 /**
@@ -98,15 +99,18 @@ export interface AgeThresholds {
 
 export const DEFAULT_AGE_THRESHOLDS: AgeThresholds = { ageingAfterDays: 2, overdueAfterDays: 7 };
 
-const DAY_MS = 86_400_000;
-
-/** Age is derived from `raisedAt` at read time, never stored. */
+/**
+ * Age is derived from `raisedAt` at read time, never stored. It counts calendar days in the organization's
+ * time zone (NF-33): 0 is raised today, 1 yesterday, however many hours have passed. `exceptions.summary`
+ * and the exception report count the same way in SQL.
+ */
 export function exceptionAge(
   raisedAt: Date,
   now: Date,
+  timeZone: string,
   thresholds: AgeThresholds = DEFAULT_AGE_THRESHOLDS,
 ): { days: number; bucket: AgeBucket } {
-  const days = Math.max(0, Math.floor((now.getTime() - raisedAt.getTime()) / DAY_MS));
+  const days = Math.max(0, daysBetween(todayIn(timeZone, raisedAt), todayIn(timeZone, now)));
   const bucket: AgeBucket =
     days >= thresholds.overdueAfterDays ? "overdue" : days >= thresholds.ageingAfterDays ? "ageing" : "fresh";
   return { days, bucket };
