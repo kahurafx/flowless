@@ -8,7 +8,7 @@ import { formatWhen } from "@/lib/dates";
 import { PAYMENT_CHANNEL_LABELS } from "@/lib/payments-view";
 import { errorCode } from "@/lib/portal/errors";
 import { uuidParam } from "@/lib/portal/view";
-import { formatMoney } from "@flowless/shared-types";
+import { formatMoney, todayIn } from "@flowless/shared-types";
 import { billPdf, receiptPdf, statementPdf, type PdfContext } from "./documents";
 import { errorResponse, notFoundResponse, pdfResponse } from "./respond";
 
@@ -19,14 +19,14 @@ import { errorResponse, notFoundResponse, pdfResponse } from "./respond";
 
 type Api = Awaited<ReturnType<typeof getApi>>["api"];
 
-async function answer(work: (api: Api, context: PdfContext) => Promise<Response>): Promise<Response> {
+async function answer(work: (api: Api, context: PdfContext, timeZone: string) => Promise<Response>): Promise<Response> {
   await connection();
   // Redirects to sign-in when there is no staff session.
   const { api } = await getApi();
   try {
     const { organization } = await getSession();
     const { locale, timeZone } = organization.settings;
-    return await work(api, {
+    const context: PdfContext = {
       lang: "en",
       sender: { name: organization.name },
       format: {
@@ -34,7 +34,8 @@ async function answer(work: (api: Api, context: PdfContext) => Promise<Response>
         day: (value) => formatDay(value, locale),
         moment: (value) => formatWhen(value, locale, timeZone),
       },
-    });
+    };
+    return await work(api, context, timeZone);
   } catch (error) {
     unstable_rethrow(error);
     return errorResponse(error);
@@ -93,14 +94,28 @@ export function staffStatementPdf(request: Request, number: string): Promise<Res
   });
 }
 
+/**
+ * Who held the account on the day (C-10), by name; the first holder also owns what is dated before them. No name
+ * where the member may not read it, rather than the present holder's.
+ */
+async function holderNameOn(api: Api, account: { id: string; currentName: string | null }, day: string): Promise<string | null> {
+  const holders = await visible(api.accounts.holders.list({ accountId: account.id }));
+  if (!holders) return null;
+  const holder = holders.findLast((h) => h.validFrom <= day) ?? holders[0];
+  // The last period is the present holder's, whose name the payment already carries.
+  if (!holder || holder.customerId === holders.at(-1)!.customerId) return account.currentName;
+  return (await visible(api.accounts.customers.get({ id: holder.customerId })))?.name ?? null;
+}
+
 /** A payment's receipt (P-10). A payment without one has no receipt PDF. */
 export function staffReceiptPdf(request: Request, paymentEventId: string): Promise<Response> {
-  return answer(async (api, context) => {
+  return answer(async (api, context, timeZone) => {
     if (!uuidParam(paymentEventId)) return notFoundResponse();
     const { payment, receipt } = await api.payments.get({ paymentEventId });
     if (!receipt) return notFoundResponse();
+    const customerName = payment.accountId ? await holderNameOn(api, { id: payment.accountId, currentName: payment.customerName }, todayIn(timeZone, payment.occurredAt)) : null;
     const model = receiptPdf(context, {
-      customerName: payment.customerName,
+      customerName,
       accountNumber: payment.accountNumber,
       number: receipt.number,
       issuedAt: receipt.issuedAt,
