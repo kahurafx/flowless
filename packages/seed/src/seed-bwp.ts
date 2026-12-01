@@ -12,6 +12,7 @@ import { fromMinor } from "./bwp/balances";
 import { assertHistoryPrerequisites, seedBwpHistory } from "./bwp/history";
 import { BWP_GRANTS, grantBwpPermissions, scopeBwpStaff } from "./bwp/staff";
 import { assertUatPrerequisites, seedBwpUat } from "./bwp/uat";
+import { pausePhotoRule } from "./photo-rule";
 
 const authUrl = process.env.DATABASE_AUTH_URL;
 const appUrl = process.env.DATABASE_URL;
@@ -47,6 +48,8 @@ async function signIn(who: { email: string } | { username: string }) {
   return { headers, caller, api: createCaller({ db: database.db, session: caller }) };
 }
 
+// Switches the reading photo rule back on, also when a step below fails.
+let restorePhotoRule = async () => {};
 try {
   // Onboarding publishes organization.created; deliver it (the worker would) so the settings exist.
   await drain();
@@ -86,6 +89,9 @@ try {
     drain,
   };
 
+  // The history and scenario readings of the steps below carry no photo.
+  restorePhotoRule = await pausePhotoRule(owner.api);
+
   // Step 2: extra permissions (K-03).
   await grantBwpPermissions(ctx);
 
@@ -103,6 +109,7 @@ try {
 
   // Let whatever the steps published settle, as the worker would.
   await drain();
+  await restorePhotoRule();
 
   console.log("%s (code %s), password %s", org.name, org.code, DEV_PASSWORD);
   console.log("  %s (owner)", org.owner.email);
@@ -119,6 +126,8 @@ try {
   console.log("  %d account numbers repaired, renumbered or left out: %s", imported.changes, imported.reportPath);
   for (const line of [...history, ...uat]) console.log(line);
 } finally {
+  // Before signing out: the setting is saved as the owner.
+  await restorePhotoRule().catch((error: unknown) => console.warn("The reading photo rule could not be switched back on (Metering settings)", error));
   // Sign out, so a run leaves no sessions behind. The sign-ins stay in the audit log.
   for (const headers of sessions) await identity.auth.api.signOut({ headers }).catch((error: unknown) => console.warn("Sign-out failed", error));
   await identity.close();

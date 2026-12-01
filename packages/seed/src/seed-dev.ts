@@ -15,6 +15,7 @@ import { seedPortalData } from "./seed-portal";
 import { seedStaffNotices } from "./seed-staff-notices";
 import { seedMigrationData } from "./seed-migration";
 import { seedPaymentsData } from "./seed-payments";
+import { pausePhotoRule } from "./photo-rule";
 import { seedJobs, seedRuiruNetwork } from "./seed-network";
 
 const authUrl = process.env.DATABASE_AUTH_URL;
@@ -102,6 +103,8 @@ async function signIn(code: string, who: { email: string } | { username: string 
   if (!caller?.member) throw new Error(`Could not sign in as ${"email" in who ? who.email : who.username}`);
   return { headers, caller };
 }
+// Switches the reading photo rule back on (photo-rule.ts), also when a step below fails.
+let restorePhotoRule = async () => {};
 try {
   // Onboarding publishes organization.created; deliver it now (the worker would) so new
   // organizations get their settings before the API is used.
@@ -129,6 +132,9 @@ try {
       await setEntitlements(database.db, organizationId, plan.modules, { label: "Flowless", reason: "Dev seed: re-license so Tariffs adds its defaults" });
       await drainOutbox(database.db, consumers);
     }
+
+    // Only MAJISAFI is given readings.
+    if (org.code === "majisafi") restorePhotoRule = await pausePhotoRule(api);
 
     const areas = new Map((await api.hierarchy.areas({ includeArchived: true })).map((a) => [a.code, a.id]));
     for (const a of plan.areas) {
@@ -262,6 +268,7 @@ try {
     }
     // Let whatever the seed published (approvals, status changes) settle, as the worker would.
     await drainOutbox(database.db, consumers);
+    await restorePhotoRule();
   }
 
   console.log("Dev sign-in (password: %s):", DEV_PASSWORD);
@@ -276,6 +283,7 @@ try {
     console.log(`    modules: ${KERNEL[org.code]?.modules.join(", ")}`);
   }
 } finally {
+  await restorePhotoRule().catch((error: unknown) => console.warn("The reading photo rule could not be switched back on (Metering settings)", error));
   await identity.close();
   await admin?.close();
   await database.close();
