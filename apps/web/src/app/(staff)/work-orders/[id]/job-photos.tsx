@@ -1,16 +1,14 @@
 "use client";
 
-import { FILE_MIME_TYPES, type FileMimeType } from "@flowless/shared-types";
 import { CameraIcon, FileTextIcon, Trash2Icon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { JobFile } from "@/data/work-orders";
 import { formatWhen } from "@/lib/dates";
+import { isFileMime, uploadFile } from "@/lib/photo-upload";
 import { formatPosition } from "@/lib/position-format";
 import { announceFile, confirmFile, removeFile } from "../actions";
-
-const isMime = (type: string): type is FileMimeType => type !== "text/csv" && (FILE_MIME_TYPES as readonly string[]).includes(type);
 
 /** The device position for a photo, if it is already allowed; never prompts on its own. */
 function currentPosition(): Promise<{ latitude: number; longitude: number } | undefined> {
@@ -51,38 +49,22 @@ export function JobPhotos({
     setBusy(true);
     try {
       for (const file of Array.from(list)) {
-        if (!isMime(file.type)) {
+        const mimeType = file.type;
+        if (!isFileMime(mimeType)) {
           toast.error(`${file.name}: only JPEG, PNG, WebP, HEIC and PDF files can be added`);
           continue;
         }
         const id = crypto.randomUUID();
-        const announced = await announceFile({
-          id,
-          workOrderId,
-          fileName: file.name,
-          mimeType: file.type,
-          sizeBytes: file.size,
-          position: await currentPosition(),
-          capturedAt: new Date(file.lastModified).toISOString(),
+        const position = await currentPosition();
+        const sent = await uploadFile(file, {
+          announce: () => announceFile({ id, workOrderId, fileName: file.name, mimeType, sizeBytes: file.size, position, capturedAt: new Date(file.lastModified).toISOString() }),
+          confirm: () => confirmFile(id),
         });
-        if (announced.error !== null) {
-          toast.error(`${file.name}: ${announced.error}`);
-          continue;
-        }
-        const target = announced.data.upload;
-        if (!target || !/^https?:/.test(target.url)) {
-          toast.error("File storage isn't set up for this environment, so uploads can't be saved.");
+        if (sent.ok) toast.success(`${file.name} added`);
+        else if (sent.storageUnavailable) {
+          toast.error(sent.message);
           break;
-        }
-        const put = await fetch(target.url, { method: "PUT", headers: target.headers, body: file }).catch(() => null);
-        if (!put?.ok) {
-          toast.error(`${file.name}: the upload didn't finish. Try again.`);
-          continue;
-        }
-        const confirmed = await confirmFile(id);
-        if (confirmed.error !== null) toast.error(`${file.name}: ${confirmed.error}`);
-        else if (confirmed.data.problem) toast.error(confirmed.data.problem);
-        else toast.success(`${file.name} added`);
+        } else toast.error(`${file.name}: ${sent.message}`);
       }
     } finally {
       setBusy(false);
