@@ -100,6 +100,8 @@ export default function MeterChange() {
             </Notice>
           )}
 
+          <AttachmentPicker title="Old meter photo" items={files} onChange={setFiles} required={photoRequired ? 1 : 0} hint="Photograph the old meter's final dial." />
+
           <View style={{ gap: 8 }}>
             <Text v="small" bold>
               New meter
@@ -137,8 +139,6 @@ export default function MeterChange() {
               </>
             )}
           </View>
-
-          <AttachmentPicker title="Old meter photo" items={files} onChange={setFiles} required={photoRequired ? 1 : 0} hint="Photograph the old meter's final dial." />
 
           <Field label="New meter first reading" value={initialText} onChangeText={setInitialText} keyboardType="number-pad" error={check.initialError} />
           <AttachmentPicker title="New meter photo" items={initialFiles} onChange={setInitialFiles} required={photoRequired ? 1 : 0} hint="Photograph the new meter's first dial." />
