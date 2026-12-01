@@ -1,3 +1,4 @@
+import { visibleOpenExceptionId } from "../../kernel/exception-store";
 import { READING_STATUSES, workLevel } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { sql } from "drizzle-orm";
@@ -15,7 +16,7 @@ import { handoversInputSchema, linkClosingInputSchema, linkClosingReading, listH
 import { attemptInputSchema, attemptsFor, attemptsInputSchema, outcomeMapping, recordAttempt } from "./outcomes";
 import { consecutiveEstimates, consecutiveMisses } from "./policy";
 import { installationsInputSchema, installInputSchema, installMeter, listInstallations, removeInputSchema, removeMeter, replaceInputSchema, replaceMeter } from "./installations";
-import { readingPhoto, readingPhotoRequired } from "./photo-rule";
+import { missingPhotoKey, readingPhoto, readingPhotoRequired } from "./photo-rule";
 import { meteringProcedures as p } from "./procedures";
 import { latestActualReading, queryReadings, readingById } from "./reads";
 import {
@@ -112,7 +113,9 @@ export const meteringRouter = router({
       const found = await readingById(ctx.tx, input.readingId);
       if (!found) throw new TRPCError({ code: "NOT_FOUND", message: "Reading not found" });
       await assertVisible(ctx.tx, ctx.viewer, found.accountId);
-      return readingPhoto(ctx.tx, found.id, ctx.storage);
+      const photo = await readingPhoto(ctx.tx, found.id, ctx.storage);
+      const missingPhotoExceptionId = ctx.permissions.has("exceptions:read") ? await visibleOpenExceptionId(ctx.tx, await ctx.scope(), missingPhotoKey(found.id)) : null;
+      return { ...photo, missingPhotoExceptionId };
     }),
     /** Whether a reading needs a photo (`metering.photos`), for whoever captures readings; a field device keeps it for offline use. */
     photoRule: p.capture.query(async ({ ctx }) => ({ required: await readingPhotoRequired(ctx.tx) })),

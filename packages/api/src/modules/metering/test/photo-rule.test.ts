@@ -1,9 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { withTenant } from "@flowless/db";
+import { runJobs } from "../../../kernel/jobs";
 import { createMemoryStorage } from "../../../kernel/storage";
+import { jobs } from "../../../wiring";
 import { createCaller } from "../../../root";
-import { sessionOf, type Member } from "../../../test-support";
+import { addMember, sessionOf, type Member } from "../../../test-support";
+import { recordReading } from "../readings";
+import { meteringPhotosSchema } from "../settings";
+import { systemEnv } from "../../../kernel/action-env";
 import { ago, expectCode, setupMeteringEnv, type MeteringEnv } from "./test-support";
 
 /*
@@ -31,6 +37,28 @@ const open = async (readingId: string) => (await items(readingId)).filter((i) =>
 
 const record = (meterId: string, value: number, extra: Record<string, unknown> = {}) =>
   env.technician().metering.readings.record({ id: randomUUID(), meterId, value, readAt: ago(10), source: "technician", ...extra });
+
+const checkOf = (readingId: string) =>
+  env.t.admin.execute<{ status: string; run_at: string; result: unknown }>(sql`select status, run_at, result from kernel.job where type = 'metering.check_reading_photo' and idempotency_key = ${`reading-photo:${readingId}`}`);
+/** Brings the waiting checks of these readings due and runs the worker's pass. */
+async function runChecks(...readingIds: string[]) {
+  for (const id of readingIds) await env.t.admin.execute(sql`update kernel.job set run_at = now() - interval '1 second' where idempotency_key = ${`reading-photo:${id}`} and status = 'queued'`);
+  for (;;) if ((await runJobs(env.t.app, jobs, { batch: 50 })).claimed === 0) return;
+}
+const title = async (readingId: string) => (await env.t.admin.execute<{ title: string }>(sql`select title from kernel.exception where dedupe_key = ${`reading-photo:${readingId}`}`))[0]?.title;
+/** A reading naming a photo that is not up yet. */
+async function waiting(value = 130) {
+  const a = await env.installedMeter(100);
+  const fileId = randomUUID();
+  const { reading } = await record(a.meter.id, value, { photoFileId: fileId });
+  return { ...a, reading, fileId };
+}
+async function upload(subjectKind: string, subjectId: string, fileId: string, who: Member = env.members.technician) {
+  const caller = withFiles(who);
+  const { upload: target } = await caller.files.announce({ id: fileId, subjectKind, subjectId, fileName: "dial.jpg", mimeType: "image/jpeg", sizeBytes: 500 });
+  memory.put(target!.url.replace("memory://", ""), 500);
+  await caller.files.confirm({ id: fileId });
+}
 
 async function setRequired(required: boolean) {
   const found = (await env.admin.config.list()).find((s) => s.key === "metering.photos")!;
@@ -140,7 +168,7 @@ describe("corrections", () => {
     const one = await env.supervisor().metering.readings.correct({ readingId: first.reading.id, value: 131, source: "office", reason: "Typo" });
     const two = await env.supervisor().metering.readings.correct({ readingId: one.reading.id, value: 132, source: "office", reason: "Typo again" });
     expect([await items(one.reading.id), await items(two.reading.id)]).toEqual([[], []]);
-    expect(await env.supervisor().metering.readings.photo({ readingId: two.reading.id })).toEqual({ status: "pending", fileId: first.reading.photoFileId, inheritedFromReadingId: first.reading.id });
+    expect(await env.supervisor().metering.readings.photo({ readingId: two.reading.id })).toEqual({ status: "pending", fileId: first.reading.photoFileId, inheritedFromReadingId: first.reading.id, missingPhotoExceptionId: null });
   });
 });
 
@@ -171,12 +199,12 @@ describe("readings.photo", () => {
   it("says none, not uploaded yet, or gives a short-lived link, only to those who may see the reading", async () => {
     const a = await env.installedMeter(100);
     const none = await record(a.meter.id, 110);
-    expect(await env.technician().metering.readings.photo({ readingId: none.reading.id })).toEqual({ status: "none" });
+    expect(await env.technician().metering.readings.photo({ readingId: none.reading.id })).toEqual({ status: "none", missingPhotoExceptionId: null });
 
     const fileId = randomUUID();
     const tech = withFiles(env.members.technician);
     const { reading } = await tech.metering.readings.record({ id: randomUUID(), meterId: a.meter.id, value: 120, readAt: ago(8), source: "technician", photoFileId: fileId });
-    const pending = { status: "pending", fileId, inheritedFromReadingId: null };
+    const pending = { status: "pending", fileId, inheritedFromReadingId: null, missingPhotoExceptionId: null };
     expect(await tech.metering.readings.photo({ readingId: reading.id })).toEqual(pending);
     const { upload } = await tech.files.announce({ id: fileId, subjectKind: "reading", subjectId: reading.id, fileName: "dial.jpg", mimeType: "image/jpeg", sizeBytes: 900 });
     expect(await tech.metering.readings.photo({ readingId: reading.id })).toEqual(pending);
@@ -186,7 +214,10 @@ describe("readings.photo", () => {
 
     // Another reading naming the same file does not get a link to it.
     const borrowed = await record(a.meter.id, 125, { readAt: ago(7), photoFileId: fileId });
-    expect(await tech.metering.readings.photo({ readingId: borrowed.reading.id })).toEqual({ status: "none" });
+    expect(await env.supervisor().metering.readings.photo({ readingId: borrowed.reading.id })).toEqual({ status: "none", missingPhotoExceptionId: expect.any(String) });
+    // Nor does it count as a photo: the borrowing reading is queued at once.
+    expect(await open(borrowed.reading.id)).toHaveLength(1);
+    expect(await checkOf(borrowed.reading.id)).toEqual([]);
 
     await expectCode(env.cashier().metering.readings.photo({ readingId: reading.id }), "FORBIDDEN");
     await expectCode(env.limited().metering.readings.photo({ readingId: reading.id }), "NOT_FOUND");
@@ -203,5 +234,157 @@ describe("readings.photo", () => {
     memory.put(upload!.url.replace("memory://", ""), 700);
     await tech.files.confirm({ id: fileId });
     expect(await tech.metering.readings.photo({ readingId: visit.reading!.id })).toMatchObject({ status: "uploaded", fileId });
+  });
+});
+
+describe("a photo that never arrives", () => {
+  it("is waited for as long as the grace period says; stored settings without one read as 72 hours", async () => {
+    expect(meteringPhotosSchema.parse({ required: false })).toEqual({ required: false, graceHours: 72 });
+    const before = Date.now();
+    const w = await waiting();
+    expect(await items(w.reading.id)).toEqual([]);
+    const [job] = await checkOf(w.reading.id);
+    expect(job!.status).toBe("queued");
+    expect(Math.abs(new Date(job!.run_at).getTime() - before - 72 * 3_600_000)).toBeLessThan(60_000);
+    // Not due yet: the worker leaves it alone.
+    await runJobs(env.t.app, jobs, { batch: 50 });
+    expect(await items(w.reading.id)).toEqual([]);
+
+    const found = (await env.admin.config.list()).find((s) => s.key === "metering.photos")!;
+    await env.admin.config.set({ key: "metering.photos", value: { required: true, graceHours: 5 }, expectedVersion: found.latestVersion });
+    const start = Date.now();
+    const short = await waiting();
+    expect(Math.abs(new Date((await checkOf(short.reading.id))[0]!.run_at).getTime() - start - 5 * 3_600_000)).toBeLessThan(60_000);
+    await setRequired(true);
+  });
+
+  it("queues the reading when the check runs, once, and a late upload closes it", async () => {
+    const w = await waiting();
+    await runChecks(w.reading.id);
+    expect(await open(w.reading.id)).toMatchObject([{ owner_user_id: env.members.technician.userId, occurrences: 1, route_id: env.routes.route.id }]);
+    expect(await title(w.reading.id)).toMatch(/never arrived/);
+    await runChecks(w.reading.id);
+    expect(await items(w.reading.id)).toMatchObject([{ occurrences: 1 }]);
+    await upload("reading", w.reading.id, w.fileId);
+    expect(await items(w.reading.id)).toMatchObject([{ status: "resolved" }]);
+    expect(await env.technician().metering.readings.get({ readingId: w.reading.id })).toMatchObject({ cleared: true });
+  });
+
+  it("raises for an announced file whose bytes never came, and nothing when the photo is up in time", async () => {
+    const pending = await waiting();
+    await withFiles(env.members.technician).files.announce({ id: pending.fileId, subjectKind: "reading", subjectId: pending.reading.id, fileName: "d.jpg", mimeType: "image/jpeg", sizeBytes: 5 });
+    const onTime = await waiting();
+    await upload("reading", onTime.reading.id, onTime.fileId);
+    expect((await checkOf(onTime.reading.id))[0]).toMatchObject({ status: "done" });
+    await runChecks(pending.reading.id, onTime.reading.id);
+    expect(await open(pending.reading.id)).toHaveLength(1);
+    expect(await items(onTime.reading.id)).toEqual([]);
+  });
+
+  it("does not count a file that turns up under something else", async () => {
+    const w = await waiting();
+    const other = await record(w.meter.id, 140, { readAt: ago(5), photoFileId: randomUUID() });
+    await upload("reading", other.reading.id, w.fileId);
+    await runChecks(w.reading.id);
+    expect(await open(w.reading.id)).toHaveLength(1);
+    expect(await title(w.reading.id)).toMatch(/No photo/);
+    expect(await env.technician().metering.readings.photo({ readingId: w.reading.id })).toMatchObject({ status: "none" });
+  });
+
+  it("closes the item when the photo arrives under the visit", async () => {
+    const a = await env.installedMeter(100);
+    const fileId = randomUUID();
+    const attemptId = randomUUID();
+    const visit = await env.technician().metering.attempts.record({ id: attemptId, servicePointId: a.servicePointId, outcome: "read_ok", attemptedAt: ago(4), reading: { value: 130 }, photoFileId: fileId });
+    await runChecks(visit.reading!.id);
+    expect(await open(visit.reading!.id)).toHaveLength(1);
+    await upload("reading_attempt", attemptId, fileId);
+    expect(await open(visit.reading!.id)).toEqual([]);
+  });
+
+  it("asks nothing when the rule is off at the time of the check", async () => {
+    const w = await waiting();
+    await setRequired(false);
+    await runChecks(w.reading.id);
+    expect(await items(w.reading.id)).toEqual([]);
+    await setRequired(true);
+  });
+
+  it("is judged by the rule when the check runs, so a reading recorded while it was off is still checked", async () => {
+    await setRequired(false);
+    const w = await waiting();
+    await setRequired(true);
+    await runChecks(w.reading.id);
+    expect(await open(w.reading.id)).toHaveLength(1);
+  });
+
+  it("drops the check once the reading was reviewed: approved, voided or corrected", async () => {
+    const approved = await waiting();
+    expect((await env.supervisor().metering.readings.approve({ readingId: approved.reading.id, reason: "Seen" })).replayed).toBe(true);
+    const audit = () => env.t.admin.execute<{ n: string }>(sql`select count(*) n from kernel.audit_log where action = 'metering.reading_photo_accept' and subject_id = ${approved.reading.id}`);
+    await env.supervisor().metering.readings.approve({ readingId: approved.reading.id, reason: "Again" });
+    expect(Number((await audit())[0]!.n)).toBe(1);
+    const flagged = await waiting(90);
+    await env.supervisor().metering.readings.approve({ readingId: flagged.reading.id, reason: "Seen" });
+    const voided = await waiting();
+    await env.supervisor().metering.readings.void({ readingId: voided.reading.id, reason: "Wrong meter" });
+    const ids = [approved, flagged, voided].map((w) => w.reading.id);
+    for (const id of ids) expect((await checkOf(id))[0]).toMatchObject({ status: "done" });
+    await runChecks(...ids);
+    for (const id of ids) expect(await items(id)).toEqual([]);
+  });
+
+  it("moves with a correction that inherits the photo, and a late upload closes the correction's item", async () => {
+    const w = await waiting();
+    const fixed = await env.supervisor().metering.readings.correct({ readingId: w.reading.id, value: 131, source: "office", reason: "Typo" });
+    expect((await checkOf(w.reading.id))[0]).toMatchObject({ status: "done" });
+    await runChecks(w.reading.id, fixed.reading.id);
+    expect(await items(w.reading.id)).toEqual([]);
+    expect(await open(fixed.reading.id)).toHaveLength(1);
+    await upload("reading", w.reading.id, w.fileId, env.members.supervisor);
+    expect(await open(fixed.reading.id)).toEqual([]);
+  });
+
+  it("accepts a correction that names the photo of the reading it corrects", async () => {
+    const w = await waiting();
+    await upload("reading", w.reading.id, w.fileId);
+    const fixed = await env.supervisor().metering.readings.correct({ readingId: w.reading.id, value: 131, source: "office", reason: "Typo", photoFileId: w.fileId });
+    expect(await items(fixed.reading.id)).toEqual([]);
+    expect(await withFiles(env.members.supervisor).metering.readings.photo({ readingId: fixed.reading.id })).toMatchObject({ status: "uploaded", fileId: w.fileId });
+  });
+
+  it("is never queued for estimates, imports, legacy readings or readings the system makes", async () => {
+    const a = await env.installedMeter(100);
+    const fileId = randomUUID();
+    const imported = await env.admin.metering.readings.record({ meterId: a.meter.id, value: 110, readAt: ago(9), source: "import", photoFileId: fileId });
+    const made = await withTenant(env.t.app, env.orgA, async (tx) => {
+      const base = { meterId: a.meter.id, quality: "good" as const, note: "", rolloverConfirmed: false, photoFileId: fileId };
+      const legacy = await recordReading(systemEnv(tx, env.orgA), { ...base, value: 112, readAt: ago(8) }, { source: "office", legacy: { voided: false } });
+      const exempt = await recordReading(systemEnv(tx, env.orgA), { ...base, value: 114, readAt: ago(7) }, { source: "office", photoExempt: true });
+      const estimate = await recordReading(systemEnv(tx, env.orgA), { ...base, value: 116, readAt: ago(6) }, { source: "estimate" });
+      return [legacy, exempt, estimate].map((r) => r.reading.id);
+    });
+    for (const id of [imported.reading.id, ...made]) expect(await checkOf(id)).toEqual([]);
+  });
+});
+
+describe("the missing-photo item on readings.photo", () => {
+  it("names the open item only to those who may see it, and resolving it there works", async () => {
+    const a = await env.installedMeter(100);
+    const { reading } = await record(a.meter.id, 130);
+    const [row] = await env.t.admin.execute<{ id: string }>(sql`select id from kernel.exception where dedupe_key = ${`reading-photo:${reading.id}`}`);
+    expect(await env.supervisor().metering.readings.photo({ readingId: reading.id })).toEqual({ status: "none", missingPhotoExceptionId: row!.id });
+    // A member limited to the reading's route sees it; the id of another reading is never given.
+    const scoped = await addMember(env.t, env.orgA, "supervisor");
+    await env.admin.access.setScope({ userId: scoped.userId, areaIds: [], routeIds: [env.routes.route.id] });
+    expect(await env.as(scoped).metering.readings.photo({ readingId: reading.id })).toMatchObject({ missingPhotoExceptionId: row!.id });
+    // A technician reads readings and exceptions only if the role says so.
+    const mine = await env.technician().access.me();
+    expect((await env.technician().metering.readings.photo({ readingId: reading.id })).missingPhotoExceptionId).toBe(mine.permissions.includes("exceptions:read") ? row!.id : null);
+
+    await env.supervisor().exceptions.resolve({ id: row!.id, note: "Dial checked on site" });
+    expect(await items(reading.id)).toMatchObject([{ status: "resolved" }]);
+    expect(await env.supervisor().metering.readings.photo({ readingId: reading.id })).toEqual({ status: "none", missingPhotoExceptionId: null });
+    expect(await env.technician().metering.readings.get({ readingId: reading.id })).toMatchObject({ cleared: true, status: "valid" });
   });
 });
