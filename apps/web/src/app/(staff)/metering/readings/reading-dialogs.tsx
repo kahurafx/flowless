@@ -64,7 +64,7 @@ export function RecordReadingDialog({ timeZone, photoRequired }: { timeZone: str
         if (held.photoFileId !== photoId) return { error: "The reading was already saved without a photo, so this one cannot be attached to it. It is in the exception queue if a photo is required." };
         const sent = await sendReadingPhoto(photo, { fileId: photoId, readingId: held.readingId }, true);
         if (sent.ok) return { error: null };
-        return { error: `The reading is saved, but the photo is not. ${sent.message} Upload it here, or later from View on the reading. A reading waiting for its photo is not put in the exception queue.` };
+        return { error: `The reading is saved, but the photo is not. ${sent.message} Upload it here, or later from View on the reading. No missing-photo exception is raised while the reading waits for this photo.` };
       }}
     >
       <fieldset disabled={saved !== null} className="grid min-w-0 gap-4">
