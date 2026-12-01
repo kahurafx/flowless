@@ -4,7 +4,7 @@ import { BellIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { Inbox } from "@/data/notifications";
 import { loadInbox, markAllRead } from "./notification-actions";
 
@@ -45,27 +45,30 @@ export function NotificationBell({ initial, locale, timeZone }: { initial: Inbox
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
-        <DropdownMenuLabel>Notifications</DropdownMenuLabel>
-        {inbox.items.length === 0 ? (
-          <p className="px-2 py-6 text-center text-sm text-muted-foreground">Nothing yet.</p>
-        ) : (
-          <div className="max-h-96 overflow-y-auto">
-            {inbox.items.map((n) => (
-              <DropdownMenuItem
-                key={n.id}
-                render={n.link ? <Link href={n.link} /> : undefined}
-                className="flex flex-col items-start gap-0.5 py-2"
-              >
-                <span className="flex w-full items-center gap-2">
-                  {!n.readAt && <span aria-label="Unread" className="size-2 shrink-0 rounded-full bg-primary" />}
-                  <span className="truncate font-medium">{n.title}</span>
-                </span>
-                {n.body && <span className="line-clamp-2 text-xs text-muted-foreground">{n.body}</span>}
-                <span className="text-xs text-muted-foreground">{when.format(n.createdAt)}</span>
-              </DropdownMenuItem>
-            ))}
-          </div>
-        )}
+        {/* A menu label names a group: Base UI throws when it stands outside one. */}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+          {inbox.items.length === 0 ? (
+            <p className="px-2 py-6 text-center text-sm text-muted-foreground">Nothing yet.</p>
+          ) : (
+            <div className="max-h-96 overflow-y-auto">
+              {inbox.items.map((n) => (
+                <DropdownMenuItem
+                  key={n.id}
+                  render={n.link ? <Link href={n.link} /> : undefined}
+                  className="flex flex-col items-start gap-0.5 py-2"
+                >
+                  <span className="flex w-full items-center gap-2">
+                    {!n.readAt && <span aria-label="Unread" className="size-2 shrink-0 rounded-full bg-primary" />}
+                    <span className="truncate font-medium">{n.title}</span>
+                  </span>
+                  {n.body && <span className="line-clamp-2 text-xs text-muted-foreground">{n.body}</span>}
+                  <span className="text-xs text-muted-foreground">{when.format(n.createdAt)}</span>
+                </DropdownMenuItem>
+              ))}
+            </div>
+          )}
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
