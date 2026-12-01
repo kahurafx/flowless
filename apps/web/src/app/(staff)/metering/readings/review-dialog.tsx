@@ -211,7 +211,7 @@ function Photo({ state, reading, viewer, when, retry }: { state: PhotoState; rea
               Check again
             </Button>
           </Warning>
-          {holder && canSendPendingPhoto(holder, viewer, inherited) && <SendPending ids={{ fileId: photo.fileId, readingId: photo.inheritedFromReadingId ?? reading.id }} done={retry} />}
+          {holder && canSendPendingPhoto(holder, viewer, inherited) && <SendPending ids={{ fileId: photo.fileId, readingId: photo.inheritedFromReadingId ?? reading.id }} replace={viewer.canApprove} done={retry} />}
         </>
       )}
       {shown === "no_storage" && (
@@ -249,7 +249,7 @@ function Photo({ state, reading, viewer, when, retry }: { state: PhotoState; rea
 }
 
 /** Uploads the missing photo of an office entry under the file id the reading already names. */
-function SendPending({ ids, done }: { ids: { fileId: string; readingId: string }; done: () => void }) {
+function SendPending({ ids, replace, done }: { ids: { fileId: string; readingId: string }; replace: boolean; done: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -270,7 +270,7 @@ function SendPending({ ids, done }: { ids: { fileId: string; readingId: string }
           if (!file) return;
           setBusy(true);
           setError(null);
-          const sent = await sendReadingPhoto(file, ids);
+          const sent = await sendReadingPhoto(file, ids, replace);
           setBusy(false);
           if (sent.ok) done();
           else setError(sent.message);

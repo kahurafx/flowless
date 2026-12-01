@@ -10,6 +10,10 @@ export const isFileMime = (type: string): type is FileMimeType => type !== "text
 
 export const PHOTO_ACCEPT = FILE_MIME_TYPES.filter(isPhoto).join(",");
 
+/** Many desktop browsers give a HEIC file no type at all: name it from its extension. */
+export const withPhotoType = (file: File): File =>
+  file.type === "" && /\.hei[cf]$/i.test(file.name) ? new File([file], file.name, { type: "image/heic", lastModified: file.lastModified }) : file;
+
 /** What is wrong with a file chosen as a photo, or null when the file service will take it. */
 export function staffPhotoProblem(file: { type: string; size: number }): string | null {
   if (!isFileMime(file.type) || !isPhoto(file.type)) return "Choose a JPEG, PNG, WebP or HEIC photo.";

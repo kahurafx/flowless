@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { NO_STORAGE, isWebAddress, staffPhotoProblem, uploadFile, type UploadSteps } from "./photo-upload";
+import { NO_STORAGE, isWebAddress, staffPhotoProblem, uploadFile, withPhotoType, type UploadSteps } from "./photo-upload";
 
 const file = new Blob(["12345"], { type: "image/jpeg" });
 const target: { url: string; headers: Record<string, string> } = { url: "https://bucket.example/key?sig=1", headers: { "Content-Type": "image/jpeg" } };
@@ -23,6 +23,11 @@ describe("staffPhotoProblem", () => {
     expect(staffPhotoProblem({ type: "application/pdf", size: 10 })).not.toBeNull();
     expect(staffPhotoProblem({ type: "image/gif", size: 10 })).not.toBeNull();
     expect(staffPhotoProblem({ type: "image/png", size: 0 })).not.toBeNull();
+  });
+  it("names an untyped HEIC file, and nothing else", () => {
+    expect(withPhotoType(new File(["x"], "IMG_1.HEIC")).type).toBe("image/heic");
+    expect(withPhotoType(new File(["x"], "notes.txt")).type).toBe("");
+    expect(withPhotoType(new File(["x"], "a.heic", { type: "image/jpeg" })).type).toBe("image/jpeg");
   });
   it("tells a real address from the development store", () => {
     expect(isWebAddress("https://bucket.example/key")).toBe(true);

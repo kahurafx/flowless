@@ -20,7 +20,7 @@ import { sendReadingPhoto } from "./reading-photo-upload";
  * review. The reading and photo ids are minted per opening, so a retried submit replays. The reading is saved first, naming
  * the photo's id; once saved, the form is locked and submitting again only retries the upload of that photo.
  */
-export function RecordReadingDialog({ timeZone, photoRequired }: { timeZone: string; photoRequired: boolean }) {
+export function RecordReadingDialog({ timeZone, photoRequired, canApprove }: { timeZone: string; photoRequired: boolean; canApprove: boolean }) {
   const [id, mint] = useMintedId();
   const [photoId, mintPhoto] = useMintedId();
   const [meter, setMeter] = useState<FoundMeter | null>(null);
@@ -62,7 +62,8 @@ export function RecordReadingDialog({ timeZone, photoRequired }: { timeZone: str
         if (!photo) return { error: null };
         // An earlier try, sent without a photo, reached the server: the replay keeps that reading as it was.
         if (held.photoFileId !== photoId) return { error: "The reading was already saved without a photo, so this one cannot be attached to it. It is in the exception queue if a photo is required." };
-        const sent = await sendReadingPhoto(photo, { fileId: photoId, readingId: held.readingId }, true);
+        // Replacing an earlier announcement removes it, which only an approver may do.
+        const sent = await sendReadingPhoto(photo, { fileId: photoId, readingId: held.readingId }, canApprove);
         if (sent.ok) return { error: null };
         return { error: `The reading is saved, but the photo is not. ${sent.message} Upload it here, or later from View on the reading. No missing-photo exception is raised while the reading waits for this photo.` };
       }}

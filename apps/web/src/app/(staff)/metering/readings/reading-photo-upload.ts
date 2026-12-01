@@ -3,7 +3,8 @@ import { announceReadingPhotoAction, confirmReadingPhotoAction, removeReadingPho
 
 /**
  * Sends a chosen photo as the evidence of a reading, under the file id the reading names. `replace` lets a different file
- * take over an unfinished announcement of the same id: only where this browser made that announcement.
+ * take over an unfinished announcement of the same id: only for an office entry (a phone's announcement is never replaced)
+ * and only for an approver, who alone may remove it.
  */
 export async function sendReadingPhoto(file: File, ids: { fileId: string; readingId: string }, replace = false): Promise<UploadResult> {
   const mimeType = file.type;
