@@ -1,4 +1,4 @@
-import { addDays, todayIn } from "@flowless/shared-types";
+import { todayIn } from "@flowless/shared-types";
 import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -19,7 +19,6 @@ let tech: Awaited<ReturnType<typeof addMember>>;
 let schemeId: string;
 const today = todayIn("Africa/Nairobi");
 const FULL = ["accounts", "tariffs", "billing", "metering", "work-orders"] as const;
-const at = (iso: string) => new Date(`${iso}T08:00:00Z`);
 /** The last day of the month `back` months before this one. */
 const monthEnd = (back: number) => {
   const now = new Date(`${today}T08:00:00Z`);
@@ -50,7 +49,7 @@ beforeEach(async () => {
   await setFinal({ timing: "immediate", turnOffFeeChargeItemCode: "turn_off" });
 });
 
-/** A metered account with two earlier monthly readings, so a final dial of 140 bills 10 units. */
+/** A metered account with readings a month apart (so none looks high after a short February), so a final dial of 140 bills 10 units. */
 async function account() {
   const routeId = (await env.admin.hierarchy.createRoute({ code: `R-${randomUUID().slice(0, 6)}`, name: "Route" })).id;
   const customer = await env.admin.accounts.customers.create({ type: "person", name: `Holder ${randomUUID().slice(0, 6)}` });
@@ -58,7 +57,7 @@ async function account() {
   await env.admin.accounts.activate({ accountId: acct.id, reason: "Test", override: true });
   const sp = await env.admin.accounts.servicePoints.create({ accountId: acct.id, address: "Plot 1", schemeId, routeId, connectionStatus: "CONNECTED" });
   const meter = (await env.admin.metering.meters.register({ serial: `M-${randomUUID().slice(0, 8)}`, dialDigits: 5 })).meter;
-  await env.admin.metering.installations.install({ meterId: meter.id, servicePointId: sp.id, installedAt: at(addDays(today, -120)), initialReading: { value: 100 } });
+  await env.admin.metering.installations.install({ meterId: meter.id, servicePointId: sp.id, installedAt: monthEnd(3), initialReading: { value: 100 } });
   for (const [back, value] of [[2, 115], [1, 130]] as const) await env.admin.metering.readings.record({ meterId: meter.id, value, readAt: monthEnd(back), source: "technician" });
   return { accountId: acct.id, servicePointId: sp.id };
 }
