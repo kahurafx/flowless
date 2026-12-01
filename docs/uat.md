@@ -267,8 +267,8 @@ Requirements: W-01 to W-03, G-01 to G-03.
 | U-913 | Owner, supervisor, technician | Settings → Work order settings: set In-app notice on and SMS off, and save (the MAJISAFI seed switches SMS on when it has `COMMUNICATIONS_CREDENTIALS_KEY`; elsewhere it is off until someone switches it on). The supervisor raises a job for the technician, then one assigned to themselves. | The technician sees "<code> is assigned to you" under the bell; it opens the job. The supervisor gets no notice for a job given to themselves. |
 | U-914 | Owner, supervisor | Switch SMS on and save. Raise one job for a person with a saved number and one for a person without (on MAJISAFI the seed gives Juma and Njeri made-up numbers; Achieng has none). `pnpm dev` (worker) must be running. | Messages shows one SMS to "<name> (staff)", paid from the wallet. Exceptions shows the other with the person's name as subject and a link to them in the team. |
 | U-915 | Owner | Switch both choices off and save, then raise a job. On an organization without Communications, tick SMS. | The page says nobody is told, and nobody is. Without Communications the page warns before saving; a job raised with SMS on lists "Assignment SMS cannot be sent" with a link to the setting. |
-| U-916 | Supervisor, owner | With SMS on, raise two jobs for a person with no saved number. Open Exceptions, then save a number for that person (Team and permissions, or their own profile), then raise a third job. | One open exception for that person, not two: "A message to a staff member was not sent: the member has no phone number", owned by an owner. Nothing about it appears under Communications → Fallback. Saving the number closes it. The two earlier SMS are not sent afterwards; the third job's SMS appears in Messages. |
-| U-917 | Owner | With SMS on, leave such an exception open (a job for another person with no number), then switch SMS off and save. | The open staff-SMS exception closes, with the note that assignment SMS is switched off. |
+| U-916 | Supervisor, owner | With SMS on and `pnpm dev` (worker) running, raise two jobs for a person with no saved number. Open Exceptions, then save a number for that person (Team and permissions, or their own profile), then raise a third job. | One open exception for that person, not two: "A message to a staff member was not sent: the member has no phone number", owned by an owner. Nothing about it appears under Communications → Fallback. Saving the number closes it. The two earlier SMS are not sent afterwards; the third job's SMS appears in Messages. |
+| U-917 | Owner | With SMS on and the worker running, leave such an exception open (a job for another person with no number), then switch SMS off and save. | The open staff-SMS exception closes, with the note that assignment SMS is switched off. |
 
 ---
 
@@ -291,7 +291,7 @@ While the worker runs, a balance follows bills issued inside its window: it is r
 
 ## 14. Phone: the technician app (Mobile)
 
-Requirements: U-02, NF-14, NF-41. Needs a built development app and a real Android phone.
+Requirements: U-02, NF-14, NF-41, K-07, N-07 (U-1008 to U-1010). Needs a built development app and a real Android phone.
 
 | ID | Persona | Steps | Expect |
 | --- | --- | --- | --- |
@@ -434,3 +434,4 @@ Owner signature and date: ______________________
 - NRW screens and the restyled screens have not been seen running.
 - The technician app has not been run for a full offline day on a phone.
 - Scheduled bulk meter reading jobs (U-314 to U-321): changing a schedule or its assignee does not reassign or cancel open jobs; an office reading leaves an open job open; one missed reading shows as two exceptions.
+- Job assignment notices (U-911 to U-917, U-1008 to U-1010): a job given to a crew with no person named notifies nobody; the previous assignee is not told when a job is reassigned or unassigned; there are no push notifications.
