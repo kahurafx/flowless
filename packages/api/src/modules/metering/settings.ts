@@ -23,6 +23,8 @@ export type MeteringValidation = z.infer<typeof meteringValidationSchema>;
 export const meteringPhotosSchema = z.object({
   /** While on, a reading a person enters without a photo raises a READING_PHOTO_MISSING exception for review. */
   required: z.boolean().default(true),
+  /** How long after a reading is recorded its named photo may still arrive (an offline phone) before the reading is queued. */
+  graceHours: z.number().int().min(1).max(720).default(72),
 });
 
 export const meteringPhotosSetting = defineSetting({
@@ -31,7 +33,7 @@ export const meteringPhotosSetting = defineSetting({
   label: "Reading photos",
   description: "Whether a reading entered by a person needs a photo of the meter. A reading without one is accepted and put in the exception queue.",
   schema: meteringPhotosSchema,
-  default: { required: true },
+  default: { required: true, graceHours: 72 },
 });
 
 export const meteringValidationSetting = defineSetting({

@@ -8,6 +8,7 @@ import { closeAndOpenOnRelocation, registerPorts } from "./ports";
 import { recordFromBulkJob } from "./bulk-jobs";
 import { changeFromJob, installFromJob } from "./work-jobs";
 import { meteringPhotosSetting, meteringValidationSetting } from "./settings";
+import { checkReadingPhotoJob } from "./photo-rule";
 
 /*
  * The Metering module's published interface (NF-30): what `root.ts` and the kernel registries
@@ -24,6 +25,7 @@ export { meterInstalled, meterRemoved, meterReplaced, meterStatusChanged, readin
 export { latestActualReading, readingById, readingCountsByAccount, readingsFor, type ReadingsFor, type ReadingView } from "./reads";
 // Billing's disconnection (B-12): the installed meter and the final reading.
 export { currentMeterOf, meterInstalledAt, recordFinalReading } from "./final-reading";
+export { finalReadingId } from "./job-readings";
 
 // Pure rules, for tests and for clients that want to explain a flag.
 export { blocks, expectedPerDay, validateReading, type ValidationInput, type ValidationResult } from "./validate";
@@ -55,6 +57,7 @@ export function registerKernel(kernel: KernelRegistrar) {
   kernel.consumer(installFromJob);
   kernel.consumer(changeFromJob);
   kernel.consumer(recordFromBulkJob);
+  kernel.job(checkReadingPhotoJob);
   for (const loader of meteringImportLoaders) kernel.importLoader(loader);
   registerPorts();
 }

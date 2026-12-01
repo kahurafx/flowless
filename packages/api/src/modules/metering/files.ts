@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { defineFileSubject } from "../../kernel/file-subjects";
 import { accountVisibleTo } from "../accounts";
+import { photoArrived } from "./photo-rule";
 
 /**
  * Photos on a reading (M-04, K-08). A reading is found only while the reader may see its
@@ -13,6 +14,7 @@ export const readingFileSubject = defineFileSubject({
   kind: "reading",
   module: "metering",
   label: "Meter reading",
+  uploaded: (ctx, file) => photoArrived(ctx.tx, file.subjectId, file.id),
   async authorize(ctx, subjectId, mode) {
     const notFound = () => new TRPCError({ code: "NOT_FOUND", message: "Reading not found" });
     if (!ctx.permissions.has("readings:read") || !/^[0-9a-f-]{36}$/i.test(subjectId)) throw notFound();
@@ -38,6 +40,10 @@ export const attemptFileSubject = defineFileSubject({
   kind: "reading_attempt",
   module: "metering",
   label: "Reading visit",
+  async uploaded(ctx, file) {
+    const [visit] = await ctx.tx.select({ readingId: readAttempt.readingId }).from(readAttempt).where(eq(readAttempt.id, file.subjectId));
+    if (visit?.readingId) await photoArrived(ctx.tx, visit.readingId, file.id);
+  },
   async authorize(ctx, subjectId, mode) {
     const notFound = () => new TRPCError({ code: "NOT_FOUND", message: "Visit not found" });
     if (!ctx.permissions.has("readings:read") || !/^[0-9a-f-]{36}$/i.test(subjectId)) throw notFound();

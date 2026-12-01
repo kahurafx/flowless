@@ -26,6 +26,15 @@ export const ago = (n: number) => {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - n, 8, 0, 0));
 };
 
+/** A job photo (or any subject's) as the file service would leave it: uploaded unless `status` says otherwise. */
+export async function filePhoto(t: { admin: { execute(q: ReturnType<typeof sql>): PromiseLike<unknown> } }, organizationId: string, subjectKind: string, subjectId: string, uploadedByUserId: string, { id = randomUUID(), minutesAgo = 5, status = "uploaded" as "uploaded" | "pending" } = {}) {
+  await t.admin.execute(
+    sql`insert into kernel.file (id, organization_id, subject_kind, subject_id, file_name, storage_key, mime_type, size_bytes, status, uploaded_by_user_id, uploaded_at)
+        values (${id}, ${organizationId}, ${subjectKind}, ${subjectId}, 'p.jpg', ${`${organizationId}/${id}`}, 'image/jpeg', 100, ${status}, ${uploadedByUserId}, ${status === "uploaded" ? new Date(Date.now() - minutesAgo * 60_000).toISOString() : null})`,
+  );
+  return id;
+}
+
 /**
  * The Metering tests' environment on a private database.
  *  - A: Accounts and Metering. owner (admin), technician (capture), supervisor (approve, manage meters), clerk, cashier (no readings), a limited technician.

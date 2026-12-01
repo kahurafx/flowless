@@ -52,6 +52,10 @@ describe("wiring", () => {
     expect(jobs.map((j) => j.type)).toContain("billing.bill_account");
   });
 
+  it("registers Metering's delayed photo check", () => {
+    expect(jobs.map((j) => j.type)).toContain("metering.check_reading_photo");
+  });
+
   it("registers Payments' callback job", () => {
     expect(jobs.map((j) => j.type)).toContain("payments.process_callback");
     expect(jobs.map((j) => j.type)).toContain("payments.reconcile_day");

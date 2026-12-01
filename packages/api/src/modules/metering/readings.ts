@@ -7,13 +7,13 @@ import { z } from "zod";
 import type { ActionEnv, UserActionEnv } from "../../kernel/action-env";
 import { readSetting } from "../../kernel/config-store";
 import { isUniqueViolation } from "../../kernel/pg-errors";
-import { openExceptionsByKey, raiseException, resolveByDedupeKey } from "../../kernel/exception-store";
+import { raiseException, resolveByDedupeKey } from "../../kernel/exception-store";
 import { organizationTimeZone, regionalSetting } from "../../kernel/regional";
 import { servicePointOf } from "../accounts";
 import { closedThrough } from "../tariffs";
 import { assertNotInOpenCase, closeAgreeingDispute, compareWithStaff, openDisagreement } from "./disagreement";
 import type { Comparison } from "./disagreement-math";
-import { missingPhotoKey, requirePhoto, resolveMissingPhoto } from "./photo-rule";
+import { acceptMissingPhoto, requirePhoto, resolveMissingPhoto } from "./photo-rule";
 import { applyReadingPolicy } from "./policy";
 import { readingRecorded, readingStatusChanged } from "./events";
 import { queryReadings, readingById, type ReadingView } from "./reads";
@@ -365,9 +365,8 @@ export async function approveReading(env: UserActionEnv, input: z.infer<typeof a
   const current = (await readingById(env.tx, input.readingId))!;
   if (current.status !== "valid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: `That reading is ${current.status}` });
   if (current.cleared && current.rolloverConfirmed === input.rollover) {
-    // Nothing to clear, but the reviewer has accepted the reading: an open missing-photo item is done.
-    if ((await openExceptionsByKey(env.tx, [missingPhotoKey(current.id)])).size > 0) {
-      await resolveMissingPhoto(env.tx, current.id, input.reason);
+    // Nothing to clear, but the reviewer has accepted the reading: an open missing-photo item, or a photo still awaited, is done.
+    if (await acceptMissingPhoto(env.tx, current.id, input.reason)) {
       await env.audit({ action: "metering.reading_photo_accept", subjectType: "reading", subjectId: current.id, reason: input.reason });
     }
     return { reading: current, replayed: true };
