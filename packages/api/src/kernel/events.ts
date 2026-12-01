@@ -4,6 +4,7 @@ import { and, asc, eq, gte, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { loadEntitlements } from "./entitlement-store";
 import { raiseException, resolveByDedupeKey } from "./exception-store";
+import { startOfDaySql } from "./regional";
 
 /**
  * Event bus (K-09). Modules define events in their `events.ts` and publish them with
@@ -179,11 +180,12 @@ export async function drainOutbox(db: Database, consumers: readonly Consumer[], 
  * Re-delivers one organization's processed events of the consumer's type, oldest first,
  * with `replay: true` (K-09). Used after fixing a consumer or to build a new read model
  * from history. Receipts are not consulted, so the consumer must be idempotent.
+ * `since` as a string is a calendar date and starts at the organization's midnight (NF-33).
  */
 export async function replayEvents(
   db: Database,
   consumer: Consumer,
-  { organizationId, since }: { organizationId: string; since?: Date },
+  { organizationId, since }: { organizationId: string; since?: Date | string },
 ): Promise<number> {
   const events = await withTenant(db, organizationId, (tx) =>
     tx
@@ -193,7 +195,7 @@ export async function replayEvents(
         and(
           eq(outboxEvent.type, consumer.event.type),
           eq(outboxEvent.status, "done"),
-          since ? gte(outboxEvent.occurredAt, since) : undefined,
+          since ? gte(outboxEvent.occurredAt, typeof since === "string" ? startOfDaySql(since) : since) : undefined,
         ),
       )
       .orderBy(asc(outboxEvent.occurredAt), asc(outboxEvent.id)),

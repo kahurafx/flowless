@@ -153,6 +153,18 @@ describe("outbox", () => {
     expect(projection.seen.filter((s) => s.replay).map((s) => s.n)).toEqual([n, n + 1]);
   });
 
+  it("replays since a calendar date from the organization's midnight, not UTC midnight (NF-33)", async () => {
+    const projection = recorder("test.since");
+    for (const i of [0, 1]) await publish(clerkA, n + i);
+    await drainOutbox(t.app, [projection.consumer]);
+    // 23:30 on 31 October and 00:30 on 1 November in Nairobi (the default zone); both are 31 October in UTC.
+    for (const [i, at] of ["2026-10-31T20:30:00Z", "2026-10-31T21:30:00Z"].entries())
+      await t.admin.execute(sql`update kernel.outbox_event set occurred_at = ${at} where payload ->> 'n' = ${String(n + i)}`);
+
+    expect(await replayEvents(t.app, projection.consumer, { organizationId: tenants.a.id, since: "2026-11-01" })).toBe(1);
+    expect(projection.seen.filter((s) => s.replay).map((s) => s.n)).toEqual([n + 1]);
+  });
+
   it("delivers a replay-only event (written by an import) as a replay, once, with a receipt", async () => {
     const projection = recorder("test.replay_only");
     await publish(clerkA, n);
