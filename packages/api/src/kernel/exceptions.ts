@@ -1,11 +1,12 @@
 import { exception, job, outboxEvent, type Transaction } from "@flowless/db";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { DEFAULT_AGE_THRESHOLDS, EXCEPTION_TYPES, type AgeBucket, type ExceptionItem, type ExceptionType, type Scope } from "@flowless/shared-types";
+import { DEFAULT_AGE_THRESHOLDS, EXCEPTION_TYPES, addDays, startOfDayIn, todayIn, type AgeBucket, type ExceptionItem, type ExceptionType, type Scope } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { permittedProcedure, router } from "../trpc";
 import { isForeignKeyViolation, isUniqueViolation } from "./pg-errors";
+import { organizationTimeZone } from "./regional";
 
 const columns = {
   id: exception.id,
@@ -88,7 +89,8 @@ export const exceptionsRouter = router({
    * Counts for the summary page (X-02, NF-24), within the member's scope (K-03): open and
    * in-progress exceptions grouped by type, source, status, owner and age bucket (age from
    * `raisedAt` at request time, the default thresholds as the grid uses), plus raised and
-   * resolved per UTC day for the last 30 days. Counts only, no titles or details.
+   * resolved per day (the organization's dates, NF-33) for the last 30 days. Counts only,
+   * no titles or details.
    */
   summary: permittedProcedure("exceptions:read").query(async ({ ctx }) => {
     const scope = inScope(await ctx.scope());
@@ -110,20 +112,23 @@ export const exceptionsRouter = router({
       // By position: the bucket expression carries bind parameters, which Postgres will not match twice.
       .groupBy(sql`1, 2, 3, 4, 5`);
 
-    const start = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate() - (SUMMARY_DAYS - 1)));
-    const dayOf = (column: AnyPgColumn) => sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD')`;
+    const timeZone = await organizationTimeZone(ctx.tx);
+    const firstDay = addDays(todayIn(timeZone, asOf), 1 - SUMMARY_DAYS);
+    const start = startOfDayIn(firstDay, timeZone);
+    const dayOf = (column: AnyPgColumn) => sql<string>`to_char(${column} at time zone ${timeZone}, 'YYYY-MM-DD')`;
     const perDay = async (column: AnyPgColumn, extra?: SQL) => {
       const day = dayOf(column);
       const rows = await ctx.tx
         .select({ day, count: sql<number>`count(*)::int` })
         .from(exception)
         .where(and(gte(column, start), extra, scope))
-        .groupBy(day);
+        // By position, as above: the zone is a bind parameter.
+        .groupBy(sql`1`);
       return new Map(rows.map((r) => [r.day, r.count]));
     };
     const [raised, resolved] = await Promise.all([perDay(exception.raisedAt), perDay(exception.resolvedAt, eq(exception.status, "resolved"))]);
     const days = Array.from({ length: SUMMARY_DAYS }, (_, i) => {
-      const day = new Date(start.getTime() + i * 86_400_000).toISOString().slice(0, 10);
+      const day = addDays(firstDay, i);
       return { day, raised: raised.get(day) ?? 0, resolved: resolved.get(day) ?? 0 };
     });
     return { asOf, open: open.map((r) => ({ ...r, type: r.type as ExceptionType, source: r.source as ExceptionItem["source"] })), days };

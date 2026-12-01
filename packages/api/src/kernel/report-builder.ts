@@ -1,6 +1,7 @@
 import type { ModuleKey, Permission } from "@flowless/shared-types";
 import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
+import { organizationTimeZoneSql, startOfDaySql } from "./regional";
 import { defineReport, type ReportColumnType, type ReportDef, type ReportFilter, type ReportMeta } from "./report-guard";
 
 /*
@@ -145,7 +146,15 @@ export function defineListReport(def: Common & { columns: readonly Column[]; ord
 
 /* ---------- filter helpers ---------- */
 
+/** For `date` columns. A timestamp column takes `instantFromFilter` and `instantToFilter`. */
 export const dateFilter = (key: string, label: string, apply: (v: string) => SQL): FilterDef<string> => ({ key, label, type: "date", schema: z.iso.date(), apply });
+/** A timestamp column from the start of the given date, and up to the end of it, in the organization's time zone (NF-33). */
+export const instantFromFilter = (key: string, label: string, column: SQL) => dateFilter(key, label, (v) => sql`${column} >= ${startOfDaySql(v)}`);
+export const instantToFilter = (key: string, label: string, column: SQL) => dateFilter(key, label, (v) => sql`${column} < ${startOfDaySql(v, 1)}`);
+/** The organization's calendar date of a timestamp (an SQL `date`). */
+export const localDate = (instant: SQL) => sql`(${instant} at time zone ${organizationTimeZoneSql})::date`;
+/** The organization's month (YYYY-MM) of a timestamp column, for a dimension. */
+export const localMonth = (column: SQL) => sql`to_char(${column} at time zone ${organizationTimeZoneSql}, 'YYYY-MM')`;
 export const uuidFilter = (key: string, label: string, apply: (v: string) => SQL): FilterDef<string> => ({ key, label, type: "uuid", schema: z.uuid(), apply });
 export const textFilter = (key: string, label: string, apply: (v: string) => SQL): FilterDef<string> => ({ key, label, type: "text", schema: z.string().trim().min(1).max(100), apply });
 export const intFilter = (key: string, label: string, apply: (v: number) => SQL): FilterDef<number> => ({ key, label, type: "integer", schema: z.number().int().min(0).max(1_000_000), apply });

@@ -12,12 +12,12 @@ import {
   tariffVersion,
   tariffVersionLine,
 } from "@flowless/db/schema/tariffs";
-import { formatInvoiceNumber, planEffectiveDate, revenueKindOf, todayIn, versionInForce, versionSpans, type IsoDate, type LateFeeRule, type OverduePolicy, type Terms, type TariffContent } from "@flowless/shared-types";
+import { formatInvoiceNumber, planEffectiveDate, revenueKindOf, versionInForce, versionSpans, type IsoDate, type LateFeeRule, type OverduePolicy, type Terms, type TariffContent } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { readSetting } from "../../kernel/config-store";
 import { notFound } from "../../kernel/errors";
-import { regionalSetting } from "../../kernel/regional";
+import { organizationToday } from "../../kernel/regional";
 import { closedThrough } from "./closed-period";
 import { fromLineRows } from "./content";
 import { tariffPolicySetting } from "./settings";
@@ -35,10 +35,7 @@ export type InvoiceTypeRow = typeof invoiceType.$inferSelect;
 
 /* ---------- effective dates (T-03) ---------- */
 
-/** The organization's calendar date today, in its configured time zone. */
-export async function organizationToday(tx: Transaction): Promise<IsoDate> {
-  return todayIn((await readSetting(tx, regionalSetting)).value.timeZone);
-}
+export { organizationToday };
 
 /**
  * The effective date for a new version of something dated: the requested one, else the next

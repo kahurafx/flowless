@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { permittedProcedure, router } from "../trpc";
+import { organizationToday } from "./regional";
 import { EXPORT_TYPES, toCsv, toXlsx } from "./report-export";
 import { describeReport, missingPermissions, organizationCurrencyOf, published, reportFor, runReport, type Caller } from "./report-run";
 
@@ -40,7 +41,7 @@ export const reportsRouter = router({
       assertAllowed(def.meta, ctx.permissions, "reports:export");
       const result = await runReport(caller, def, input.params, def.meta.exportRowCap);
       const currency = await organizationCurrencyOf(ctx.tx);
-      const stamp = new Date().toISOString().slice(0, 10);
+      const stamp = await organizationToday(ctx.tx);
       const filename = `${def.key.replace(/[^a-z0-9_.-]/gi, "_")}-${stamp}.${input.format}`;
       await ctx.audit({
         action: "reports.export",

@@ -1,11 +1,9 @@
 import type { Transaction } from "@flowless/db";
 import { balanceRun } from "@flowless/db/schema/nrw";
-import { todayIn } from "@flowless/shared-types";
 import { and, gte, lte, sql } from "drizzle-orm";
 import { defineConsumer } from "../../kernel/events";
-import { readSetting } from "../../kernel/config-store";
 import { enqueueJob, enqueueJobs } from "../../kernel/jobs";
-import { regionalSetting } from "../../kernel/regional";
+import { organizationToday } from "../../kernel/regional";
 import { documentIssued, documentReversed } from "../billing";
 import { computeJob } from "./jobs";
 
@@ -44,15 +42,13 @@ export async function computedWindowsOverlapping(tx: Transaction, from: string, 
 
 type Span = { periodFrom: string; periodTo: string };
 
-const todayOf = async (tx: Transaction) => todayIn((await readSetting(tx, regionalSetting)).value.timeZone);
-
 async function queueRecompute(tx: Transaction, organizationId: string, eventId: string, span: { periodFrom: string | null; periodTo: string | null }) {
   if (!span.periodFrom || !span.periodTo) return;
   const windows = await computedWindowsOverlapping(tx, span.periodFrom, span.periodTo);
   if (windows.length === 0) return;
   // `day` is TODAY (the job checks overdue bulk readings as of it, so an old window must not make them look resolved); the window is
   // only the window, and only the DMAs that already have a run in it are recomputed.
-  const day = await todayOf(tx);
+  const day = await organizationToday(tx);
   for (const w of windows) {
     await enqueueJob(tx, organizationId, computeJob, { day, compute: false, window: w }, { idempotencyKey: `nrw.recompute:${eventId}:${w.from}:${w.to}` });
   }

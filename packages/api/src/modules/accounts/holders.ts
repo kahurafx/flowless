@@ -1,8 +1,7 @@
 import type { Transaction } from "@flowless/db";
 import { accountHolder } from "@flowless/db/schema/accounts";
 import { and, desc, eq, gt, lte } from "drizzle-orm";
-import { readSetting } from "../../kernel/config-store";
-import { regionalSetting } from "../../kernel/regional";
+import { organizationToday } from "../../kernel/regional";
 
 /*
  * The holder history of an account (C-10). `account_holder` is insert-only: a row is the
@@ -90,7 +89,4 @@ export async function holdersOf(tx: Transaction, accountId: string): Promise<Hol
 }
 
 /** Today as YYYY-MM-DD in the organization's time zone (`kernel.regional`). */
-export async function localToday(tx: Transaction, now: Date = new Date()): Promise<string> {
-  const { timeZone } = (await readSetting(tx, regionalSetting)).value;
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-}
+export const localToday = (tx: Transaction, now: Date = new Date()): Promise<string> => organizationToday(tx, now);

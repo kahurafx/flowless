@@ -3,7 +3,6 @@ import { DISPOSITIONS, READING_OUTCOMES } from "@flowless/shared-types";
 import { organizationSettings, type Transaction } from "@flowless/db";
 import { document, documentLine } from "@flowless/db/schema/billing";
 import { bandsFor } from "@flowless/shared-types";
-import { todayIn } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -11,7 +10,7 @@ import type { ActionEnv } from "../../kernel/action-env";
 import { readSetting, type SettingDef } from "../../kernel/config-store";
 import { memoInTx } from "../../kernel/tx-memo";
 import { raiseException } from "../../kernel/exception-store";
-import { regionalSetting } from "../../kernel/regional";
+import { organizationToday, regionalSetting } from "../../kernel/regional";
 import { billingMonthsOf, chargesApplyingTo } from "../accounts";
 import { categoryPricing, chargeItemAmountInForce, tariffVersionInForce } from "../tariffs";
 import { billHeld, documentIssued } from "./events";
@@ -92,9 +91,7 @@ export function organizationCurrency(tx: Transaction): Promise<string> {
   });
 }
 
-export async function todayOf(tx: Transaction): Promise<string> {
-  return todayIn((await settingOnce(tx, regionalSetting)).value.timeZone);
-}
+export const todayOf = (tx: Transaction): Promise<string> => organizationToday(tx);
 
 export const dimensionsOf = (i: { servicePointId?: string | undefined; schemeId?: string | undefined; zoneId?: string | undefined; categoryId?: string | undefined }): Dimensions => ({
   servicePointId: i.servicePointId ?? null,
