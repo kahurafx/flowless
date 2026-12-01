@@ -68,13 +68,24 @@ export function pairMarks(rows: readonly PairableRow[]): Map<string, PairMark> {
 }
 
 /**
- * The customer's view of a statement (B-17): rows of settled pairs are collapsed away, the rest
- * stay in order. The running balance on the remaining rows is unchanged, because a settled
- * pair nets to zero. The office view is simply all the rows.
+ * Pair marks for the rows of a window (a date range, a page) of a statement (B-17). Pairs are
+ * found over the whole history; one is `settled`, so collapsible, only when the history nets it to
+ * zero and every one of its rows is `shown`. A pair with a row outside the window keeps all its
+ * rows: no posting is dropped because its other half is not there.
  */
-export function collapsePairs<T extends PairableRow>(rows: readonly T[]): T[] {
-  const marks = pairMarks(rows);
-  return rows.filter((r) => !marks.get(r.key)?.settled);
+export function pairMarksIn(history: readonly PairableRow[], shown: ReadonlySet<string>): Map<string, PairMark> {
+  const marks = pairMarks(history);
+  const split = new Set([...marks].flatMap(([key, mark]) => (shown.has(key) ? [] : [mark.pairId])));
+  return new Map([...marks].map(([key, mark]) => [key, { ...mark, settled: mark.settled && !split.has(mark.pairId) }]));
+}
+
+/**
+ * The customer's view of a statement (B-17): rows of settled pairs are collapsed away, the rest
+ * stay in order with their running balances unchanged, because a settled pair nets to zero.
+ * The office view is simply all the rows.
+ */
+export function collapsePairs<T extends { pair: PairMark | null }>(rows: readonly T[]): T[] {
+  return rows.filter((r) => !r.pair?.settled);
 }
 
 export interface StatementLine {

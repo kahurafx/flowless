@@ -1,4 +1,4 @@
-import { collapsePairs, money, type Money, type PairableRow, type StatementLineType } from "@flowless/shared-types";
+import { collapsePairs, money, type Money, type PairMark, type StatementLineType } from "@flowless/shared-types";
 
 /*
  * Pure helpers for the account statement and document screens (Phase 4 P4-5: B-11, B-17, T-04, K-05).
@@ -70,7 +70,7 @@ export type StatementView = "customer" | "office";
 export const STATEMENT_VIEW_LABEL: Record<StatementView, string> = { customer: "Customer view", office: "Office view" };
 
 /** The rows a view shows: the office sees all; the customer does not see settled pairs (a voided invoice and its reversal, an invoice and its full credit note). */
-export function statementRowsFor<T extends PairableRow>(rows: readonly T[], view: StatementView): T[] {
+export function statementRowsFor<T extends { pair: PairMark | null }>(rows: readonly T[], view: StatementView): T[] {
   return view === "office" ? [...rows] : collapsePairs(rows);
 }
 
@@ -84,11 +84,6 @@ export const STATEMENT_TYPE_MARK: Record<StatementLineType, Mark> = {
   reversal: { label: "Reversal", tone: "destructive" },
   correction: { label: "Correction", tone: "info" },
 };
-
-/** Ids of documents some reversal document reverses. */
-export function reversedIds(documents: readonly { reversesDocumentId: string | null }[]): Set<string> {
-  return new Set(documents.flatMap((d) => (d.reversesDocumentId ? [d.reversesDocumentId] : [])));
-}
 
 /** What the receivable balance means: positive is owed (debit), negative is credit held for the customer. */
 export function balanceSummary(amountMinor: bigint): { label: string; owing: boolean } {

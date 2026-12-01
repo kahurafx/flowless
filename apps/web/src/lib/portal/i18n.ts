@@ -161,6 +161,7 @@ const en = {
   "statements.running": "Balance after",
   "statements.empty": "Nothing happened on this account in these dates.",
   "statements.badRange": "The start date must not be after the end date.",
+  "statements.badDate": "Enter each date as a real calendar date.",
   "statements.caption": "Statement for account {number}",
 
   // Payments
@@ -324,7 +325,7 @@ const en = {
   "pdf.created": "Created",
   "pdf.currentBalance": "Balance owed now",
   "pdf.incomplete": "Incomplete",
-  "pdf.truncated": "There are more entries than one statement can hold, so the newest ones are left out. The balance at the end is the balance after the last entry shown.",
+  "pdf.truncated": "There are more entries than one statement can hold, so the newest ones are left out. The balance at the end is the balance after the last entry shown. Choose a later start date to see them.",
   "pdf.line.invoice": "Invoice",
   "pdf.line.payment": "Payment",
   "pdf.line.adjustment": "Adjustment",
@@ -485,6 +486,7 @@ const sw: Record<Key, string> = {
   "statements.running": "Salio baada ya hapo",
   "statements.empty": "Hakuna kilichotokea kwenye akaunti hii katika tarehe hizi.",
   "statements.badRange": "Tarehe ya kuanza isiwe baada ya tarehe ya mwisho.",
+  "statements.badDate": "Andika kila tarehe kama tarehe halisi ya kalenda.",
   "statements.caption": "Taarifa ya akaunti {number}",
 
   "payments.title": "Malipo",
@@ -641,7 +643,7 @@ const sw: Record<Key, string> = {
   "pdf.created": "Imetengenezwa",
   "pdf.currentBalance": "Salio unalodaiwa sasa",
   "pdf.incomplete": "Haijakamilika",
-  "pdf.truncated": "Kuna miamala mingi kuliko taarifa moja inavyoweza kubeba, kwa hivyo ile ya karibuni zaidi imeachwa. Salio la mwisho ni salio baada ya muamala wa mwisho ulioonyeshwa.",
+  "pdf.truncated": "Kuna miamala mingi kuliko taarifa moja inavyoweza kubeba, kwa hivyo ile ya karibuni zaidi imeachwa. Salio la mwisho ni salio baada ya muamala wa mwisho ulioonyeshwa. Chagua tarehe ya baadaye ya kuanzia ili kuiona.",
   "pdf.line.invoice": "Bili",
   "pdf.line.payment": "Malipo",
   "pdf.line.adjustment": "Marekebisho",

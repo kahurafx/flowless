@@ -3,7 +3,8 @@ import { getLang, isOrgCode, portalApi, portalPath, type PortalApi } from "@/dat
 import { day, moment, money } from "@/lib/portal/format";
 import { errorKind } from "@/lib/portal/errors";
 import { t } from "@/lib/portal/i18n";
-import { BILL_STATUS, dateParam, uuidParam } from "@/lib/portal/view";
+import { BILL_STATUS, uuidParam } from "@/lib/portal/view";
+import { STATEMENT_RANGE_PROBLEM, statementRange } from "@/lib/statement-range";
 import { billPdf, receiptPdf, statementPdf, type PdfContext } from "./documents";
 import { errorResponse, notFoundResponse, pdfResponse, refuse } from "./respond";
 
@@ -80,9 +81,9 @@ export function portalStatementPdf(request: Request, orgCode: string): Promise<R
   return answer(orgCode, async (api, context) => {
     const query = new URL(request.url).searchParams;
     const accountId = uuidParam(query.get("account") ?? undefined);
-    const from = dateParam(query.get("from") ?? undefined);
-    const to = dateParam(query.get("to") ?? undefined);
-    if (from && to && from > to) return refuse(400, "The start date must not be after the end date.");
+    const typed = (name: string) => (query.getAll(name).length > 1 ? query.getAll(name) : (query.get(name) ?? undefined));
+    const { from, to, problem } = statementRange(typed("from"), typed("to"));
+    if (problem) return refuse(400, STATEMENT_RANGE_PROBLEM[problem]);
     if (!accountId) return notFoundResponse();
     const statement = await api.portal.bills.statement({ accountId, ...(from ? { from } : {}), ...(to ? { to } : {}) });
     const model = statementPdf(await context(), {

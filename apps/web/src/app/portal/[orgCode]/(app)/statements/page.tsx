@@ -5,7 +5,8 @@ import { portalTitle } from "@/data/portal/meta";
 import { getLang, load, portalPath } from "@/data/portal/session";
 import { day, money } from "@/lib/portal/format";
 import { t } from "@/lib/portal/i18n";
-import { dateParam, uuidParam } from "@/lib/portal/view";
+import { uuidParam } from "@/lib/portal/view";
+import { dateInputValue, statementRange } from "@/lib/statement-range";
 
 export const generateMetadata = () => portalTitle("statements.title");
 
@@ -25,12 +26,10 @@ async function Statements({ params, searchParams }: Pick<PageProps<"/portal/[org
   if (!me.ok) throw new Error("Could not load the portal");
   const accounts = me.data.accounts;
   const accountId = accounts.find((a) => a.accountId === uuidParam(query.account))?.accountId ?? accounts[0]?.accountId;
-  const from = dateParam(query.from);
-  const to = dateParam(query.to);
-  const badRange = from !== undefined && to !== undefined && from > to;
+  const { from, to, problem } = statementRange(query.from, query.to);
 
   let body = null;
-  if (accountId && !badRange) {
+  if (accountId && !problem) {
     const result = await load(orgCode, (api) => api.portal.bills.statement({ accountId, ...(from ? { from } : {}), ...(to ? { to } : {}) }));
     if (!result.ok) return <Unavailable lang={lang} title={t(lang, "statements.title")} />;
     const s = result.data;
@@ -98,14 +97,14 @@ async function Statements({ params, searchParams }: Pick<PageProps<"/portal/[org
           </SelectField>
         ) : null}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <TextField id="from" name="from" type="date" label={t(lang, "statements.from")} defaultValue={from ?? ""} />
-          <TextField id="to" name="to" type="date" label={t(lang, "statements.to")} defaultValue={to ?? ""} aria-invalid={badRange ? true : undefined} />
+          <TextField id="from" name="from" type="date" label={t(lang, "statements.from")} defaultValue={dateInputValue(query.from)} />
+          <TextField id="to" name="to" type="date" label={t(lang, "statements.to")} defaultValue={dateInputValue(query.to)} aria-invalid={problem ? true : undefined} />
         </div>
         <div>
           <Button type="submit">{t(lang, "statements.show")}</Button>
         </div>
       </form>
-      {badRange ? <div className="mt-4"><FormAlert>{t(lang, "statements.badRange")}</FormAlert></div> : null}
+      {problem ? <div className="mt-4"><FormAlert>{t(lang, problem === "order" ? "statements.badRange" : "statements.badDate")}</FormAlert></div> : null}
       {accounts.length === 0 ? <EmptyState>{t(lang, "home.noAccounts")}</EmptyState> : null}
       {body}
     </>

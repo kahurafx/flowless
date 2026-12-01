@@ -17,7 +17,7 @@ import {Metadata} from "next";
 
 export const metadata: Metadata = { title: "Account" };
 
-export default function AccountPage({ params }: PageProps<"/accounts/[number]">) {
+export default function AccountPage({ params, searchParams }: PageProps<"/accounts/[number]">) {
   return (
     <>
       <Button variant="ghost" className="-ml-2.5 mb-2" render={<Link href="/accounts" />}>
@@ -25,13 +25,13 @@ export default function AccountPage({ params }: PageProps<"/accounts/[number]">)
         Accounts
       </Button>
       <Suspense fallback={<Skeleton className="h-96" />}>
-        <Account params={params} />
+        <Account params={params} searchParams={searchParams} />
       </Suspense>
     </>
   );
 }
 
-async function Account({ params }: { params: PageProps<"/accounts/[number]">["params"] }) {
+async function Account({ params, searchParams }: Pick<PageProps<"/accounts/[number]">, "params" | "searchParams">) {
   const { number } = await params;
   const page = await getAccountPage(accountNumberFrom(number));
   const { account } = page;
@@ -67,7 +67,7 @@ async function Account({ params }: { params: PageProps<"/accounts/[number]">["pa
         <HoldersSection page={page} />
         <CommandsSection page={page} />
         <Suspense fallback={<Skeleton className="h-48" />}>
-          <StatementSection account={{ id: account.id, number: account.number }} />
+          <StatementSection account={{ id: account.id, number: account.number }} searchParams={searchParams} />
         </Suspense>
       </div>
     </>

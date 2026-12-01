@@ -1,6 +1,6 @@
 import type { Transaction } from "@flowless/db";
 import { document } from "@flowless/db/schema/billing";
-import { addDays, pairMarks, statementLineType, type StatementLineType } from "@flowless/shared-types";
+import { pairMarksIn, statementLineType, type StatementLineType } from "@flowless/shared-types";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { documentById, linesOf } from "./post";
 import { toDocumentDto, toLineDto } from "./present";
@@ -56,14 +56,26 @@ export interface StatementRow {
   linkedTo: string | null;
   /** The document this row's document replaces (a re-bill): a linked pair too, but it stays visible to the customer. */
   replacesDocumentId: string | null;
-  /** Set when this row is the original of an offset or the offset itself; `settled` pairs net to zero and collapse in the customer view. */
+  /** Set when this row is the original of an offset or the offset itself; `settled` pairs net to zero, are wholly among these items and collapse in the customer view. */
   pair: { pairId: string; role: "original" | "offset"; settled: boolean } | null;
+  /** The posted document's own facts, so a row of any age is described without listing documents. */
+  periodFrom: string | null;
+  periodTo: string | null;
+  finalBill: boolean;
+  /** A reversal document has voided this row's document. */
+  reversed: boolean;
+  /** The document this row's document reverses. */
+  reverses: { id: string; number: string } | null;
 }
 
 /**
  * The statement: one row per ledger transaction that moved the receivable, in posting order
- * (effective date, then time written), with the running total computed over the whole history
- * so a window starts from the right opening balance.
+ * (effective date, then time written). The running total and the linked pairs are found over the
+ * account's whole history before `from`, `to`, `periods` and the page narrow what is returned, so a
+ * window starts from the right balance and never hides one half of a pair. `openingBalance` is the
+ * balance before the first row returned, or before `from` when there is none. With dates and no rows
+ * the balance did not move, so `closingBalance` equals it; it is null only for an undated statement
+ * without postings or a page past the end. `truncated`: more rows follow the last one returned.
  */
 export async function accountStatement(
   tx: Transaction,
@@ -90,10 +102,16 @@ export async function accountStatement(
     running: string;
     related: string | null;
     reverses: string | null;
+    reverses_number: string | null;
     replaces: string | null;
     reverses_txn_doc: string | null;
     reverses_txn: string | null;
     correction: boolean;
+    period_from: string | null;
+    period_to: string | null;
+    final_bill: boolean;
+    reversed: boolean;
+    held: boolean;
   }>(sql`
     with moves as (
       select t.id as transaction_id, t.effective_on::text as effective_on, t.posted_at, t.entry_type, t.document_id, t.description,
@@ -108,28 +126,36 @@ export async function accountStatement(
     select r.transaction_id, r.effective_on, r.posted_at, r.entry_type, r.document_id, d.kind as document_kind, d.number as document_number,
            r.description, r.amount::text as amount, r.running::text as running,
            d.related_document_id::text as related, d.reverses_document_id::text as reverses, d.replaces_document_id::text as replaces,
+           (select x.number from billing.document x where x.id = d.reverses_document_id) as reverses_number,
            rd.document_id::text as reverses_txn_doc, lt.reverses_transaction_id::text as reverses_txn,
-           coalesce(d.idempotency_key like 'correction:%', false) as correction
+           coalesce(d.idempotency_key like 'correction:%', false) as correction,
+           d.period_from::text as period_from, d.period_to::text as period_to, coalesce(d.final_bill, false) as final_bill,
+           exists (select 1 from billing.document x where x.reverses_document_id = d.id) as reversed,
+           ${window.periods ? sql`(${periodsPredicate(sql`coalesce(d.period_from, r.effective_on::date)`, window.periods)})` : sql`true`} as held
       from running r left join billing.document d on d.id = r.document_id
       left join billing.ledger_transaction lt on lt.id = r.transaction_id
       left join billing.ledger_transaction rd on rd.id = lt.reverses_transaction_id
-     where true
-       ${window.from ? sql`and r.effective_on >= ${window.from}` : sql``}
-       ${window.to ? sql`and r.effective_on <= ${window.to}` : sql``}
-       ${window.periods ? sql`and (${periodsPredicate(sql`coalesce(d.period_from, r.effective_on::date)`, window.periods)})` : sql``}
-     order by r.effective_on, r.posted_at, r.transaction_id
-     limit ${window.limit} offset ${window.offset}`);
-  const base = rows.map((r) => {
-    const key = r.document_id ?? r.transaction_id;
-    return { key, linkedTo: r.reverses ?? r.related ?? r.reverses_txn_doc ?? r.reverses_txn };
-  });
-  const marks = pairMarks(rows.map((r, i) => ({ key: base[i]!.key, amount: BigInt(r.amount), linkedTo: base[i]!.linkedTo })));
-  const items: StatementRow[] = rows.map((r, i) => ({
+     order by r.effective_on, r.posted_at, r.transaction_id`);
+  const history = rows.map((r) => ({
+    row: r,
+    key: r.document_id ?? r.transaction_id,
+    amount: BigInt(r.amount),
+    linkedTo: r.reverses ?? r.related ?? r.reverses_txn_doc ?? r.reverses_txn,
+  }));
+  const matching = history.filter(({ row }) => row.held && (!window.from || row.effective_on >= window.from) && (!window.to || row.effective_on <= window.to));
+  const shown = matching.slice(window.offset, window.offset + window.limit);
+  const marks = pairMarksIn(history, new Set(shown.map((r) => r.key)));
+  const items: StatementRow[] = shown.map(({ row: r, key, amount, linkedTo }) => ({
     lineType: statementLineType({ entryType: r.entry_type, documentKind: r.document_kind, correction: r.correction }),
-    key: base[i]!.key,
-    linkedTo: base[i]!.linkedTo,
+    key,
+    linkedTo,
     replacesDocumentId: r.replaces,
-    pair: marks.get(base[i]!.key) ?? null,
+    pair: marks.get(key) ?? null,
+    periodFrom: r.period_from,
+    periodTo: r.period_to,
+    finalBill: r.final_bill,
+    reversed: r.reversed,
+    reverses: r.reverses && r.reverses_number ? { id: r.reverses, number: r.reverses_number } : null,
     transactionId: r.transaction_id,
     effectiveOn: r.effective_on,
     postedAt: new Date(r.posted_at),
@@ -138,15 +164,19 @@ export async function accountStatement(
     documentKind: r.document_kind,
     documentNumber: r.document_number,
     description: r.description,
-    amount: BigInt(r.amount),
+    amount,
     runningBalance: BigInt(r.running),
   }));
   const first = items[0];
+  const before = window.from ? history.filter(({ row }) => row.effective_on < window.from!).at(-1) : undefined;
+  const openingBalance = first ? first.runningBalance - first.amount : BigInt(before?.row.running ?? "0");
+  const unmoved = (window.from || window.to) && matching.length === 0 ? openingBalance : null;
   return {
     accountId,
     currency: await organizationCurrency(tx),
-    openingBalance: first ? first.runningBalance - first.amount : window.from ? (await accountBalance(tx, accountId, addDays(window.from, -1))).balance : 0n,
-    closingBalance: items.at(-1)?.runningBalance ?? null,
+    openingBalance,
+    closingBalance: items.at(-1)?.runningBalance ?? unmoved,
+    truncated: matching.length > window.offset + window.limit,
     items,
   };
 }

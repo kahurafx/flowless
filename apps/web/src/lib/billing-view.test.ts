@@ -1,6 +1,6 @@
 import { formatMoney } from "@flowless/shared-types";
 import { describe, expect, it } from "vitest";
-import { asMoney, balanceSummary, billingErrorMessage, citedVersionIds, formatDay, marksFor, newestFirst, rebillBill, reversedIds, servicePeriod, statementRowsFor, STATEMENT_TYPE_MARK, type RebillForm } from "./billing-view";
+import { asMoney, balanceSummary, billingErrorMessage, citedVersionIds, formatDay, marksFor, newestFirst, rebillBill, servicePeriod, statementRowsFor, STATEMENT_TYPE_MARK, type RebillForm } from "./billing-view";
 
 describe("money display", () => {
   it("formats bigint minor units exactly, beyond float precision", () => {
@@ -32,8 +32,7 @@ describe("statement marks", () => {
     expect(marksFor({ documentKind: "invoice", reversed: true, finalBill: true }).map((m) => m.label)).toEqual(["Invoice", "Final bill", "Reversed"]);
     expect(marksFor({ entryType: "payment", documentKind: null, reversed: false }).map((m) => m.label)).toEqual(["Payment"]);
   });
-  it("finds reversed documents and orders newest first without mutating", () => {
-    expect(reversedIds([{ reversesDocumentId: "a" }, { reversesDocumentId: null }])).toEqual(new Set(["a"]));
+  it("orders newest first without mutating", () => {
     const rows = [1, 2, 3];
     expect(newestFirst(rows)).toEqual([3, 2, 1]);
     expect(rows).toEqual([1, 2, 3]);
@@ -77,13 +76,14 @@ describe("re-bill input", () => {
 
 describe("statement views (B-17)", () => {
   const rows = [
-    { key: "a", amount: 100n, linkedTo: null },
-    { key: "b", amount: -100n, linkedTo: "a" },
-    { key: "c", amount: 80n, linkedTo: null },
+    { key: "a", pair: { pairId: "a", role: "original" as const, settled: true } },
+    { key: "b", pair: { pairId: "a", role: "offset" as const, settled: true } },
+    { key: "c", pair: null },
+    { key: "d", pair: { pairId: "x", role: "offset" as const, settled: false } },
   ];
   it("shows the office everything and the customer only unsettled rows", () => {
-    expect(statementRowsFor(rows, "office")).toHaveLength(3);
-    expect(statementRowsFor(rows, "customer").map((r) => r.key)).toEqual(["c"]);
+    expect(statementRowsFor(rows, "office")).toHaveLength(4);
+    expect(statementRowsFor(rows, "customer").map((r) => r.key)).toEqual(["c", "d"]);
   });
   it("has a mark for every line type", () => {
     expect(Object.keys(STATEMENT_TYPE_MARK).sort()).toEqual(["adjustment", "correction", "credit_note", "debit_note", "invoice", "payment", "reversal", "transfer"]);

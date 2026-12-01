@@ -245,6 +245,17 @@ describe("change of name", () => {
     expect(nextStatement.items.map((i) => i.documentNumber)).toEqual([theirs[0]!.number]);
     expect(nextStatement.openingBalance).toBe(mine[0]!.total);
 
+    // Dates without a row: a balance only where `from` falls in the viewer's own time.
+    const balanceNow = (await staff().billing.balance({ accountId: former.accountId })).balance;
+    const after = { accountId: former.accountId, from: "2099-01-01" };
+    expect(await asCustomer(formerToken).portal.bills.statement(after)).toMatchObject({ items: [], openingBalance: null, closingBalance: null });
+    expect(await asCustomer(nextToken).portal.bills.statement(after)).toMatchObject({ items: [], openingBalance: balanceNow, closingBalance: balanceNow });
+    const early = { accountId: former.accountId, from: "2025-03-01", to: "2025-03-02" };
+    expect(await asCustomer(formerToken).portal.bills.statement(early)).toMatchObject({ items: [], openingBalance: 0n, closingBalance: 0n });
+    expect(await asCustomer(nextToken).portal.bills.statement(early)).toMatchObject({ items: [], openingBalance: null, closingBalance: null });
+    expect(await asCustomer(nextToken).portal.bills.statement({ accountId: former.accountId, to: "2025-03-02" })).toMatchObject({ openingBalance: null, closingBalance: null });
+    expect(await code(asCustomer(nextToken).portal.bills.statement({ accountId: former.accountId, from: "2025-03-02", to: "2025-03-01" }))).toBe("BAD_REQUEST");
+
     // Balance: the current holder's is today's; the former holder's is as of the day before the change.
     const nowBalance = (await staff().billing.balance({ accountId: former.accountId })).balance;
     const [nextPosition] = await asCustomer(nextToken).portal.accounts.balance();
@@ -266,7 +277,7 @@ describe("statement and balance", () => {
     await payment(p.number, 5_000n);
     const statement = await asCustomer(token).portal.bills.statement({ accountId: p.accountId });
     expect(statement.items.map((i) => i.type)).toEqual(["invoice", "invoice", "payment"]);
-    let running = statement.openingBalance;
+    let running = statement.openingBalance!;
     for (const item of statement.items) {
       running += item.amount;
       expect(item.runningBalance).toBe(running);

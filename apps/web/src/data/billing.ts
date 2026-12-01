@@ -3,7 +3,6 @@ import { connection } from "next/server";
 import { orNull, requireAccounts } from "./accounts";
 import { listPeople, nameOf } from "./people";
 import { getApi, getSession } from "./session";
-import { reversedIds } from "@/lib/billing-view";
 
 type Api = Awaited<ReturnType<typeof getApi>>["api"];
 export type DocumentRow = Awaited<ReturnType<Api["billing"]["documents"]["list"]>>[number];
@@ -12,7 +11,6 @@ export type StatementItem = Awaited<ReturnType<Api["billing"]["statement"]>>["it
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const STATEMENT_LIMIT = 1000;
-const DOCUMENT_LIMIT = 200;
 
 /** Billing is licensed (K-04) and the member holds `billing:read` (K-03): the statement is shown, hidden or explained accordingly. */
 export type BillingAccess = "ready" | "unlicensed" | "forbidden";
@@ -31,16 +29,15 @@ export async function billingAccess(): Promise<{ state: BillingAccess; canAdjust
   };
 }
 
-/** The account's balance, statement (running total over the whole history), documents and its adjustment requests (B-11, B-17, K-05). */
-export async function getAccountStatement(accountId: string) {
+/** The account's balance, statement for the dates (running total over the whole history) and its adjustment requests (B-11, B-17, K-05). */
+export async function getAccountStatement(accountId: string, dates: { from?: string | undefined; to?: string | undefined } = {}) {
   await connection();
   const access = await billingAccess();
   if (access.state !== "ready") return { access, data: null };
   const { api } = await getApi();
-  const [balance, statement, documents, approvals] = await Promise.all([
+  const [balance, statement, approvals] = await Promise.all([
     api.billing.balance({ accountId }),
-    api.billing.statement({ accountId, limit: STATEMENT_LIMIT }),
-    api.billing.documents.list({ accountId, limit: DOCUMENT_LIMIT }),
+    api.billing.statement({ accountId, limit: STATEMENT_LIMIT, ...(dates.from ? { from: dates.from } : {}), ...(dates.to ? { to: dates.to } : {}) }),
     access.canAdjust ? Promise.all([api.approvals.list({ view: "open" }), api.approvals.list({ view: "closed" })]).then((l) => l.flat()) : Promise.resolve([]),
   ]);
   return {
@@ -48,9 +45,6 @@ export async function getAccountStatement(accountId: string) {
     data: {
       balance,
       statement,
-      truncated: statement.items.length >= STATEMENT_LIMIT,
-      documents: new Map(documents.map((d) => [d.id, d])),
-      reversed: reversedIds(documents),
       adjustments: approvals
         .filter((a) => a.kind === "billing.adjustment" && a.subjectRef.includes(`:${accountId}:`))
         .map((a) => ({ id: a.id, status: a.status, kind: a.subjectRef.split(":")[0] ?? "", amount: a.amount, reason: a.reasonLabel, requestedAt: a.requestedAt })),

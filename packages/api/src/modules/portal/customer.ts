@@ -107,7 +107,9 @@ export async function printBill(ctx: CustomerCtx, id: string) {
   };
 }
 
-export const statementInput = z.object({ accountId: z.uuid(), from: z.iso.date().optional(), to: z.iso.date().optional() });
+export const statementInput = z
+  .object({ accountId: z.uuid(), from: z.iso.date().optional(), to: z.iso.date().optional() })
+  .refine((i) => !i.from || !i.to || i.from <= i.to, { message: "The start date must not be after the end date" });
 
 export async function statementOf(ctx: CustomerCtx, input: z.infer<typeof statementInput>) {
   await need(ctx, "billing", "Statements");

@@ -325,7 +325,11 @@ export const billingRouter = router({
 
   /** The account's statement with a running balance, from ledger entries. */
   statement: p.read
-    .input(z.object({ accountId, from: z.iso.date().optional(), to: z.iso.date().optional(), limit: z.number().int().min(1).max(1000).default(200), offset: z.number().int().min(0).default(0) }))
+    .input(
+      z
+        .object({ accountId, from: z.iso.date().optional(), to: z.iso.date().optional(), limit: z.number().int().min(1).max(1000).default(200), offset: z.number().int().min(0).default(0) })
+        .refine((i) => !i.from || !i.to || i.from <= i.to, { message: "The start date must not be after the end date" }),
+    )
     .query(async ({ ctx, input }) => {
       await assertAccountVisible(ctx.tx, ctx.viewer, input.accountId);
       return accountStatement(ctx.tx, input.accountId, { limit: input.limit, offset: input.offset, ...(input.from ? { from: input.from } : {}), ...(input.to ? { to: input.to } : {}) });

@@ -8,9 +8,10 @@ import { formatWhen } from "@/lib/dates";
 import { PAYMENT_CHANNEL_LABELS } from "@/lib/payments-view";
 import { errorCode } from "@/lib/portal/errors";
 import { uuidParam } from "@/lib/portal/view";
+import { STAFF_STATEMENT_PARAMS, STATEMENT_RANGE_PROBLEM, statementRange } from "@/lib/statement-range";
 import { formatMoney, todayIn } from "@flowless/shared-types";
 import { billPdf, receiptPdf, statementPdf, type PdfContext } from "./documents";
-import { errorResponse, notFoundResponse, pdfResponse } from "./respond";
+import { errorResponse, notFoundResponse, pdfResponse, refuse } from "./respond";
 
 /*
  * The staff PDFs (P-10, B-17). Authorisation is the procedures': licence, permission and scope (K-03, K-04).
@@ -73,24 +74,36 @@ export function staffDocumentPdf(request: Request, number: string, id: string): 
   });
 }
 
-/** The account's statement as the customer sees it (settled pairs collapsed, B-17). */
+/**
+ * The account's statement as the customer sees it (settled pairs collapsed, B-17), for the account page's
+ * dates (`?statementFrom=&statementTo=`).
+ */
 export function staffStatementPdf(request: Request, number: string): Promise<Response> {
   return answer(async (api, context) => {
+    const query = new URL(request.url).searchParams;
+    const typed = (name: string) => (query.getAll(name).length > 1 ? query.getAll(name) : (query.get(name) ?? undefined));
+    const { from, to, problem } = statementRange(typed(STAFF_STATEMENT_PARAMS.from), typed(STAFF_STATEMENT_PARAMS.to));
+    if (problem) return refuse(400, STATEMENT_RANGE_PROBLEM[problem]);
     const account = await api.accounts.get({ number: accountNumberFrom(number) });
-    const [statement, balance] = await Promise.all([api.billing.statement({ accountId: account.id, limit: STATEMENT_LIMIT }), api.billing.balance({ accountId: account.id })]);
-    const truncated = statement.items.length >= STATEMENT_LIMIT;
+    const [statement, balance] = await Promise.all([
+      api.billing.statement({ accountId: account.id, limit: STATEMENT_LIMIT, ...(from ? { from } : {}), ...(to ? { to } : {}) }),
+      api.billing.balance({ accountId: account.id }),
+    ]);
     const model = statementPdf(context, {
       customerName: account.customerName,
       accountNumber: account.number,
       currency: statement.currency,
+      from,
+      to,
       createdAt: new Date(),
       openingBalance: statement.openingBalance,
       closingBalance: statement.closingBalance,
-      ...(truncated ? { currentBalance: balance.balance } : {}),
-      truncated,
+      ...(statement.truncated ? { currentBalance: balance.balance } : {}),
+      truncated: statement.truncated,
       items: statementRowsFor(statement.items, "customer").map((r) => ({ date: r.effectiveOn, type: r.lineType, documentNumber: r.documentNumber, amount: r.amount, runningBalance: r.runningBalance })),
     });
-    return pdfResponse(request, model, `statement-${account.number}`);
+    const dates = [from && `from-${from}`, to && `to-${to}`].filter(Boolean).join("-");
+    return pdfResponse(request, model, `statement-${account.number}${dates ? `-${dates}` : ""}`);
   });
 }
 

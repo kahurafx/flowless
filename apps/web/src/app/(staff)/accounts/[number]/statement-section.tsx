@@ -2,9 +2,13 @@ import Link from "next/link";
 import { MoneyText } from "@/components/money-text";
 import { PdfLinks } from "@/components/pdf-links";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { getAccountStatement } from "@/data/billing";
 import { formatWhen } from "@/lib/dates";
-import { asMoney, balanceSummary, documentHref } from "@/lib/billing-view";
+import { asMoney, balanceSummary, documentHref, formatDay } from "@/lib/billing-view";
+import { dateInputValue, STAFF_STATEMENT_PARAMS, STATEMENT_RANGE_PROBLEM, staffStatementQuery, statementRange } from "@/lib/statement-range";
 import { Section } from "./account-sections";
 import { RequestNoteDialog } from "./billing-dialogs";
 import { StatementTable } from "./statement-table";
@@ -14,9 +18,17 @@ export { documentHref };
 const APPROVAL_TONE = { pending: "warning", approved: "success", rejected: "destructive", cancelled: "outline" } as const;
 const APPROVAL_TEXT = { pending: "Pending", approved: "Approved", rejected: "Rejected", cancelled: "Withdrawn" } as const;
 
-/** The account's balance and statement (B-11, B-17), derived from the ledger by Billing. Hidden detail, clear empty states. */
-export async function StatementSection({ account }: { account: { id: string; number: string } }) {
-  const { access, data } = await getAccountStatement(account.id);
+/**
+ * The account's balance and statement (B-11, B-17), derived from the ledger by Billing, for the dates in the
+ * query. Hidden detail, clear empty states.
+ */
+export async function StatementSection({ account, searchParams }: { account: { id: string; number: string }; searchParams: PageProps<"/accounts/[number]">["searchParams"] }) {
+  const query = await searchParams;
+  const typedFrom = query[STAFF_STATEMENT_PARAMS.from];
+  const typedTo = query[STAFF_STATEMENT_PARAMS.to];
+  const range = statementRange(typedFrom, typedTo);
+  // Dates that cannot be used still leave the balance and the requests to show; only the postings are held back.
+  const { access, data } = await getAccountStatement(account.id, range.problem ? {} : range);
   const { locale, timeZone, currency } = access;
 
   if (!data) {
@@ -33,6 +45,10 @@ export async function StatementSection({ account }: { account: { id: string; num
 
   const owed = data.balance.balance;
   const summary = balanceSummary(owed);
+  const { statement } = data;
+  const ranged = !range.problem && Boolean(range.from || range.to);
+  const page = `/accounts/${encodeURIComponent(account.number)}`;
+  const lastShown = statement.items.at(-1)?.effectiveOn;
   return (
     <Section
       id="statement"
@@ -55,30 +71,80 @@ export async function StatementSection({ account }: { account: { id: string; num
             <MoneyText value={asMoney(owed, data.balance.currency)} locale={locale} tone="plain" />
           </dd>
         </div>
-        {data.statement.openingBalance !== 0n && data.statement.items.length > 0 && (
-          <div>
-            <dt className="text-xs text-muted-foreground">Opening</dt>
-            <dd>
-              <MoneyText value={asMoney(data.statement.openingBalance, data.balance.currency)} locale={locale} />
-            </dd>
-          </div>
+        {ranged && (
+          <>
+            <div>
+              <dt className="text-xs text-muted-foreground">{range.from ? `Balance before ${formatDay(range.from, locale)}` : "Opening balance"}</dt>
+              <dd>
+                <MoneyText value={asMoney(statement.openingBalance, data.balance.currency)} locale={locale} tone="plain" />
+              </dd>
+            </div>
+            {statement.closingBalance !== null && (
+              <div>
+                <dt className="text-xs text-muted-foreground">
+                  {statement.truncated ? "Balance after the last posting shown" : range.to ? `Balance at the end of ${formatDay(range.to, locale)}` : "Closing balance"}
+                </dt>
+                <dd>
+                  <MoneyText value={asMoney(statement.closingBalance, data.balance.currency)} locale={locale} tone="plain" />
+                </dd>
+              </div>
+            )}
+          </>
         )}
       </dl>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <PdfLinks href={`/accounts/${encodeURIComponent(account.number)}/statement/pdf`} size="sm" />
-        <span className="text-xs text-muted-foreground">The PDF is the customer view.</span>
-      </div>
+      {/* A plain GET form: the dates live in the address, and the anchor brings the reader back here. Remounts when they change. */}
+      <form key={`${dateInputValue(typedFrom)}:${dateInputValue(typedTo)}`} method="get" action={`${page}#statement`} className="flex flex-wrap items-end gap-2">
+        <div className="grid gap-1">
+          <Label htmlFor="statement-from">From</Label>
+          <Input id="statement-from" type="date" name={STAFF_STATEMENT_PARAMS.from} defaultValue={dateInputValue(typedFrom)} aria-invalid={range.problem ? true : undefined} className="w-auto" />
+        </div>
+        <div className="grid gap-1">
+          <Label htmlFor="statement-to">To</Label>
+          <Input id="statement-to" type="date" name={STAFF_STATEMENT_PARAMS.to} defaultValue={dateInputValue(typedTo)} aria-invalid={range.problem ? true : undefined} className="w-auto" />
+        </div>
+        <Button type="submit" variant="outline">
+          Show dates
+        </Button>
+        {(ranged || range.problem) && (
+          <Button variant="ghost" render={<Link href={`${page}#statement`} />}>
+            All dates
+          </Button>
+        )}
+      </form>
 
-      <StatementTable
-        items={data.statement.items}
-        currency={data.balance.currency}
-        locale={locale}
-        accountNumber={account.number}
-        documents={[...data.documents.values()].map((d) => ({ id: d.id, number: d.number, periodFrom: d.periodFrom, periodTo: d.periodTo, finalBill: d.finalBill, reversesDocumentId: d.reversesDocumentId }))}
-        reversed={[...data.reversed]}
-      />
-      {data.truncated && <p className="text-xs text-muted-foreground">Showing the first {data.statement.items.length} postings; the running balance still covers the whole history.</p>}
+      {range.problem ? (
+        <p role="alert" className="text-sm text-destructive">
+          {STATEMENT_RANGE_PROBLEM[range.problem]}
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <PdfLinks href={`${page}/statement/pdf${staffStatementQuery(range)}`} size="sm" />
+            <span className="text-xs text-muted-foreground">The PDF is the customer view{ranged ? " of these dates" : ""}.</span>
+          </div>
+
+          <StatementTable
+            items={statement.items}
+            currency={data.balance.currency}
+            locale={locale}
+            accountNumber={account.number}
+            empty={ranged ? "No postings in these dates." : "Nothing has been posted to this account yet."}
+          />
+          {statement.truncated && lastShown && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Only the oldest {statement.items.length} postings {ranged ? "of these dates " : ""}are shown: later ones are left out.{" "}
+              {lastShown !== range.from ? (
+                <Link href={`${page}${staffStatementQuery({ from: lastShown, to: range.to })}#statement`} className="text-primary hover:underline">
+                  Show from {formatDay(lastShown, locale)}
+                </Link>
+              ) : (
+                "Choose a later start date to see them."
+              )}
+            </p>
+          )}
+        </>
+      )}
 
       {data.adjustments.length > 0 && (
         <div className="grid gap-2">

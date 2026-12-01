@@ -34,14 +34,11 @@ interface Item {
   key: string;
   linkedTo: string | null;
   pair: { pairId: string; role: "original" | "offset"; settled: boolean } | null;
-}
-interface DocSummary {
-  id: string;
-  number: string;
   periodFrom: string | null;
   periodTo: string | null;
   finalBill: boolean;
-  reversesDocumentId: string | null;
+  reversed: boolean;
+  reverses: { id: string; number: string } | null;
 }
 
 /**
@@ -52,22 +49,19 @@ interface DocSummary {
  */
 export function StatementTable({
   items,
-  documents,
-  reversed,
   currency,
   locale,
   accountNumber,
+  empty,
 }: {
   items: Item[];
-  documents: DocSummary[];
-  reversed: string[];
   currency: string;
   locale: string;
   accountNumber: string;
+  /** Said when there are no postings to show: none yet, or none in the dates asked for. */
+  empty: string;
 }) {
   const [view, setView] = useState<StatementView>("office");
-  const docs = new Map(documents.map((d) => [d.id, d]));
-  const reversedSet = new Set(reversed);
   const rows = newestFirst(statementRowsFor(items, view));
   const hidden = items.length - rows.length;
 
@@ -82,7 +76,7 @@ export function StatementTable({
         {view === "customer" && hidden > 0 && <span className="text-xs text-muted-foreground">{hidden} offsetting rows collapsed</span>}
       </div>
       {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nothing has been posted to this account yet.</p>
+        <p className="text-sm text-muted-foreground">{items.length === 0 ? empty : "Every posting here is half of a pair that nets to zero: see the office view."}</p>
       ) : (
         <div className="overflow-x-auto">
           <Table>
@@ -97,15 +91,12 @@ export function StatementTable({
             </TableHeader>
             <TableBody>
               {rows.map((r) => {
-                const doc = r.documentId ? docs.get(r.documentId) : undefined;
-                const isReversed = r.documentId ? reversedSet.has(r.documentId) : false;
-                const marks = marksFor({ entryType: r.entryType, documentKind: r.documentKind, reversed: isReversed, finalBill: doc?.finalBill ?? false });
+                const marks = marksFor({ entryType: r.entryType, documentKind: r.documentKind, reversed: r.reversed, finalBill: r.finalBill });
                 const typeMark = STATEMENT_TYPE_MARK[r.lineType];
                 // The type badge replaces the kind badge; reversed and final-bill marks stay.
                 const extra = marks.filter((m) => m.label === "Reversed" || m.label === "Final bill");
-                const reverses = doc?.reversesDocumentId ? docs.get(doc.reversesDocumentId) : undefined;
                 return (
-                  <TableRow key={r.transactionId} className={isReversed ? "text-muted-foreground" : undefined}>
+                  <TableRow key={r.transactionId} className={r.reversed ? "text-muted-foreground" : undefined}>
                     <TableCell className="whitespace-nowrap">{formatDay(r.effectiveOn, locale)}</TableCell>
                     <TableCell className="min-w-56 whitespace-normal">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -122,17 +113,17 @@ export function StatementTable({
                         ))}
                         {view === "office" && r.pair && <Badge variant="outline">{r.pair.settled ? "Pair, nets to zero" : "Linked"}</Badge>}
                       </div>
-                      {reverses && (
+                      {r.reverses && (
                         <span className="block text-xs text-muted-foreground">
                           Reverses{" "}
-                          <Link href={documentHref(accountNumber, reverses.id)} className="text-primary hover:underline">
-                            {reverses.number}
+                          <Link href={documentHref(accountNumber, r.reverses.id)} className="text-primary hover:underline">
+                            {r.reverses.number}
                           </Link>
                         </span>
                       )}
                       {r.description && <span className="block text-xs text-muted-foreground">{r.description}</span>}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{doc ? servicePeriod(doc.periodFrom, doc.periodTo, locale) : "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap">{servicePeriod(r.periodFrom, r.periodTo, locale)}</TableCell>
                     <TableCell className="text-right">
                       <MoneyText value={asMoney(r.amount, currency)} locale={locale} />
                     </TableCell>

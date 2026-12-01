@@ -60,7 +60,8 @@ export const uuidParam = (value: string | string[] | undefined): string | undefi
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const dateParam = (value: string | string[] | undefined): string | undefined => {
   const one = oneParam(value);
-  if (!one || !DATE.test(one)) return undefined;
+  // The database has no year zero.
+  if (!one || !DATE.test(one) || one.startsWith("0000")) return undefined;
   const parsed = new Date(`${one}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === one ? one : undefined;
 };

@@ -158,6 +158,79 @@ describe("reversePayment (NF-22)", () => {
   });
 });
 
+describe("statement for a range of dates (B-17, NF-33)", () => {
+  const paidOn = addDays(TODAY, -10);
+  /** Two invoices today and a payment dated ten days ago that was reversed today: a pair on two dates. */
+  async function splitPair() {
+    const { accountId } = await twoInvoices();
+    const p = pay(accountId, 30_000n, { receivedOn: paidOn });
+    await p.run();
+    await reverse(p.input.paymentEventId);
+    return accountId;
+  }
+  const of = (accountId: string, window: { from?: string; to?: string; limit?: number; offset?: number } = {}) => env.admin.billing.statement({ accountId, ...window });
+
+  it("runs the balance over every posting and opens a range with what was owed before it", async () => {
+    const accountId = await splitPair();
+    const later = await of(accountId, { from: TODAY, to: TODAY });
+    expect(later.items.map((i) => i.lineType)).toEqual(["invoice", "invoice", "reversal"]);
+    expect(later.openingBalance).toBe(-30_000n);
+    expect(later.items[0]!.runningBalance).toBe(later.openingBalance + later.items[0]!.amount);
+    expect(later.closingBalance).toBe(2n * BILL);
+    const earlier = await of(accountId, { to: addDays(TODAY, -1) });
+    expect(earlier).toMatchObject({ openingBalance: 0n, closingBalance: -30_000n, truncated: false });
+    expect(earlier.items.map((i) => i.lineType)).toEqual(["payment"]);
+  });
+
+  it("holds the balance still over dates without a posting", async () => {
+    const accountId = await splitPair();
+    const gap = await of(accountId, { from: addDays(TODAY, -9), to: addDays(TODAY, -2) });
+    expect(gap).toMatchObject({ items: [], openingBalance: -30_000n, closingBalance: -30_000n, truncated: false });
+    expect(await of(accountId, { to: addDays(TODAY, -11) })).toMatchObject({ items: [], openingBalance: 0n, closingBalance: 0n });
+    expect(await of(accountId, { from: addDays(TODAY, 1) })).toMatchObject({ items: [], openingBalance: 2n * BILL, closingBalance: 2n * BILL });
+    expect(await of(env.newAccount())).toMatchObject({ items: [], openingBalance: 0n, closingBalance: null });
+  });
+
+  it("collapses a pair only when both halves are in the range", async () => {
+    const accountId = await splitPair();
+    expect(collapsePairs((await of(accountId)).items).map((i) => i.lineType)).toEqual(["invoice", "invoice"]);
+    const reversalOnly = await of(accountId, { from: TODAY });
+    expect(collapsePairs(reversalOnly.items).map((i) => i.lineType)).toEqual(["invoice", "invoice", "reversal"]);
+    expect(reversalOnly.items.at(-1)!.pair).toMatchObject({ role: "offset", settled: false });
+    const paymentOnly = await of(accountId, { to: paidOn });
+    expect(collapsePairs(paymentOnly.items).map((i) => i.lineType)).toEqual(["payment"]);
+    // A page that cuts the pair in two splits it as a date does.
+    const page = await of(accountId, { limit: 1 });
+    expect(page.truncated).toBe(true);
+    expect(collapsePairs(page.items).map((i) => i.lineType)).toEqual(["payment"]);
+  });
+
+  it("says when rows are left out, and a later start reaches them", async () => {
+    const accountId = await splitPair();
+    const first = await of(accountId, { limit: 3 });
+    expect(first.truncated).toBe(true);
+    expect(first.closingBalance).toBe(first.items.at(-1)!.runningBalance);
+    expect(await of(accountId, { limit: 4 })).toMatchObject({ truncated: false, closingBalance: 2n * BILL });
+    expect(await of(accountId, { from: TODAY, limit: 3 })).toMatchObject({ truncated: false, closingBalance: 2n * BILL });
+  });
+
+  it("describes a voided bill on its own row, whatever the dates", async () => {
+    const { accountId, a } = await twoInvoices();
+    await env.admin.billing.documents.void({ idempotencyKey: `void-${a}`, documentId: a, reason: "Entered in error" });
+    const { items } = await of(accountId, { from: TODAY });
+    const original = items.find((i) => i.documentId === a)!;
+    expect(original).toMatchObject({ reversed: true, finalBill: false, reverses: null });
+    expect(original.periodTo).toMatch(/^2025-02-/);
+    expect(items.find((i) => i.reverses?.id === a)!.reverses!.number).toBe(original.documentNumber);
+  });
+
+  it("refuses a start after the end and a date that does not exist", async () => {
+    const accountId = env.newAccount();
+    await expectCode(of(accountId, { from: TODAY, to: addDays(TODAY, -1) }), "BAD_REQUEST", /start date/);
+    await expectCode(of(accountId, { from: "2026-02-30" }), "BAD_REQUEST");
+  });
+});
+
 describe("database guarantees", () => {
   it("allocations are insert-only for the app role and a reversing row must mirror its original", async () => {
     const { accountId } = await twoInvoices();
