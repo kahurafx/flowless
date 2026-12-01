@@ -41,6 +41,8 @@ export interface BillPdfInput {
   billedTo: { name: string | null; accountNumber: string };
   bill: {
     kind: string;
+    /** What the screen calls this document, where it differs from the portal's words (staff say "Invoice"). */
+    kindLabel?: string;
     number: string;
     issuedOn: string;
     dueOn: string | null;
@@ -61,7 +63,7 @@ export interface BillPdfInput {
 export function billPdf(context: PdfContext, { billedTo, bill }: BillPdfInput): PdfModel {
   const { lang, format } = context;
   const money = (v: bigint) => format.money(v, bill.currency);
-  const kind = t(lang, bill.kind === "reversal" ? "pdf.kind.reversal" : (BILL_KIND[bill.kind] ?? "bills.kind.invoice"));
+  const kind = bill.kindLabel ?? t(lang, BILL_KIND[bill.kind] ?? "bills.kind.invoice");
   const facts: [string, string][] = [[t(lang, "bills.issued"), format.day(bill.issuedOn)]];
   if (bill.dueOn) facts.push([t(lang, "bills.due"), format.day(bill.dueOn)]);
   if (bill.periodFrom || bill.periodTo) {

@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { accountNumberFrom } from "@/data/accounts";
 import { STATEMENT_LIMIT } from "@/data/billing";
 import { getApi, getSession } from "@/data/session";
-import { asMoney, formatDay, statementRowsFor } from "@/lib/billing-view";
+import { asMoney, documentKindLabel, formatDay, statementRowsFor } from "@/lib/billing-view";
 import { formatWhen } from "@/lib/dates";
 import { PAYMENT_CHANNEL_LABELS } from "@/lib/payments-view";
 import { errorCode } from "@/lib/portal/errors";
@@ -62,6 +62,7 @@ export function staffDocumentPdf(request: Request, number: string, id: string): 
       billedTo: { name: billed, accountNumber: account.number },
       bill: {
         ...doc,
+        kindLabel: documentKindLabel[doc.kind],
         voided: doc.reversedByDocumentId !== null,
         relatedNumber: related?.number ?? null,
         lines: doc.lines.map((l) => ({ description: l.description, units: l.quantity, rate: l.unitRate, amount: l.amount })),
