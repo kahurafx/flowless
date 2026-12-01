@@ -1,3 +1,4 @@
+import { addDays, todayIn } from "@flowless/shared-types";
 import ExcelJS from "exceljs";
 import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -100,7 +101,7 @@ describe("billing reports (X-01)", () => {
   it("billing.receivables_aging buckets what is owed by the age of the charges and leaves out settled accounts", async () => {
     const now = await rowsOf("billing.receivables_aging");
     expect(now).toEqual([{ bucket: "0-30", outstanding: 102_900n + 528_900n + 102_900n, accounts: 3 }]);
-    const later = new Date(Date.now() + 45 * 86_400_000).toISOString().slice(0, 10);
+    const later = addDays(todayIn("Africa/Nairobi"), 45);
     expect((await rowsOf("billing.receivables_aging", { asOf: later }))[0]).toMatchObject({ bucket: "31-60", accounts: 3 });
     const perAccount = await rowsOf("billing.receivables_aging", { groupBy: ["accountId"] });
     expect(perAccount.map((r) => r.accountId).sort()).toEqual([a1, a2, a4].sort());

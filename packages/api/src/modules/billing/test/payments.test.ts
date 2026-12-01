@@ -2,7 +2,7 @@ import { withTenant } from "@flowless/db";
 import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { collapsePairs } from "@flowless/shared-types";
+import { addDays, collapsePairs, todayIn } from "@flowless/shared-types";
 import { postPayment, reversePayment } from "..";
 import { expectCode, setupBillingEnv, type BillingEnv } from "./test-support";
 
@@ -16,7 +16,8 @@ beforeAll(async () => {
 });
 afterAll(() => env?.t.stop());
 
-const TODAY = new Date().toISOString().slice(0, 10);
+/** Postings carry the organization's calendar date, which is not the UTC date for the first hours of its day. */
+const TODAY = todayIn("Africa/Nairobi");
 const BILL = 102_900n;
 
 const pay = (accountId: string, amount: bigint, over: Record<string, unknown> = {}) => {
@@ -191,7 +192,7 @@ describe("aging by open item (P-04)", () => {
     const rows = async (asOf?: string) =>
       (await env.admin.reports.run({ key: "billing.receivables_aging", params: { groupBy: ["accountId", "bucket"], ...(asOf ? { asOf } : {}) } })).rows.filter((r) => r.accountId === accountId);
     expect(await rows()).toEqual([expect.objectContaining({ bucket: "0-30", outstanding: 2n * BILL })]);
-    const later = new Date(Date.now() + 45 * 86_400_000).toISOString().slice(0, 10);
+    const later = addDays(TODAY, 45);
     expect(await rows(later)).toEqual([expect.objectContaining({ bucket: "31-60", outstanding: 2n * BILL })]);
     const p = pay(accountId, BILL + 10_000n);
     await p.run();

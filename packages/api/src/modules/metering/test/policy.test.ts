@@ -1,5 +1,5 @@
 import { DEFAULT_OUTCOME_MAPPING, DISPOSITIONS as ENGINE_DISPOSITIONS, READING_OUTCOMES as ENGINE_OUTCOMES } from "@flowless/billing-engine";
-import { DISPOSITIONS, READING_OUTCOMES } from "@flowless/shared-types";
+import { DISPOSITIONS, READING_OUTCOMES, todayIn } from "@flowless/shared-types";
 import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -301,12 +301,14 @@ describe("Accounts ports (C-06, C-08, C-10, C-12)", () => {
   it("hands over a closing reading when a holder changes: found on the day, or pending until linked", async () => {
     const found = await live();
     const { withTenant } = await import("@flowless/db");
-    const today = new Date().toISOString().slice(0, 10);
+    // The effective date is a date in the organization's calendar: the one the reading below falls on there.
+    const readAt = new Date(Date.now() - 60_000);
+    const today = todayIn("Africa/Nairobi", readAt);
     const ask = (servicePointIds: string[], commandId = randomUUID(), effectiveDate = today) =>
       withTenant(env.t.app, env.orgA, (tx) => handOverReadings(tx, env.orgA, { reason: "change_name", fromAccountId: found.accountId, toAccountId: found.accountId, servicePointIds, effectiveDate, commandId }));
 
     // A reading on the effective date is the closing reading.
-    const reading = await env.technician().metering.readings.record({ meterId: found.meterId, value: 130, readAt: new Date(Date.now() - 60_000), source: "technician" });
+    const reading = await env.technician().metering.readings.record({ meterId: found.meterId, value: 130, readAt, source: "technician" });
     const commandId = randomUUID();
     const done = await ask([found.servicePointId], commandId);
     expect(done).toMatchObject({ state: "done", closingReadingRef: reading.reading.id, closingReadingPending: false });

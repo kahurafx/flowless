@@ -59,7 +59,7 @@ async function inlet() {
   const dmaId = (await env.admin.hierarchy.createArea({ level: "dma", code: `D-${randomUUID().slice(0, 6)}`, name: `DMA ${randomUUID().slice(0, 4)}`, parentId: scheme })).id;
   const meter = (await env.admin.metering.meters.register({ serial: `B-${randomUUID().slice(0, 6)}`, dialDigits: 6, kind: "bulk", dmaId })).meter;
   const point = await env.newServicePoint();
-  await env.admin.metering.installations.install({ meterId: meter.id, servicePointId: point.servicePointId, installedAt: ago(40), initialReading: { value: 1000 } });
+  await env.admin.metering.installations.install({ meterId: meter.id, servicePointId: point.servicePointId, installedAt: later(-40), initialReading: { value: 1000 } });
   return { dmaId, meter, ...point };
 }
 type Inlet = Awaited<ReturnType<typeof inlet>>;
@@ -231,7 +231,7 @@ describe("the sweep raises the jobs a schedule asks for", () => {
     expect(await sweep()).toBe(0);
     await saveSetting(env.admin, [{ dmaId: i.dmaId, everyDays: 30, startDate: "2025-01-01", endDate: "2025-01-02" }]);
     const due = (await env.admin.metering.bulk.schedule({})).find((d) => d.meterId === i.meter.id);
-    expect(due).toMatchObject({ due: true, dueDate: ago(10).toISOString().slice(0, 10), mode: "off" });
+    expect(due).toMatchObject({ due: true, dueDate: addDays(today(), -10), mode: "off" });
     expect(await jobsOf(i)).toEqual([]);
     expect(await notRaised()).toEqual([]);
   });
