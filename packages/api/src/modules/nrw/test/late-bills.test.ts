@@ -176,7 +176,9 @@ describe("an ordinary invoice reaches a computed window (B-10, B-14, R-01)", () 
     expect(await queued()).toMatchObject(one(current));
     await endTheHour();
     expect([await runs(dma, last), await runs(dma, current)]).toEqual([2, 2]);
-    expect(await billed(current)).toBe("10.000");
+    // The bill's 10 units are spread over the whole month; the window runs to today, so it holds that many days of them.
+    const daysInMonth = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+    expect(await billed(current)).toBe(((10 * Number(today.slice(8))) / daysInMonth).toFixed(3));
   });
 
   it("queues nothing for a bill that overlaps no computed window", async () => {
