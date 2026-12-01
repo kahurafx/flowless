@@ -63,6 +63,8 @@ export function createS3Storage(config: S3StorageConfig): Storage {
     ...(config.endpoint ? { endpoint: config.endpoint } : {}),
     forcePathStyle: config.forcePathStyle ?? false,
     credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
+    // By default the SDK signs a CRC32 of the empty body into a presigned PUT, and the real upload is refused (BadDigest).
+    requestChecksumCalculation: "WHEN_REQUIRED",
   });
   const Bucket = config.bucket;
   return {
