@@ -1,8 +1,10 @@
 import { DOCUMENT_KINDS, REVENUE_CASE_KINDS } from "@flowless/db/schema/billing";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 import { accountScope, dateFilter, defineAggregateReport, defineListReport, enumFilter, intFilter, textFilter, uuidFilter, type FilterDef } from "../../kernel/report-builder";
 import { openDocumentsSql } from "./open-items";
 import { listableAccounts } from "./scope";
+import { todayOf } from "./usage";
 
 /*
  * Billing's reports (X-01, X-03): parameterized, metadata-driven (dimensions, measures, filters,
@@ -58,11 +60,13 @@ export const billingRegister = defineAggregateReport({
  * `open-items.ts`) plus receivable debits no document explains (a transferred balance). The
  * account's balance caps them, newest first, so money not yet allocated (a payment posted
  * before allocations existed, an unrelated credit) settles the oldest items. Accounts in
- * credit owe nothing and are left out.
+ * credit owe nothing and are left out. Without `asOf` the figures are as of `today`, the organization's date
+ * (postings carry organization dates, and the database's `current_date` is the UTC one).
  */
 export const agingFrom = (p: Record<string, unknown>) => {
   const asOf = (p.asOf as string | undefined) ?? null;
-  const at = sql`coalesce(${asOf}::date, current_date)`;
+  const today = (p.today as string | null | undefined) ?? null;
+  const at = sql`coalesce(${asOf}::date, ${today}::date, current_date)`;
   return sql`(
     with balances as (
       select e.account_id, sum(case e.side when 'debit' then e.amount else -e.amount end) as balance
@@ -92,6 +96,14 @@ export const agingFrom = (p: Record<string, unknown>) => {
   ) ag`;
 };
 
+const accounts = scopeOn(sql.raw("ag.account_id"));
+/** The account scope, plus the organization's date, set by the engine (a caller cannot send their own). */
+const agingScope = {
+  ...accounts,
+  shape: { ...accounts.shape, today: z.iso.date().nullable().default(null) },
+  resolve: async (ctx: Parameters<typeof accounts.resolve>[0]) => ({ ...(await accounts.resolve(ctx)), today: await todayOf(ctx.tx) }),
+};
+
 export const receivablesAging = defineAggregateReport({
   key: "billing.receivables_aging",
   module: "billing",
@@ -115,7 +127,7 @@ export const receivablesAging = defineAggregateReport({
     uuidFilter("zoneId", "Zone", (v) => sql`ag.zone_id = ${v}::uuid`),
     uuidFilter("categoryId", "Category", (v) => sql`ag.category_id = ${v}::uuid`),
   ],
-  scope: scopeOn(sql.raw("ag.account_id")),
+  scope: agingScope,
 });
 
 /* ---------- cycles ---------- */

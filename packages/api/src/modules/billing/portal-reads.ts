@@ -6,7 +6,7 @@ import { agingFrom } from "./reports";
 import { openDocumentsSql } from "./open-items";
 import { linesOf } from "./post";
 import { accountStatement, periodsPredicate } from "./reads";
-import { organizationCurrency } from "./usage";
+import { organizationCurrency, todayOf } from "./usage";
 
 /*
  * Billing's published reads for the customer portal (U-04, B-11, B-17). Every read takes the viewer's
@@ -106,10 +106,10 @@ function visibleOf(scope: PortalAccountScope) {
     and (${periodsPredicate(sql`coalesce(d.period_from, d.issued_on)`, scope.periods)})`;
 }
 
-const columns = sql`d.id, d.account_id, d.kind, d.number, d.issued_on::text as issued_on, d.due_on::text as due_on, d.period_from::text as period_from,
+const columns = (today: string) => sql`d.id, d.account_id, d.kind, d.number, d.issued_on::text as issued_on, d.due_on::text as due_on, d.period_from::text as period_from,
   d.period_to::text as period_to, d.currency, d.total::text as total, od.open::text as open, d.source,
   exists (select 1 from billing.document r where r.organization_id = d.organization_id and r.reverses_document_id = d.id) as voided,
-  (d.kind <> 'credit_note' and coalesce(d.due_on, d.issued_on) < current_date) as overdue`;
+  (d.kind <> 'credit_note' and coalesce(d.due_on, d.issued_on) < ${today}::date) as overdue`;
 
 /**
  * The viewer's bills (invoices, debit notes and credit notes), newest first (by the start of the service period). A voided invoice is left out
@@ -117,12 +117,13 @@ const columns = sql`d.id, d.account_id, d.kind, d.number, d.issued_on::text as i
  */
 export async function customerInvoices(tx: Transaction, scopes: readonly PortalAccountScope[], options: { accountId?: string; limit: number; offset: number }): Promise<PortalInvoice[]> {
   const rows: InvoiceRow[] = [];
+  const today = await todayOf(tx);
   for (const scope of scopes) {
     if (options.accountId && scope.accountId !== options.accountId) continue;
     if (scope.periods.length === 0) continue;
     rows.push(
       ...(await tx.execute<InvoiceRow>(sql`
-        select ${columns}
+        select ${columns(today)}
           from billing.document d left join ${openDocumentsSql(null, scope.accountId)} on od.document_id = d.id
          where ${visibleOf(scope)}
            and not exists (select 1 from billing.document r where r.organization_id = d.organization_id and r.reverses_document_id = d.id)
@@ -147,7 +148,7 @@ export async function customerInvoice(tx: Transaction, scopes: readonly PortalAc
   const scope = header && scopes.find((s) => s.accountId === header.account_id);
   if (!scope) return null;
   const [row] = await tx.execute<InvoiceRow & { related_number: string | null }>(sql`
-    select ${columns}, (select x.number from billing.document x where x.id = d.related_document_id) as related_number
+    select ${columns(await todayOf(tx))}, (select x.number from billing.document x where x.id = d.related_document_id) as related_number
       from billing.document d left join ${openDocumentsSql(null, scope.accountId)} on od.document_id = d.id
      where d.id = ${documentId}::uuid and ${visibleOf(scope)}`);
   if (!row) return null;
@@ -236,7 +237,8 @@ export async function customerAccountPosition(tx: Transaction, scope: PortalAcco
   const open = scope.periods.find((p) => p.validTo === null);
   const last = [...scope.periods].sort((a, b) => (a.validTo ?? "9999").localeCompare(b.validTo ?? "9999")).at(-1);
   const asOf = open || !last?.validTo ? null : dayBefore(last.validTo);
-  const horizon = asOf ?? new Date().toISOString().slice(0, 10);
+  const today = await todayOf(tx);
+  const horizon = asOf ?? today;
   const [bal] = await tx.execute<{ balance: string | null; due: string | null }>(sql`
     select (select sum(case e.side when 'debit' then e.amount else -e.amount end)
               from billing.ledger_entry e join billing.ledger_transaction t on t.organization_id = e.organization_id and t.id = e.transaction_id
@@ -246,7 +248,7 @@ export async function customerAccountPosition(tx: Transaction, scope: PortalAcco
   const due = BigInt(bal?.due ?? "0");
   const ageing = { "0-30": 0n, "31-60": 0n, "61-90": 0n, "90+": 0n };
   const buckets = await tx.execute<{ bucket: keyof typeof ageing; outstanding: string }>(
-    sql`select ag.bucket, sum(ag.outstanding)::text as outstanding from ${agingFrom(asOf ? { asOf } : {})} where ag.account_id = ${scope.accountId} group by ag.bucket`,
+    sql`select ag.bucket, sum(ag.outstanding)::text as outstanding from ${agingFrom({ asOf: asOf ?? undefined, today })} where ag.account_id = ${scope.accountId} group by ag.bucket`,
   );
   for (const b of buckets) ageing[b.bucket] = BigInt(b.outstanding);
   return {
