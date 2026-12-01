@@ -108,7 +108,7 @@ describe("configuration store", () => {
       as(owner).config.set({ key: regionalSetting.key, value: { timeZone: "Africa/Atlantis", locale: "en-KE" }, expectedVersion: 0 }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Unknown time zone" });
     await as(owner).config.set({ key: regionalSetting.key, value: { timeZone: "Africa/Kampala", locale: "sw-KE" }, expectedVersion: 0 });
-    expect(await callerFor(t, owner).organization.settings()).toMatchObject({ currency: "KES", timeZone: "Africa/Kampala", locale: "sw-KE" });
+    expect(await callerFor(t, owner).organization.settings()).toMatchObject({ currency: "KES", timeZone: "Africa/Kampala", locale: "sw-KE", staffPdf: true });
   });
 
   it("needs settings:manage and hides settings of unlicensed modules (K-04)", async () => {

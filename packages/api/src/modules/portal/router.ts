@@ -5,6 +5,8 @@ import { procedureEnv } from "../../kernel/action-env";
 import { router } from "../../trpc";
 import { portalAccounts, portalCustomers } from "../accounts";
 import { organizationTimeZone } from "../../kernel/regional";
+import { readSetting } from "../../kernel/config-store";
+import { documentsSetting } from "../../kernel/documents";
 import { balances, claimInput, getBill, getPayment, listBills, listPayments, pageInput, payInput, paymentStatus, printBill, startPayment, statementInput, statementOf, submitClaim } from "./customer";
 import { CLAIM_REASONS, issueClaim, listClaims, revokeClaim } from "./claims";
 import { announceCustomerPhoto, confirmCustomerPhoto, customerAnnounceInput } from "../../kernel/customer-files";
@@ -35,6 +37,7 @@ export const portalRouter = router({
       ...(await brandingOf(ctx.tx, ctx.organizationName)),
       smsSignIn: await smsAvailable(ctx),
       timeZone: await organizationTimeZone(ctx.tx),
+      portalPdf: (await readSetting(ctx.tx, documentsSetting)).value.portalPdf,
     })),
     /** A one-time code to the phone (same answer for a known and an unknown number). */
     otpRequest: p.gateway.input(z.object({ orgCode, phone: phoneInput })).mutation(async ({ ctx, input }) =>

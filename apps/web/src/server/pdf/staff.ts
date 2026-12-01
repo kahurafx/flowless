@@ -27,6 +27,8 @@ async function answer(work: (api: Api, context: PdfContext, timeZone: string) =>
   try {
     const { organization } = await getSession();
     const { locale, timeZone } = organization.settings;
+    // Switched off for the organization (K-10): there is no PDF to find.
+    if (!organization.settings.staffPdf) return notFoundResponse();
     const context: PdfContext = {
       lang: "en",
       sender: { name: organization.name },

@@ -101,7 +101,7 @@ describe("wiring", () => {
 
   it("lists the kernel and module settings first, then each approval's policy", () => {
     const keys = settings.map((s) => s.key);
-    expect(keys[0]).toBe("kernel.regional");
+    expect(keys.slice(0, 2)).toEqual(["kernel.regional", "kernel.documents"]);
     expect(keys).toContain("tariffs.policy");
     expect(keys).toContain("billing.policy");
     expect(keys).toContain("billing.payments");

@@ -19,15 +19,15 @@ async function answer(orgCode: string, work: (api: PortalApi, context: Context) 
   if (!isOrgCode(orgCode)) return notFoundResponse();
   const lang = await getLang();
   const api = await portalApi();
-  const context: Context = async (extra) => {
+  try {
+    // The public read: an unknown or unlicensed organization is not found, and so is one that has switched customer PDFs off (K-10).
     const brand = await api.portal.public.branding({ orgCode });
-    return {
+    if (!brand.portalPdf) return notFoundResponse();
+    const context: Context = async (extra) => ({
       lang,
       sender: { name: brand.displayName, phone: brand.supportPhone, email: brand.supportEmail, ...extra },
       format: { money: (minor, currency) => money(minor, currency, lang), day: (value) => day(value, lang), moment: (value) => moment(value, lang, brand.timeZone) },
-    };
-  };
-  try {
+    });
     return await work(api, context);
   } catch (error) {
     unstable_rethrow(error);

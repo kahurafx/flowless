@@ -1,5 +1,6 @@
 import { PORTAL_COOKIE, clientErrorMessage, clientIpOf, createCaller } from "@flowless/api";
 import { cookies, headers } from "next/headers";
+import { cache } from "react";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/server/db";
@@ -90,6 +91,12 @@ export async function portalTimeZone(orgCode: string): Promise<string> {
   const branding = await load(orgCode, (api) => api.portal.public.branding({ orgCode }));
   return branding.ok ? branding.data.timeZone : PORTAL_TIME_ZONE;
 }
+
+/** Whether customers of this organization may preview and download PDFs (K-10, `kernel.documents`). Once per request. */
+export const portalPdfEnabled = cache(async (orgCode: string): Promise<boolean> => {
+  const branding = await load(orgCode, (api) => api.portal.public.branding({ orgCode }));
+  return branding.ok && branding.data.portalPdf;
+});
 
 export type ActionResult<T = null> = { error: string | null; fieldErrors?: Record<string, string>; kind?: ErrorKind; data?: T };
 

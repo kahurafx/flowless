@@ -119,10 +119,12 @@ export async function StatementSection({ account, searchParams }: { account: { i
         </p>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            <PdfLinks href={`${page}/statement/pdf${staffStatementQuery(range)}`} size="sm" />
-            <span className="text-xs text-muted-foreground">The PDF is the customer view{ranged ? " of these dates" : ""}.</span>
-          </div>
+          {access.staffPdf && (
+            <div className="flex flex-wrap items-center gap-2">
+              <PdfLinks href={`${page}/statement/pdf${staffStatementQuery(range)}`} size="sm" />
+              <span className="text-xs text-muted-foreground">The PDF is the customer view{ranged ? " of these dates" : ""}.</span>
+            </div>
+          )}
 
           <StatementTable
             items={statement.items}

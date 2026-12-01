@@ -3,9 +3,10 @@ import { CheckIcon } from "lucide-react";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shell/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getRegional } from "@/data/config";
+import { getDocumentSettings, getRegional } from "@/data/config";
 import { getSession } from "@/data/session";
 import { LANGUAGES } from "@/lib/languages";
+import { DocumentsForm } from "./documents-form";
 import { RegionalForm } from "./regional-form";
 
 export const metadata = { title: "Organization" };
@@ -39,7 +40,7 @@ const moduleLabels: Record<ModuleKey, string> = {
 };
 
 async function Settings() {
-  const [{ organization }, regional] = await Promise.all([getSession(), getRegional()]);
+  const [{ organization }, regional, documents] = await Promise.all([getSession(), getRegional(), getDocumentSettings()]);
   const when = new Intl.DateTimeFormat(regional.locale, { dateStyle: "medium", timeStyle: "short", timeZone: regional.timeZone });
 
   return (
@@ -104,6 +105,16 @@ async function Settings() {
             </div>
           )}
         </section>
+
+        {documents && (
+          <section aria-labelledby="documents" className="rounded-xl border bg-card p-4">
+            <h2 id="documents" className="mb-1 font-semibold">
+              PDF documents
+            </h2>
+            <p className="mb-4 text-sm text-muted-foreground">Whether receipts, bills and statements can be previewed and downloaded as PDF. Every save is a new version with its history.</p>
+            <DocumentsForm key={documents.latestVersion} {...documents} />
+          </section>
+        )}
       </div>
 
       <section aria-labelledby="modules" className="self-start rounded-xl border bg-card p-4">

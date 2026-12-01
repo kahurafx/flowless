@@ -36,3 +36,16 @@ export async function getRegional() {
     })),
   };
 }
+
+const DOCUMENTS = "kernel.documents";
+
+/** The PDF switches (K-10) for those who manage settings; null for everyone else, who see only what the pages do. */
+export async function getDocumentSettings() {
+  const session = await getSession();
+  if (!session.access.permissions.includes("settings:manage")) return null;
+  const { api } = await getApi();
+  const setting = (await api.config.list()).find((s) => s.key === DOCUMENTS);
+  if (!setting) return null;
+  const value = setting.value as { staffPdf: boolean; portalPdf: boolean };
+  return { staffPdf: value.staffPdf, portalPdf: value.portalPdf, latestVersion: setting.latestVersion, portalLicensed: session.organization.entitlements.includes("portal") };
+}

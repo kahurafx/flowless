@@ -1,4 +1,5 @@
 import type { SettingDef } from "./config-store";
+import { documentsSetting } from "./documents";
 import { regionalSetting } from "./regional";
 import { webhookSetting } from "./webhooks";
 
@@ -8,7 +9,7 @@ import { webhookSetting } from "./webhooks";
  * folder; settings come in registration order, then each approval kind's policy
  * (`approvals.<kind>`, added by `registerApproval`). Live: read it only after wiring.
  */
-export const settings: readonly SettingDef[] = [regionalSetting as SettingDef, webhookSetting as SettingDef];
+export const settings: readonly SettingDef[] = [regionalSetting as SettingDef, documentsSetting as SettingDef, webhookSetting as SettingDef];
 
 const list = settings as SettingDef[];
 const keys = new Set<string>(list.map((s) => s.key));

@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { PortalPdfLinks } from "@/components/portal/pdf-links";
 import { PrintButton } from "@/components/portal/print-button";
 import { Unavailable } from "@/components/portal/states";
-import { ButtonLink, Card, Fact, PageTitle, PdfLinks, StatusPill } from "@/components/portal/ui";
+import { ButtonLink, Card, Fact, PageTitle, StatusPill } from "@/components/portal/ui";
 import { portalTitle } from "@/data/portal/meta";
 import { getLang, load, portalPath, portalTimeZone } from "@/data/portal/session";
 import { moment, money } from "@/lib/portal/format";
@@ -52,7 +53,7 @@ async function Payment({ params }: Pick<PageProps<"/portal/[orgCode]/payments/[i
       </Card>
       <div className="mt-6 flex flex-wrap gap-2">
         <PrintButton label={t(lang, "app.print")} />
-        {p.receipt ? <PdfLinks href={portalPath(orgCode, `/payments/${p.id}/pdf`)} preview={t(lang, "pdf.preview")} download={t(lang, "pdf.download")} /> : null}
+        {p.receipt ? <PortalPdfLinks orgCode={orgCode} path={`/payments/${p.id}/pdf`} lang={lang} /> : null}
         <ButtonLink href={portalPath(orgCode, "/payments")}>{t(lang, "app.back")}</ButtonLink>
       </div>
     </>

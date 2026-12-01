@@ -15,7 +15,7 @@ export const STATEMENT_LIMIT = 1000;
 /** Billing is licensed (K-04) and the member holds `billing:read` (K-03): the statement is shown, hidden or explained accordingly. */
 export type BillingAccess = "ready" | "unlicensed" | "forbidden";
 
-export async function billingAccess(): Promise<{ state: BillingAccess; canAdjust: boolean; canExceptions: boolean; currency: string; locale: string; timeZone: string }> {
+export async function billingAccess(): Promise<{ state: BillingAccess; canAdjust: boolean; canExceptions: boolean; staffPdf: boolean; currency: string; locale: string; timeZone: string }> {
   const { organization, access } = await getSession();
   const has = (p: string) => access.permissions.some((x) => x === p);
   const state: BillingAccess = !organization.entitlements.includes("billing") ? "unlicensed" : has("billing:read") ? "ready" : "forbidden";
@@ -23,6 +23,7 @@ export async function billingAccess(): Promise<{ state: BillingAccess; canAdjust
     state,
     canAdjust: state === "ready" && has("billing:adjust"),
     canExceptions: has("exceptions:read"),
+    staffPdf: organization.settings.staffPdf,
     currency: organization.settings.currency,
     locale: organization.settings.locale,
     timeZone: organization.settings.timeZone,

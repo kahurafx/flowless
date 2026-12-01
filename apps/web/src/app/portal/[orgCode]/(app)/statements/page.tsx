@@ -1,8 +1,9 @@
 import { Suspense } from "react";
+import { PortalPdfLinks } from "@/components/portal/pdf-links";
 import { TableFrame, Unavailable } from "@/components/portal/states";
-import { Button, EmptyState, FormAlert, PageTitle, PdfLinks, SelectField, TextField } from "@/components/portal/ui";
+import { Button, EmptyState, FormAlert, PageTitle, SelectField, TextField } from "@/components/portal/ui";
 import { portalTitle } from "@/data/portal/meta";
-import { getLang, load, portalPath } from "@/data/portal/session";
+import { getLang, load } from "@/data/portal/session";
 import { day, money } from "@/lib/portal/format";
 import { t } from "@/lib/portal/i18n";
 import { uuidParam } from "@/lib/portal/view";
@@ -49,8 +50,8 @@ async function Statements({ params, searchParams }: Pick<PageProps<"/portal/[org
             <dd className="tabular text-lg font-semibold">{s.closingBalance === null ? "-" : money(s.closingBalance, s.currency, lang)}</dd>
           </div>
         </dl>
-        <div className="mb-3 flex flex-wrap gap-2">
-          <PdfLinks href={portalPath(orgCode, `/statements/pdf?${pdfQuery}`)} preview={t(lang, "pdf.preview")} download={t(lang, "pdf.download")} />
+        <div className="mb-3 flex flex-wrap gap-2 empty:hidden">
+          <PortalPdfLinks orgCode={orgCode} path={`/statements/pdf?${pdfQuery}`} lang={lang} />
         </div>
         {s.truncated ? <p className="mb-3 text-base">{t(lang, "pdf.truncated")}</p> : null}
         {s.items.length === 0 ? (

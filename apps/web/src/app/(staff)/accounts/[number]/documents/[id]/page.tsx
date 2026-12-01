@@ -71,7 +71,7 @@ async function Document({ params }: { params: PageProps<"/accounts/[number]/docu
         }
       />
       <div className="grid gap-6">
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 empty:hidden">
           <PdfLinks href={`/accounts/${encodeURIComponent(account.number)}/documents/${doc.id}/pdf`} />
         </div>
         {access.canAdjust && (

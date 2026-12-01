@@ -22,3 +22,17 @@ export async function saveRegional(input: { timeZone: string; locale: string; ex
   refresh();
   return { error: null };
 }
+
+/** Saves the PDF switches as a new version (K-10); the procedure checks `settings:manage`. */
+export async function saveDocuments(input: { staffPdf: boolean; portalPdf: boolean; expectedVersion: number }) {
+  const { api } = await getApi();
+  try {
+    await api.config.set({ key: "kernel.documents", value: { staffPdf: input.staffPdf, portalPdf: input.portalPdf }, expectedVersion: input.expectedVersion });
+  } catch (error) {
+    const message = clientErrorMessage(error);
+    if (message) return { error: message };
+    throw error;
+  }
+  refresh();
+  return { error: null };
+}

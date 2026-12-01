@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { BillLines } from "@/components/portal/bill-lines";
+import { PortalPdfLinks } from "@/components/portal/pdf-links";
 import { Unavailable } from "@/components/portal/states";
-import { ButtonLink, Card, Fact, PageTitle, PdfLinks, SectionHeading, StatusPill } from "@/components/portal/ui";
+import { ButtonLink, Card, Fact, PageTitle, SectionHeading, StatusPill } from "@/components/portal/ui";
 import { portalTitle } from "@/data/portal/meta";
 import { getLang, load, portalPath } from "@/data/portal/session";
 import { notFound } from "next/navigation";
@@ -67,7 +68,7 @@ async function Bill({ params }: Pick<PageProps<"/portal/[orgCode]/bills/[id]">, 
             {t(lang, "nav.pay")}
           </ButtonLink>
         ) : null}
-        <PdfLinks href={portalPath(orgCode, `/bills/${bill.id}/pdf`)} preview={t(lang, "pdf.preview")} download={t(lang, "pdf.download")} />
+        <PortalPdfLinks orgCode={orgCode} path={`/bills/${bill.id}/pdf`} lang={lang} />
         <ButtonLink href={portalPath(orgCode, `/bills/${bill.id}/print`)}>{t(lang, "bills.printable")}</ButtonLink>
         {canDispute ? <ButtonLink href={portalPath(orgCode, `/bills/${bill.id}/dispute`)}>{t(lang, "bills.dispute")}</ButtonLink> : null}
       </div>

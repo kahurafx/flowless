@@ -136,11 +136,21 @@ describe("organization lookup and branding", () => {
     await expect(portalAs().portal.public.branding({ orgCode: CODE })).resolves.toMatchObject({ timeZone: "Africa/Nairobi" });
   });
 
+  it("says whether customers may have PDFs: off until the organization's setting turns it on", async () => {
+    await expect(portalAs().portal.public.branding({ orgCode: CODE })).resolves.toMatchObject({ portalPdf: false });
+    const doc = (await staff().config.list()).find((s) => s.key === "kernel.documents")!;
+    await staff().config.set({ key: "kernel.documents", value: { staffPdf: false, portalPdf: true }, expectedVersion: doc.latestVersion });
+    await expect(portalAs().portal.public.branding({ orgCode: CODE })).resolves.toMatchObject({ portalPdf: true });
+    await expect(staff().organization.settings()).resolves.toMatchObject({ staffPdf: false });
+    await staff().config.set({ key: "kernel.documents", value: { staffPdf: true, portalPdf: false }, expectedVersion: doc.latestVersion + 1 });
+    await expect(portalAs().portal.public.branding({ orgCode: CODE })).resolves.toMatchObject({ portalPdf: false });
+  });
+
   it("answers an unknown code and an unlicensed portal alike, and shows only branding", async () => {
     await expect(code(portalAs().portal.public.branding({ orgCode: "nosuchorg" }))).resolves.toBe("NOT_FOUND");
     const known = await portalAs().portal.public.branding({ orgCode: CODE });
     expect(known).toMatchObject({ displayName: tenants.a.name, smsSignIn: true, logoUrl: null });
-    expect(Object.keys(known).sort()).toEqual(["accentColor", "displayName", "logoUrl", "primaryColor", "smsSignIn", "supportEmail", "supportPhone", "termsText", "timeZone"]);
+    expect(Object.keys(known).sort()).toEqual(["accentColor", "displayName", "logoUrl", "portalPdf", "primaryColor", "smsSignIn", "supportEmail", "supportPhone", "termsText", "timeZone"]);
     await setEntitlements(t.app, A, ["accounts", "communications"]);
     await expect(code(portalAs().portal.public.branding({ orgCode: CODE }))).resolves.toBe("NOT_FOUND");
     await expect(code(portalAs().portal.public.branding({ orgCode: "NoSuchOrg" }))).resolves.toBe("NOT_FOUND");

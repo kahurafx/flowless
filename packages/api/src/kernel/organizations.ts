@@ -2,6 +2,7 @@ import { organizationSettings } from "@flowless/db";
 import { TRPCError } from "@trpc/server";
 import { router, tenantProcedure } from "../trpc";
 import { readSetting } from "./config-store";
+import { documentsSetting } from "./documents";
 import { regionalSetting } from "./regional";
 
 export const organizationsRouter = router({
@@ -14,6 +15,7 @@ export const organizationsRouter = router({
     const [settings] = await ctx.tx.select().from(organizationSettings);
     if (!settings) throw new TRPCError({ code: "NOT_FOUND" });
     const regional = await readSetting(ctx.tx, regionalSetting);
-    return { organizationId: settings.organizationId, currency: settings.currency, ...regional.value, regionalVersion: regional.version };
+    const documents = await readSetting(ctx.tx, documentsSetting);
+    return { organizationId: settings.organizationId, currency: settings.currency, ...regional.value, regionalVersion: regional.version, staffPdf: documents.value.staffPdf };
   }),
 });
