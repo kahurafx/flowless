@@ -46,8 +46,7 @@ const day = 86_400_000;
  * When the reader read the demonstration meters: two days ago, but never before this month began. A customer's reading is compared
  * only with a reader's reading of the same cycle (the calendar month, organization time zone), and the customers send theirs now.
  */
-function readersVisit(now: number): Date {
-  const zone = "Africa/Nairobi";
+function readersVisit(now: number, zone: string): Date {
   const monthStart = startOfDayIn(`${todayIn(zone, new Date(now)).slice(0, 7)}-01`, zone).getTime();
   return new Date(now - 2 * day >= monthStart ? now - 2 * day : (monthStart + now) / 2);
 }
@@ -133,12 +132,13 @@ export async function seedPortalData(cx: PortalSeedContext): Promise<PortalSeedO
     const c1 = as(t1);
     const c2 = as(t2);
 
+    const regional = (await api.config.list()).find((s) => s.key === "kernel.regional")!.value as { timeZone: string };
     // The reader's readings (this month, see `readersVisit`), then the customers' own: they disagree.
     // An office reading 20 days ago gives the comparison some history to judge usage by.
     for (const [i, h] of [h1, h2].entries()) {
       const r = READINGS[i]!;
       await api.metering.readings.record({ id: ID(5 + i), meterId: h.meterId, value: Math.round(r.staffValue / 2), readAt: new Date(Date.now() - 20 * day), source: "office" });
-      await api.metering.readings.record({ id: r.staff, meterId: h.meterId, value: r.staffValue, readAt: readersVisit(Date.now()), source: "technician" });
+      await api.metering.readings.record({ id: r.staff, meterId: h.meterId, value: r.staffValue, readAt: readersVisit(Date.now(), regional.timeZone), source: "technician" });
     }
     await c1.portal.readings.submit({ id: READINGS[0].customer, accountId: h1.accountId, value: READINGS[0].customerValue });
     await c2.portal.readings.submit({ id: READINGS[1].customer, accountId: h2.accountId, value: READINGS[1].customerValue });

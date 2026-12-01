@@ -31,11 +31,12 @@ const KAHAWA = { lat: -1.1935, lng: 36.93 };
 const GITHURAI = { lat: -1.2012, lng: 36.9194 };
 const near = (origin: Place, dLat: number, dLng: number): Place => ({ lat: Number((origin.lat + dLat).toFixed(6)), lng: Number((origin.lng + dLng).toFixed(6)) });
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
-const monthsAgoStart = (months: number) => {
-  const now = new Date();
-  return isoDate(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, 1)));
-};
 const todayNairobi = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Nairobi" });
+/** The first day of the month `months` before the organization's current one. */
+const monthsAgoStart = (months: number) => {
+  const [y, m] = todayNairobi().split("-").map(Number) as [number, number];
+  return isoDate(new Date(Date.UTC(y, m - 1 - months, 1)));
+};
 
 export async function seedAccountsData(cx: AccountsSeedContext) {
   const { api } = cx;
