@@ -12,6 +12,7 @@ import { seedCollectionsData } from "./seed-collections";
 import { seedInventoryData } from "./seed-inventory";
 import { seedNrwData } from "./seed-nrw";
 import { seedPortalData } from "./seed-portal";
+import { seedStaffNotices } from "./seed-staff-notices";
 import { seedMigrationData } from "./seed-migration";
 import { seedPaymentsData } from "./seed-payments";
 import { seedJobs, seedRuiruNetwork } from "./seed-network";
@@ -194,10 +195,25 @@ try {
     }
     // Communications (Phase 7): templates, the fake SMS provider, a wallet top-up, messages in several states, a
     // fallback entry, an opt-out and a demonstration campaign. MAJISAFI only; skipped when it is not licensed.
+    let smsReady = false;
     if (plan.modules.includes("communications") && org.code === "majisafi") {
       const outcome = await seedCommunicationsData({ api, organizationId, db: database.db, drain: () => drainOutbox(database.db, consumers), routeId: routes.get("R-07") ?? null });
+      smsReady = !outcome.unlicensed && !outcome.skippedProvider;
       if (outcome.unlicensed) console.log("Communications seed: not licensed, skipped");
       else console.log("Communications seed: %d messages, %d open fallback entries, %d campaign(s)%s", outcome.messages, outcome.fallback, outcome.campaigns, outcome.skippedProvider ? ", provider data skipped (no COMMUNICATIONS_CREDENTIALS_KEY)" : "");
+    }
+    // Job assignment notices (K-07, W-02, N-07), before the Inventory, Collections and NRW seeds raise the technician's
+    // later jobs, so those ask for an SMS to him too. Jobs raised earlier gave him in-app notices only.
+    if (org.code === "majisafi") {
+      const staff = await seedStaffNotices({
+        api,
+        db: database.db,
+        drain: () => drainOutbox(database.db, consumers),
+        technicianId: members.find((m) => m.user.email.startsWith("juma@"))?.userId ?? null,
+        supervisorId: members.find((m) => m.user.email.startsWith("njeri@"))?.userId ?? null,
+        smsReady,
+      });
+      console.log("Staff notices seed: %d phone number(s) saved, assignment SMS %s, %d staff message(s) delivered", staff.phones, staff.smsOn ? "on" : "not switched on", staff.delivered);
     }
     // Customer portal (Phase 9): branding for the login page at /portal/majisafi (the sign-in screens come with the web
     // portal). Customers sign in by a one-time code to the phone on their contact; the fake SMS provider's messages are
