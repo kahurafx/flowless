@@ -4,7 +4,7 @@ import { PrintButton } from "@/components/portal/print-button";
 import { Unavailable } from "@/components/portal/states";
 import { ButtonLink, Card, Fact, PageTitle, StatusPill } from "@/components/portal/ui";
 import { portalTitle } from "@/data/portal/meta";
-import { getLang, load, portalPath } from "@/data/portal/session";
+import { getLang, load, portalPath, portalTimeZone } from "@/data/portal/session";
 import { moment, money } from "@/lib/portal/format";
 import { t } from "@/lib/portal/i18n";
 import { PAYMENT_STATUS, uuidParam } from "@/lib/portal/view";
@@ -28,6 +28,7 @@ async function Payment({ params }: Pick<PageProps<"/portal/[orgCode]/payments/[i
     if (result.kind === "not_found") notFound();
     return <Unavailable lang={lang} title={t(lang, "payments.title")} />;
   }
+  const timeZone = await portalTimeZone(orgCode);
   const p = result.data;
   const status = PAYMENT_STATUS[p.status];
   return (
@@ -41,12 +42,12 @@ async function Payment({ params }: Pick<PageProps<"/portal/[orgCode]/payments/[i
           <Fact label={t(lang, "payments.amount")}>
             <span className="tabular">{money(p.amount, p.currency, lang)}</span>
           </Fact>
-          <Fact label={t(lang, "payments.date")}>{moment(p.date, lang)}</Fact>
+          <Fact label={t(lang, "payments.date")}>{moment(p.date, lang, timeZone)}</Fact>
           <Fact label={t(lang, "pay.account")}>{p.accountNumber}</Fact>
           <Fact label={t(lang, "payments.channel")}>{p.channel}</Fact>
           <Fact label={t(lang, "payments.reference")}>{p.reference}</Fact>
           <Fact label={t(lang, "payments.receiptNumber")}>{p.receipt ? p.receipt.number : t(lang, "payments.noReceipt")}</Fact>
-          {p.receipt ? <Fact label={t(lang, "bills.issued")}>{moment(p.receipt.issuedAt, lang)}</Fact> : null}
+          {p.receipt ? <Fact label={t(lang, "bills.issued")}>{moment(p.receipt.issuedAt, lang, timeZone)}</Fact> : null}
         </dl>
       </Card>
       <div className="mt-6 flex flex-wrap gap-2">

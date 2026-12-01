@@ -126,11 +126,21 @@ beforeEach(async () => {
 });
 
 describe("organization lookup and branding", () => {
+  // NF-33: the portal shows its customers moments on the organization's clock, so it must be told the zone.
+  it("tells the portal each organization's own time zone", async () => {
+    const ownB = callerFor(t, ownerB);
+    const regional = (await ownB.config.list()).find((s) => s.key === "kernel.regional")!;
+    await ownB.config.set({ key: "kernel.regional", value: { ...(regional.value as object), timeZone: "Pacific/Auckland" }, expectedVersion: regional.latestVersion });
+
+    await expect(portalAs().portal.public.branding({ orgCode: tenants.b.slug })).resolves.toMatchObject({ timeZone: "Pacific/Auckland" });
+    await expect(portalAs().portal.public.branding({ orgCode: CODE })).resolves.toMatchObject({ timeZone: "Africa/Nairobi" });
+  });
+
   it("answers an unknown code and an unlicensed portal alike, and shows only branding", async () => {
     await expect(code(portalAs().portal.public.branding({ orgCode: "nosuchorg" }))).resolves.toBe("NOT_FOUND");
     const known = await portalAs().portal.public.branding({ orgCode: CODE });
     expect(known).toMatchObject({ displayName: tenants.a.name, smsSignIn: true, logoUrl: null });
-    expect(Object.keys(known).sort()).toEqual(["accentColor", "displayName", "logoUrl", "primaryColor", "smsSignIn", "supportEmail", "supportPhone", "termsText"]);
+    expect(Object.keys(known).sort()).toEqual(["accentColor", "displayName", "logoUrl", "primaryColor", "smsSignIn", "supportEmail", "supportPhone", "termsText", "timeZone"]);
     await setEntitlements(t.app, A, ["accounts", "communications"]);
     await expect(code(portalAs().portal.public.branding({ orgCode: CODE }))).resolves.toBe("NOT_FOUND");
     await expect(code(portalAs().portal.public.branding({ orgCode: "NoSuchOrg" }))).resolves.toBe("NOT_FOUND");

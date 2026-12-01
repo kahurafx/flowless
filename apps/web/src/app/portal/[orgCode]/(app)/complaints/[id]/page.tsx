@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Unavailable } from "@/components/portal/states";
 import { ButtonLink, Card, FormAlert, PageTitle, SectionHeading, StatusPill } from "@/components/portal/ui";
 import { portalTitle } from "@/data/portal/meta";
-import { getLang, load, portalPath } from "@/data/portal/session";
+import { getLang, load, portalPath, portalTimeZone } from "@/data/portal/session";
 import { moment } from "@/lib/portal/format";
 import { t } from "@/lib/portal/i18n";
 import { COMPLAINT_STATUS, oneParam, uuidParam } from "@/lib/portal/view";
@@ -29,6 +29,7 @@ async function Complaint({ params, searchParams }: Pick<PageProps<"/portal/[orgC
     if (result.kind === "not_found") notFound();
     return <Unavailable lang={lang} title={t(lang, "complaints.title")} />;
   }
+  const timeZone = await portalTimeZone(orgCode);
   const c = result.data;
   const status = COMPLAINT_STATUS[c.status];
   return (
@@ -44,7 +45,7 @@ async function Complaint({ params, searchParams }: Pick<PageProps<"/portal/[orgC
       <Card aria-label={t(lang, "complaints.reference")}>
         <div className="mb-2 flex flex-wrap items-center gap-3">
           <StatusPill tone={status?.tone ?? "neutral"}>{status ? t(lang, status.key) : c.statusText}</StatusPill>
-          <span className="text-sm text-muted-foreground">{t(lang, "complaints.sentOn", { date: moment(c.createdAt, lang) })}</span>
+          <span className="text-sm text-muted-foreground">{t(lang, "complaints.sentOn", { date: moment(c.createdAt, lang, timeZone) })}</span>
         </div>
       </Card>
       <section className="mt-6" aria-labelledby="timeline">
@@ -53,7 +54,7 @@ async function Complaint({ params, searchParams }: Pick<PageProps<"/portal/[orgC
           {c.timeline.map((event, index) => (
             <li key={`${String(event.at)}-${index}`} className="rounded-xl border bg-card p-4">
               <p className="text-sm text-muted-foreground">
-                <span className="font-medium text-foreground">{event.by === "you" ? t(lang, "app.you") : t(lang, "app.utility")}</span> · {moment(event.at, lang)}
+                <span className="font-medium text-foreground">{event.by === "you" ? t(lang, "app.you") : t(lang, "app.utility")}</span> · {moment(event.at, lang, timeZone)}
               </p>
               <p className="mt-1 whitespace-pre-line text-base">{event.body}</p>
               {event.fileIds.length > 0 ? <p className="mt-1 text-sm text-muted-foreground">{t(lang, "complaints.photos.count", { count: event.fileIds.length })}</p> : null}

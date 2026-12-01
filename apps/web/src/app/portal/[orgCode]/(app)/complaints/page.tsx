@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { Unavailable } from "@/components/portal/states";
 import { ButtonLink, EmptyState, PageTitle, StatusPill } from "@/components/portal/ui";
 import { portalTitle } from "@/data/portal/meta";
-import { getLang, load, portalPath } from "@/data/portal/session";
+import { getLang, load, portalPath, portalTimeZone } from "@/data/portal/session";
 import { moment } from "@/lib/portal/format";
 import { t } from "@/lib/portal/i18n";
 import { COMPLAINT_STATUS } from "@/lib/portal/view";
@@ -22,6 +22,7 @@ async function Complaints({ params }: Pick<PageProps<"/portal/[orgCode]/complain
   const lang = await getLang();
   const [list, categories] = await Promise.all([load(orgCode, (api) => api.portal.complaints.list({ limit: 50 })), load(orgCode, (api) => api.portal.complaints.categories())]);
   if (!list.ok) return <Unavailable lang={lang} title={t(lang, "complaints.title")} />;
+  const timeZone = await portalTimeZone(orgCode);
   const label = new Map((categories.ok ? categories.data : []).map((c) => [c.key, c.label]));
   return (
     <>
@@ -46,7 +47,7 @@ async function Complaints({ params }: Pick<PageProps<"/portal/[orgCode]/complain
                 <StatusPill tone={status?.tone ?? "neutral"}>{status ? t(lang, status.key) : c.statusText}</StatusPill>
               </div>
               <p className="text-sm text-muted-foreground">
-                {t(lang, "complaints.reference")} {c.reference} · {moment(c.createdAt, lang)}
+                {t(lang, "complaints.reference")} {c.reference} · {moment(c.createdAt, lang, timeZone)}
               </p>
             </li>
           );

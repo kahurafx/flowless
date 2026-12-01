@@ -4,6 +4,7 @@ import { z } from "zod";
 import { procedureEnv } from "../../kernel/action-env";
 import { router } from "../../trpc";
 import { portalAccounts, portalCustomers } from "../accounts";
+import { organizationTimeZone } from "../../kernel/regional";
 import { balances, claimInput, getBill, getPayment, listBills, listPayments, pageInput, payInput, paymentStatus, printBill, startPayment, statementInput, statementOf, submitClaim } from "./customer";
 import { CLAIM_REASONS, issueClaim, listClaims, revokeClaim } from "./claims";
 import { announceCustomerPhoto, confirmCustomerPhoto, customerAnnounceInput } from "../../kernel/customer-files";
@@ -29,10 +30,11 @@ const mask = (phone: string) => `${phone.slice(0, 3)}${"•".repeat(Math.max(0, 
  */
 export const portalRouter = router({
   public: router({
-    /** The login page: branding only, plus which sign-in methods the organization offers. */
+    /** The login page: branding, which sign-in methods the organization offers, and the zone its times are shown in (NF-33). */
     branding: p.gateway.input(z.object({ orgCode })).query(async ({ ctx }) => ({
       ...(await brandingOf(ctx.tx, ctx.organizationName)),
       smsSignIn: await smsAvailable(ctx),
+      timeZone: await organizationTimeZone(ctx.tx),
     })),
     /** A one-time code to the phone (same answer for a known and an unknown number). */
     otpRequest: p.gateway.input(z.object({ orgCode, phone: phoneInput })).mutation(async ({ ctx, input }) =>

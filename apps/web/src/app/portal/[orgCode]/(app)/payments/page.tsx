@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { Unavailable } from "@/components/portal/states";
 import { ButtonLink, EmptyState, PageTitle, StatusPill } from "@/components/portal/ui";
 import { portalTitle } from "@/data/portal/meta";
-import { getLang, load, portalPath } from "@/data/portal/session";
+import { getLang, load, portalPath, portalTimeZone } from "@/data/portal/session";
 import { moment, money } from "@/lib/portal/format";
 import { t } from "@/lib/portal/i18n";
 import { PAYMENT_STATUS, hasMore, intParam, uuidParam } from "@/lib/portal/view";
@@ -27,6 +27,7 @@ async function Payments({ params, searchParams }: Pick<PageProps<"/portal/[orgCo
   const offset = intParam(query.offset, 0);
   const result = await load(orgCode, (api) => api.portal.payments.list({ ...(accountId ? { accountId } : {}), limit: PAGE, offset }));
   if (!result.ok) return <Unavailable lang={lang} title={t(lang, "payments.title")} />;
+  const timeZone = await portalTimeZone(orgCode);
   const payments = result.data;
   const more = new URLSearchParams({ offset: String(offset + PAGE), ...(accountId ? { account: accountId } : {}) });
   return (
@@ -42,7 +43,7 @@ async function Payments({ params, searchParams }: Pick<PageProps<"/portal/[orgCo
                 <div>
                   <p className="tabular text-xl font-semibold">{money(p.amount, p.currency, lang)}</p>
                   <p className="text-sm text-muted-foreground">
-                    {moment(p.date, lang)} · {t(lang, "home.account", { number: p.accountNumber })}
+                    {moment(p.date, lang, timeZone)} · {t(lang, "home.account", { number: p.accountNumber })}
                   </p>
                 </div>
                 <StatusPill tone={status?.tone ?? "neutral"}>{status ? t(lang, status.key) : p.statusLabel}</StatusPill>

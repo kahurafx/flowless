@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/server/db";
 import { readableMessage } from "@/lib/error-message";
 import { errorKind, type ErrorKind } from "@/lib/portal/errors";
-import { isLang, type Lang } from "@/lib/portal/format";
+import { PORTAL_TIME_ZONE, isLang, type Lang } from "@/lib/portal/format";
 import { isOrgCode, portalPath } from "@/lib/portal/paths";
 
 /*
@@ -83,6 +83,12 @@ export async function loadOrNotFound<T>(orgCode: string, read: (api: PortalApi) 
   const result = await load(orgCode, read);
   if (!result.ok) notFound();
   return result.data;
+}
+
+/** The organization's time zone for showing moments (NF-33); the fallback only when the portal's public read refuses. */
+export async function portalTimeZone(orgCode: string): Promise<string> {
+  const branding = await load(orgCode, (api) => api.portal.public.branding({ orgCode }));
+  return branding.ok ? branding.data.timeZone : PORTAL_TIME_ZONE;
 }
 
 export type ActionResult<T = null> = { error: string | null; fieldErrors?: Record<string, string>; kind?: ErrorKind; data?: T };

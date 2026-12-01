@@ -3,11 +3,11 @@ import { parseAmount } from "../money-input";
 
 /*
  * Display helpers for the customer portal. Money is minor units (bigint) end to end; dates that
- * arrive as `YYYY-MM-DD` are calendar days and are formatted in UTC so they never shift a day. The
- * customer API exposes no organization time zone yet, so moments use `PORTAL_TIME_ZONE`.
+ * arrive as `YYYY-MM-DD` are calendar days and are formatted in UTC so they never shift a day. Moments
+ * are shown in the organization's time zone (NF-33), from `portal.public.branding`.
  */
 
-/** Used for moments (not calendar days) until the customer API exposes the organization's zone. */
+/** Only when the organization's zone could not be read. */
 export const PORTAL_TIME_ZONE = "Africa/Nairobi";
 
 export type Lang = "en" | "sw";
@@ -26,10 +26,10 @@ export function day(value: string | null | undefined, lang: Lang): string {
   return new Intl.DateTimeFormat(localeOf(lang), { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${value.slice(0, 10)}T00:00:00Z`));
 }
 
-/** A moment in the portal's time zone. */
-export function moment(value: Date | string, lang: Lang): string {
+/** A moment in the organization's time zone. */
+export function moment(value: Date | string, lang: Lang, timeZone: string | null | undefined): string {
   const date = typeof value === "string" ? new Date(value) : value;
-  return new Intl.DateTimeFormat(localeOf(lang), { dateStyle: "medium", timeStyle: "short", timeZone: PORTAL_TIME_ZONE }).format(date);
+  return new Intl.DateTimeFormat(localeOf(lang), { dateStyle: "medium", timeStyle: "short", timeZone: timeZone || PORTAL_TIME_ZONE }).format(date);
 }
 
 /** KES typed in major units ("1,250.50") as minor units; null when it is not an amount. */

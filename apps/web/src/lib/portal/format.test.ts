@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanPhone, day, maskPhone, money, parseMajorAmount, phoneLooksUsable } from "./format";
+import { cleanPhone, day, maskPhone, moment, money, parseMajorAmount, phoneLooksUsable } from "./format";
 
 describe("money", () => {
   it("formats minor units without floats", () => {
@@ -20,6 +20,19 @@ describe("day", () => {
     expect(day("2026-03-01", "en")).toContain("1");
     expect(day("2026-03-01", "en")).toContain("2026");
     expect(day(null, "en")).toBe("");
+  });
+});
+
+// NF-33, U-04: a moment is shown on the organization's clock, wherever the server is.
+describe("moment", () => {
+  const at = "2026-11-30T20:30:00Z";
+  it("uses the organization's zone", () => {
+    expect(moment(at, "en", "Africa/Nairobi")).toMatch(/30 Nov 2026.*23:30/);
+    expect(moment(new Date(at), "en", "Pacific/Auckland")).toMatch(/1 Dec 2026.*09:30/);
+    expect(moment(at, "en", "America/Lima")).toMatch(/30 Nov 2026.*15:30/);
+  });
+  it("falls back to Nairobi without one", () => {
+    expect(moment(at, "en", null)).toBe(moment(at, "en", "Africa/Nairobi"));
   });
 });
 
