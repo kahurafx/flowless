@@ -197,9 +197,11 @@ const LABELS: Record<StatementLineType, string> = {
  * The account's statement for the viewer: the rows of their periods (settled pairs, such as a voided bill and its
  * reversal, collapsed away), with the running total derived from the ledger entries. The opening balance is what the
  * account owed before the first row shown; the running total is the account's own, so it equals Billing's balance.
+ * `truncated`: there were more postings than one statement holds, so the newest are missing.
  */
 export async function customerStatement(tx: Transaction, scope: PortalAccountScope, window: { from?: string; to?: string }) {
-  const statement = await accountStatement(tx, scope.accountId, { limit: 5000, offset: 0, periods: scope.periods, ...window });
+  const limit = 5000;
+  const statement = await accountStatement(tx, scope.accountId, { limit, offset: 0, periods: scope.periods, ...window });
   const rows = collapsePairs(statement.items);
   const items: PortalStatementRow[] = rows.map((r) => ({
     date: r.effectiveOn,
@@ -210,7 +212,7 @@ export async function customerStatement(tx: Transaction, scope: PortalAccountSco
     amount: r.amount,
     runningBalance: r.runningBalance,
   }));
-  return { accountId: scope.accountId, currency: statement.currency, openingBalance: statement.openingBalance, closingBalance: statement.closingBalance, items };
+  return { accountId: scope.accountId, currency: statement.currency, openingBalance: statement.openingBalance, closingBalance: statement.closingBalance, truncated: statement.items.length >= limit, items };
 }
 
 export const AGEING_BUCKETS = ["0-30", "31-60", "61-90", "90+"] as const;

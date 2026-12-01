@@ -275,6 +275,7 @@ describe("statement and balance", () => {
     expect(statement.closingBalance).toBe(balance);
     expect(statement.items.at(-1)!.amount).toBe(-5_000n);
     expect(statement.items[0]!.label).toMatch(/^Invoice INV-/);
+    expect(statement.truncated).toBe(false);
 
     const [position] = await asCustomer(token).portal.accounts.balance({ accountId: p.accountId });
     expect(position!.balance).toBe(balance);
