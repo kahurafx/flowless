@@ -6,6 +6,7 @@ import {
   MESSAGE_PURPOSES,
   MESSAGE_STATES,
   UNREACHED_REASONS,
+  todayIn,
   type CampaignStatus,
   type FallbackReason,
   type FallbackRoute,
@@ -164,8 +165,8 @@ export function placeholdersIn(body: string): string[] {
 export const segmentsText = (p: { characters: number; segments: number; encoding: "gsm7" | "ucs2" }) =>
   `${p.characters} character${p.characters === 1 ? "" : "s"}, ${p.segments} message${p.segments === 1 ? "" : "s"}${p.encoding === "ucs2" ? " (special characters make each message shorter)" : ""}`;
 
-/** A file name for the print list download. */
-export const printListFileName = (route: string, day: string) => `fallback-${route}-${day}.csv`;
+/** A file name for the print list download, dated with the organization's day (not the UTC or browser one). */
+export const printListFileName = (route: string, timeZone: string, now: Date = new Date()) => `fallback-${route}-${todayIn(timeZone, now)}.csv`;
 
 /** Whole days between a moment and now, for queue ages. */
 export const ageInDays = (from: Date | string, now: Date) => Math.max(0, Math.floor((now.getTime() - new Date(from).getTime()) / 86_400_000));

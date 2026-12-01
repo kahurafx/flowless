@@ -12,6 +12,7 @@ import {
   canResend,
   canRetry,
   placeholdersIn,
+  printListFileName,
   segmentsText,
   smsCallbackUrls,
   smsCredentialsFromForm,
@@ -78,5 +79,15 @@ describe("template helpers", () => {
   it("counts whole days", () => {
     expect(ageInDays("2026-11-01T00:00:00Z", new Date("2026-11-04T12:00:00Z"))).toBe(3);
     expect(ageInDays("2026-11-05T00:00:00Z", new Date("2026-11-04T12:00:00Z"))).toBe(0);
+  });
+});
+
+describe("print list file name", () => {
+  // 00:30 on 1 December in Nairobi, still 30 November in UTC.
+  const instant = new Date("2026-11-30T21:30:00Z");
+
+  it("carries the organization's day, not the UTC one", () => {
+    expect(printListFileName("technician", "Africa/Nairobi", instant)).toBe("fallback-technician-2026-12-01.csv");
+    expect(printListFileName("technician", "America/New_York", instant)).toBe("fallback-technician-2026-11-30.csv");
   });
 });

@@ -30,7 +30,7 @@ async function Queue({ searchParams }: { searchParams: PageProps<"/communication
       <PageHeader
         title="Fallback queue"
         description="Notices that could not go by SMS: no phone number, a placeholder number, an opt-out, an empty wallet or a failed delivery. Each is waiting on another way of reaching the customer. Mark entries done once handled; the print list is a CSV to print or hand to a technician."
-        actions={d.can.send && chosen && <PrintListButton route={chosen} />}
+        actions={d.can.send && chosen && <PrintListButton route={chosen} timeZone={d.timeZone} />}
       />
       <ul className="mb-4 flex flex-wrap gap-2" aria-label="Open entries per route">
         <li>
