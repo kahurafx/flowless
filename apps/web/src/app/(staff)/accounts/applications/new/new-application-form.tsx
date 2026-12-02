@@ -55,7 +55,7 @@ export function NewApplicationForm({ options }: { options: AccountFormOptions })
     >
       <fieldset className="grid gap-3">
         <legend className="mb-1 text-base font-semibold">Customer</legend>
-        <CustomerChooser idPrefix="app" value={customer} onChange={setCustomer} />
+        <CustomerChooser idPrefix="app" existingLabel="Meter separation" value={customer} onChange={setCustomer} />
       </fieldset>
       <fieldset className="grid gap-4">
         <legend className="mb-1 text-base font-semibold">Connection wanted</legend>

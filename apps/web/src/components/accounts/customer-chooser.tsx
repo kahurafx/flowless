@@ -54,11 +54,14 @@ export function CustomerChooser({
   value,
   onChange,
   allowNew = true,
+  existingLabel = "Existing customer",
 }: {
   idPrefix: string;
   value: CustomerChoice;
   onChange: (next: CustomerChoice) => void;
   allowNew?: boolean;
+  /** What the "pick someone known" choice is called; an enquiry calls it a meter separation. */
+  existingLabel?: string;
 }) {
   return (
     <div className="grid gap-3">
@@ -73,7 +76,7 @@ export function CustomerChooser({
               variant={value.mode === mode ? "default" : "outline"}
               onClick={() => onChange(mode === "existing" ? { mode, customer: null } : { mode, draft: emptyDraft })}
             >
-              {mode === "existing" ? "Existing customer" : "New customer"}
+              {mode === "existing" ? existingLabel : "New customer"}
             </Button>
           ))}
         </div>
