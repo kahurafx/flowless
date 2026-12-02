@@ -20,6 +20,13 @@ import { assignException, findDisagreementByReadingAction, resolveException, ret
 const UNASSIGNED = "Unassigned";
 const col = gridColumnHelper<ExceptionRow>();
 
+const statusLabel = { open: "Open", in_progress: "In progress", resolved: "Resolved" } as const;
+const statusTone = { open: "outline", in_progress: "info", resolved: "success" } as const;
+const statusOptions = [
+  { value: "open", label: "Open" },
+  { value: "in_progress", label: "In progress" },
+];
+
 const columns = col.columns([
   col.accessor("ageDays", {
     header: "Age",
@@ -59,6 +66,16 @@ const columns = col.columns([
         <span className="whitespace-nowrap">{info.getValue()}</span>
       ),
   }),
+  col.accessor("status", {
+    header: "Status",
+    sortFn: "text",
+    filterFn: "equalsString",
+    cell: (info) => (
+      <Badge variant={statusTone[info.getValue()]} className="whitespace-nowrap">
+        {statusLabel[info.getValue()]}
+      </Badge>
+    ),
+  }),
   col.accessor("type", { id: "type", header: "Queue", filterFn: "equalsString", cell: (info) => <span className="whitespace-nowrap text-muted-foreground">{exceptionTypeLabel[info.getValue()]}</span> }),
   // Filter-only: drives the Ages facet, hidden from the layout.
   col.accessor("ageBucket", { id: "ageBucket", enableGlobalFilter: false, filterFn: "equalsString" }),
@@ -85,6 +102,7 @@ export function ExceptionsQueue({
   members,
   canAct,
   initialFilters,
+  resolvedView = false,
 }: {
   rows: ExceptionRow[];
   locale: string;
@@ -93,6 +111,8 @@ export function ExceptionsQueue({
   members: Member[];
   canAct: boolean;
   initialFilters: { id: string; value: string }[];
+  /** The resolved view: newest first, no open-only filters. */
+  resolvedView?: boolean;
 }) {
   // Track the id, not the row: after an action the page refreshes with new data, and a
   // resolved exception leaves the queue, which closes the panel.
@@ -110,16 +130,17 @@ export function ExceptionsQueue({
         getRowId={(r) => r.id}
         searchPlaceholder="Search exceptions"
         viewsKey="exceptions"
-        emptyMessage="No open exceptions."
+        emptyMessage={resolvedView ? "No resolved exceptions." : "No open exceptions."}
         onOpenRow={(row) => {
           setShownId(row.id);
           setOpenId(row.id);
         }}
-        initialSorting={[{ id: "ageDays", desc: true }]}
+        initialSorting={resolvedView ? [] : [{ id: "ageDays", desc: true }]}
         initialColumnFilters={initialFilters}
         hiddenColumns={["ageBucket", "source"]}
         facets={[
           { columnId: "type", label: "Queues", options: types.map((t) => ({ value: t, label: exceptionTypeLabel[t as ExceptionType] })) },
+          ...(resolvedView ? [] : [{ columnId: "status", label: "Statuses", options: statusOptions }]),
           { columnId: "ageBucket", label: "Ages", options: ageOptions },
           { columnId: "owner", label: "Owners", options: [...owners, UNASSIGNED].map((name) => ({ value: name, label: name })) },
         ]}
@@ -158,7 +179,7 @@ function ExceptionDetail({
         <div className="flex flex-wrap items-center gap-2">
           <AgeBadge days={row.ageDays} bucket={row.ageBucket} />
           <Badge variant="outline">{exceptionTypeLabel[row.type]}</Badge>
-          {row.status === "in_progress" && <Badge variant="info">In progress</Badge>}
+          <Badge variant={statusTone[row.status]}>{statusLabel[row.status]}</Badge>
         </div>
         <SheetTitle className="text-lg font-semibold">{row.title}</SheetTitle>
         <SheetDescription>{row.detail}</SheetDescription>

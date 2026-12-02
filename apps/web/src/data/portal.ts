@@ -1,3 +1,4 @@
+import { filterComplaints, sortComplaints } from "@/lib/complaint-list";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { connection } from "next/server";
@@ -79,7 +80,7 @@ export async function getPortalCustomer(customerId: string) {
 export type PortalCustomerPage = Awaited<ReturnType<typeof getPortalCustomer>>;
 
 /** The complaint desk list. The API filters by status, assignee, unassigned and overdue; category is filtered here. */
-export async function listComplaintDesk(params: { status?: string | undefined; category?: string | undefined; assignee?: string | undefined; overdue?: string | undefined }) {
+export async function listComplaintDesk(params: { status?: string | undefined; category?: string | undefined; assignee?: string | undefined; overdue?: string | undefined; q?: string | undefined; sort?: string | undefined }) {
   await connection();
   const session = await requirePortalAdmin();
   const { api } = await getApi();
@@ -98,8 +99,10 @@ export async function listComplaintDesk(params: { status?: string | undefined; c
     listPeople(),
   ]);
   const categories = readCategories(settings.find((s) => s.key === "portal.complaints")?.value);
-  const shown = params.category ? rows.filter((r) => r.category === params.category) : rows;
-  const labels = await accountLabels(shown.flatMap((r) => (r.accountId ? [r.accountId] : [])));
+  const inCategory = params.category ? rows.filter((r) => r.category === params.category) : rows;
+  const labels = await accountLabels(inCategory.flatMap((r) => (r.accountId ? [r.accountId] : [])));
+  const matched = filterComplaints(inCategory, params.q, (r) => (r.accountId ? labels.get(r.accountId)?.number : undefined));
+  const shown = sortComplaints(matched, params.sort === "oldest" ? "oldest" : "newest");
   return { rows: shown, categories, people, accountNumbers: Object.fromEntries([...labels].map(([id, l]) => [id, l.number])), myId: session.user.id, ...frame(session) };
 }
 

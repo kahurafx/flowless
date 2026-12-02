@@ -23,7 +23,7 @@ const DAY_MS = 86_400_000;
  * plus demo rows for module queues that have not shipped yet (marked `demo`).
  * Also the members who can own one, and whether the viewer may act on them.
  */
-export async function listExceptions(): Promise<{
+export async function listExceptions(view: "active" | "resolved" = "active"): Promise<{
   asOf: Date;
   rows: ExceptionRow[];
   members: { id: string; name: string }[];
@@ -34,7 +34,7 @@ export async function listExceptions(): Promise<{
   const [{ organization, access }] = await Promise.all([requirePermission("exceptions:read"), connection()]);
   const { api, headers } = await getApi();
   const [real, { members }] = await Promise.all([
-    api.exceptions.list(),
+    api.exceptions.list({ view, limit: 500 }),
     getAuth().api.listMembers({ headers, query: { organizationId: organization.id, limit: 500 } }),
   ]);
   const names = new Map(members.map((m) => [m.userId, m.user.name]));
@@ -64,12 +64,14 @@ export async function listExceptions(): Promise<{
         about: subjectView({ kind: e.subjectKind, ref: e.subjectRef }, viewer),
       }),
     ),
-    ...demoExceptions
+    ...(view === "resolved" ? [] : demoExceptions)
       .filter((e) => e.org === organization.code && e.status !== "resolved")
       .map(({ org: _org, raisedDaysAgo, ...e }) =>
         withAge({ ...e, raisedAt: new Date(asOf.getTime() - raisedDaysAgo * DAY_MS), occurrences: 1, retryable: false, demo: true, jobHref: null, about: subjectView(e.subject, viewer) }),
       ),
-  ].sort((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime());
+  ];
+  // Open items oldest first (worked from the top); resolved ones keep the API's newest-resolved-first order.
+  if (view === "active") rows.sort((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime());
 
   return {
     asOf,

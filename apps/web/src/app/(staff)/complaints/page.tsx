@@ -30,13 +30,15 @@ const one = (value: string | string[] | undefined) => (typeof value === "string"
 
 async function Desk({ searchParams }: { searchParams: PageProps<"/complaints">["searchParams"] }) {
   const params = await searchParams;
-  const d = await listComplaintDesk({ status: one(params.status), category: one(params.category), assignee: one(params.assignee), overdue: one(params.overdue) });
+  const d = await listComplaintDesk({ status: one(params.status), category: one(params.category), assignee: one(params.assignee), overdue: one(params.overdue), q: one(params.q), sort: one(params.sort) });
   const person = (id: string | null) => (id ? (d.people.find((p) => p.id === id)?.name ?? "A colleague") : null);
   const categoryLabel = (key: string) => d.categories.find((c) => c.key === key)?.label ?? key;
   return (
     <>
       <ListFilters
+        search={{ placeholder: "Search reference, customer or account number" }}
         filters={[
+          { param: "sort", label: "Newest first", options: [{ value: "oldest", label: "Oldest first" }] },
           { param: "status", label: "Any status", options: COMPLAINT_STATUSES.map((s) => ({ value: s, label: COMPLAINT_STATUS_LABELS[s] })) },
           { param: "category", label: "Any category", options: d.categories.map((c) => ({ value: c.key, label: c.label })) },
           { param: "assignee", label: "Anyone", options: [{ value: "none", label: "Unassigned" }, ...d.people.map((p) => ({ value: p.id, label: p.id === d.myId ? `${p.name} (me)` : p.name }))] },
@@ -53,7 +55,7 @@ async function Desk({ searchParams }: { searchParams: PageProps<"/complaints">["
               <TableHead>Category</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Assigned to</TableHead>
-              <TableHead>Age</TableHead>
+              <TableHead>{params.sort === "oldest" ? "Age (oldest first)" : "Age (newest first)"}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ListFilters, NextPage } from "@/components/list-filters";
 import { PageHeader } from "@/components/shell/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listApprovals, type ApprovalView } from "@/data/approvals";
@@ -31,7 +32,8 @@ async function Approvals({ searchParams }: { searchParams: PageProps<"/approvals
   // "Overdue" is derived from the clock.
   const [params] = await Promise.all([searchParams, connection()]);
   const view = VIEWS.find((v) => v.view === params.view)?.view ?? "to_decide";
-  const data = await listApprovals(view);
+  const text = (v: string | string[] | undefined) => (typeof v === "string" && v !== "" ? v : undefined);
+  const data = await listApprovals(view, { q: text(params.q), kind: text(params.kind), module: text(params.module), after: text(params.after) });
   return (
     <>
       <nav aria-label="Approval views" className="mb-4 flex flex-wrap gap-1">
@@ -46,7 +48,15 @@ async function Approvals({ searchParams }: { searchParams: PageProps<"/approvals
           </Link>
         ))}
       </nav>
-      <ApprovalsList rows={data.rows} view={view} currency={data.currency} locale={data.locale} timeZone={data.timeZone} />
+      <ListFilters
+        search={{ placeholder: "Search title, requester or note" }}
+        filters={[
+          { param: "module", label: "All modules", options: data.modules.map((m) => ({ value: m, label: m.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase()) })) },
+          { param: "kind", label: "All types", options: data.kinds },
+        ]}
+      />
+      <ApprovalsList rows={data.rows} view={view} filtered={data.filtered} currency={data.currency} locale={data.locale} timeZone={data.timeZone} />
+      <NextPage cursor={data.nextCursor} />
     </>
   );
 }

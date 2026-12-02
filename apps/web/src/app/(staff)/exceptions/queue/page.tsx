@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listExceptions } from "@/data/exceptions";
 import { getSession } from "@/data/session";
+import { cn } from "@/lib/utils";
 import { ExceptionsQueue } from "./exceptions-queue";
 
 export const metadata = { title: "All exceptions" };
@@ -33,15 +34,36 @@ export default function ExceptionsPage({ searchParams }: PageProps<"/exceptions/
 const FILTER_PARAMS = { type: "type", age: "ageBucket", owner: "owner", module: "source" } as const;
 
 async function Queue({ searchParams }: { searchParams: PageProps<"/exceptions/queue">["searchParams"] }) {
-  const [params, { rows, members, canAct }, { organization }] = await Promise.all([searchParams, listExceptions(), getSession()]);
+  const params = await searchParams;
+  const view = params.view === "resolved" ? "resolved" : "active";
+  const [{ rows, members, canAct }, { organization }] = await Promise.all([listExceptions(view), getSession()]);
   const initialFilters = Object.entries(FILTER_PARAMS).flatMap(([param, id]) => {
     const value = params[param];
     return typeof value === "string" ? [{ id, value }] : [];
   });
   return (
+    <>
+      <nav aria-label="Exception views" className="mb-4 flex flex-wrap gap-1">
+        {(
+          [
+            ["active", "Open and in progress"],
+            ["resolved", "Resolved"],
+          ] as const
+        ).map(([v, label]) => (
+          <Link
+            key={v}
+            href={v === "active" ? "/exceptions/queue" : "/exceptions/queue?view=resolved"}
+            aria-current={v === view ? "page" : undefined}
+            className={cn("rounded-lg px-3 py-1.5 text-sm", v === view ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
     <ExceptionsQueue
-      // Remount when the deep link changes, so the grid picks up the new filters.
-      key={JSON.stringify(initialFilters)}
+      resolvedView={view === "resolved"}
+      // Remount when the deep link or view changes, so the grid picks up the new filters.
+      key={`${view}${JSON.stringify(initialFilters)}`}
       rows={rows}
       locale={organization.settings.locale}
       timeZone={organization.settings.timeZone}
@@ -50,5 +72,6 @@ async function Queue({ searchParams }: { searchParams: PageProps<"/exceptions/qu
       canAct={canAct}
       initialFilters={initialFilters}
     />
+    </>
   );
 }

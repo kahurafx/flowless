@@ -23,7 +23,7 @@ import {
   type CellData,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowDownIcon, ArrowUpIcon, BookmarkIcon, SearchIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, BookmarkIcon, ChevronLeftIcon, ChevronRightIcon, SearchIcon, XIcon } from "lucide-react";
 import { useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -95,6 +95,7 @@ export function DataGrid<T extends RowData>({
   initialSorting = [],
   initialColumnFilters = [],
   hiddenColumns = [],
+  pageSize = 50,
 }: {
   data: T[];
   columns: GridColumn<T>[];
@@ -110,10 +111,13 @@ export function DataGrid<T extends RowData>({
   initialColumnFilters?: ColumnFiltersState;
   /** Filter-only columns: they drive facets but take no space. */
   hiddenColumns?: readonly string[];
+  /** Rows shown at a time; the filter and sort still apply to every row. */
+  pageSize?: number;
 }) {
   const [globalFilter, setGlobalFilter] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>(initialColumnFilters);
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
+  const [pageIndex, setPageIndex] = useState(0);
 
   const table = useTable({
     features: gridFeatures,
@@ -122,14 +126,26 @@ export function DataGrid<T extends RowData>({
     getRowId,
     state: { globalFilter, columnFilters, sorting },
     initialState: { columnVisibility: Object.fromEntries(hiddenColumns.map((id) => [id, false])) },
-    onGlobalFilterChange: setGlobalFilter,
-    onColumnFiltersChange: setColumnFilters,
-    onSortingChange: setSorting,
+    onGlobalFilterChange: (updater) => {
+      setPageIndex(0);
+      setGlobalFilter(updater);
+    },
+    onColumnFiltersChange: (updater) => {
+      setPageIndex(0);
+      setColumnFilters(updater);
+    },
+    onSortingChange: (updater) => {
+      setPageIndex(0);
+      setSorting(updater);
+    },
     globalFilterFn: "includesString",
     enableSortingRemoval: false,
   });
 
-  const rows = table.getRowModel().rows;
+  const allRows = table.getRowModel().rows;
+  const pageCount = Math.max(1, Math.ceil(allRows.length / pageSize));
+  const page = Math.min(pageIndex, pageCount - 1);
+  const rows = allRows.slice(page * pageSize, (page + 1) * pageSize);
   const views = useSavedViews(viewsKey);
   const filtered = globalFilter !== "" || columnFilters.length > 0;
 
@@ -158,13 +174,16 @@ export function DataGrid<T extends RowData>({
 
   const facetValue = (columnId: string) =>
     (columnFilters.find((f) => f.id === columnId)?.value as string | undefined) ?? ALL;
-  const setFacet = (columnId: string, value: string) =>
+  const setFacet = (columnId: string, value: string) => {
+    setPageIndex(0);
     setColumnFilters((current) => [
       ...current.filter((f) => f.id !== columnId),
       ...(value === ALL ? [] : [{ id: columnId, value }]),
     ]);
+  };
 
   const applyView = (view: SavedView) => {
+    setPageIndex(0);
     setGlobalFilter(view.globalFilter);
     setColumnFilters(view.columnFilters);
     setSorting(view.sorting);
@@ -206,6 +225,7 @@ export function DataGrid<T extends RowData>({
           <Button
             variant="ghost"
             onClick={() => {
+              setPageIndex(0);
               setGlobalFilter("");
               setColumnFilters([]);
             }}
@@ -316,9 +336,24 @@ export function DataGrid<T extends RowData>({
           </TableBody>
         </Table>
       </div>
-      <p className="tabular text-xs text-muted-foreground" aria-live="polite">
-        {rows.length === data.length ? `${data.length} rows` : `${rows.length} of ${data.length} rows`}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="tabular text-xs text-muted-foreground" aria-live="polite">
+          {allRows.length === data.length ? `${data.length} rows` : `${allRows.length} of ${data.length} rows`}
+          {pageCount > 1 && `, page ${page + 1} of ${pageCount}`}
+        </p>
+        {pageCount > 1 && (
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPageIndex(page - 1)}>
+              <ChevronLeftIcon />
+              Previous
+            </Button>
+            <Button variant="outline" size="sm" disabled={page >= pageCount - 1} onClick={() => setPageIndex(page + 1)}>
+              Next
+              <ChevronRightIcon />
+            </Button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
