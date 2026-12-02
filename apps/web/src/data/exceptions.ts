@@ -4,7 +4,8 @@ import { exceptions as demoExceptions } from "@/mocks/exceptions";
 import { getAuth } from "@/server/auth";
 import { selectWidgetGroups, summarise } from "@/lib/exceptions-summary";
 import { canRaiseMeterCheck, meterCheckJobHref } from "@/lib/meter-check";
-import { subjectView, type SubjectView } from "@/lib/staff-names";
+import { accountIdsOf, subjectView, type SubjectView } from "@/lib/staff-names";
+import { accountLabels } from "./account-labels";
 import { getApi, requirePermission } from "./session";
 
 export interface ExceptionRow extends ExceptionItem {
@@ -44,7 +45,9 @@ export async function listExceptions(view: "active" | "resolved" = "active"): Pr
     return { ...row, ageDays: age.days, ageBucket: age.bucket };
   };
   const canRaise = canRaiseMeterCheck(organization.entitlements, access.permissions);
-  const viewer = { permissions: access.permissions, entitlements: organization.entitlements, names };
+  const accountIds = organization.entitlements.includes("accounts") && access.permissions.includes("accounts:read") ? accountIdsOf(real.map((e) => ({ kind: e.subjectKind, ref: e.subjectRef }))) : [];
+  const accounts = await accountLabels(accountIds);
+  const viewer = { permissions: access.permissions, entitlements: organization.entitlements, names, accounts };
 
   const rows: ExceptionRow[] = [
     ...real.map((e) =>

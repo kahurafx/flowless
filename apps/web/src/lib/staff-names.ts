@@ -11,7 +11,16 @@ export interface SubjectViewer {
   entitlements: readonly ModuleKey[];
   /** The members the viewer could read, by user id. */
   names: ReadonlyMap<string, string>;
+  /** Accounts the viewer could read, by account id: many exceptions name the account by id, not number. */
+  accounts?: ReadonlyMap<string, { number: string; customerName: string }>;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The account ids among exception subjects, so a caller can look their numbers up. */
+export const accountIdsOf = (subjects: readonly { kind: string; ref: string }[]): string[] => [
+  ...new Set(subjects.filter((s) => s.kind === "account" && UUID.test(s.ref)).map((s) => s.ref)),
+];
 
 export interface SubjectView {
   /** What to show instead of the reference. */
@@ -42,6 +51,15 @@ export function subjectView(subject: { kind: string; ref: string }, viewer: Subj
     if (!known) return { label: subject.ref, code: true, link: null };
     const may = viewer.permissions.includes("settings:manage") && viewer.entitlements.includes(known.module);
     return { label: known.label, code: false, link: may ? { href: known.href, label: "Open setting" } : null };
+  }
+  if (subject.kind === "account" && UUID.test(subject.ref)) {
+    const account = viewer.accounts?.get(subject.ref);
+    if (!account) return { label: "An account you cannot open", code: false, link: null };
+    return {
+      label: `${account.number} · ${account.customerName}`,
+      code: false,
+      link: { href: `/accounts/${encodeURIComponent(account.number)}`, label: "Open account" },
+    };
   }
   return { label: subject.ref, code: true, link: null };
 }

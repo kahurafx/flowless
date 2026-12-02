@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recipientView, subjectView, type SubjectViewer } from "./staff-names";
+import { accountIdsOf, recipientView, subjectView, type SubjectViewer } from "./staff-names";
 
 const ID = "0199a000-0000-7000-8000-000000000001";
 const viewer = (over: Partial<SubjectViewer> = {}): SubjectViewer => ({
@@ -29,6 +29,29 @@ describe("exception subjects about staff and settings (K-07, X-02)", () => {
   it("falls back to the key for a setting it does not know, and leaves other subjects alone", () => {
     expect(subjectView({ kind: "setting", ref: "billing.policy" }, viewer())).toEqual({ label: "billing.policy", code: true, link: null });
     expect(subjectView({ kind: "account", ref: "1008-4" }, viewer())).toEqual({ label: "1008-4", code: true, link: null });
+  });
+});
+
+describe("exception subjects that are accounts", () => {
+  const ACCOUNT = "0199a000-0000-7000-8000-0000000000aa";
+  const accounts = new Map([[ACCOUNT, { number: "1008-4", customerName: "Wanjiru Kamau" }]]);
+
+  it("shows number and customer for an account id, linking to the account", () => {
+    expect(subjectView({ kind: "account", ref: ACCOUNT }, viewer({ accounts }))).toEqual({
+      label: "1008-4 · Wanjiru Kamau",
+      code: false,
+      link: { href: "/accounts/1008-4", label: "Open account" },
+    });
+  });
+
+  it("never shows an account id the viewer cannot resolve", () => {
+    const view = subjectView({ kind: "account", ref: ACCOUNT }, viewer());
+    expect(view.label).not.toContain(ACCOUNT);
+    expect(view.link).toBeNull();
+  });
+
+  it("lists only the account ids to look up", () => {
+    expect(accountIdsOf([{ kind: "account", ref: ACCOUNT }, { kind: "account", ref: ACCOUNT }, { kind: "account", ref: "1008-4" }, { kind: "member", ref: ID }])).toEqual([ACCOUNT]);
   });
 });
 
