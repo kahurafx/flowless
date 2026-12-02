@@ -15,6 +15,9 @@ import { optionalText } from "@/lib/optional-text";
  * check licence, permission and scope; a refusal is the dialog's message.
  */
 
+/** The meter-change dialogs refresh the page themselves when they close: a refresh now could remove the button that owns the dialog while a photo is still to upload. */
+const NO_REFRESH = { refresh: false } as const;
+
 const quality = (q: string) => READING_QUALITIES.find((x) => x === q) ?? "good";
 const at = (iso: string) => (Number.isNaN(Date.parse(iso)) ? null : new Date(iso));
 
@@ -59,13 +62,17 @@ export async function servicePointsOfAccountAction(number: string) {
   return { error: null, data: { accountName: account.customerName, points: points.map((p) => ({ id: p.id, address: p.address || "No address", status: p.connectionStatus })) } } as const;
 }
 
-type Boundary = { value: string; quality: string; note: string; rollover: boolean } | null;
+/** A boundary reading of a meter change as the form has it: with the reading id and photo id the browser minted, if it has a photo. */
+type Boundary = { value: string; quality: string; note: string; rollover: boolean; id?: string; photoFileId?: string } | null;
+
+/** What the browser needs to upload the photo of a boundary reading: the reading, and the photo id the server holds for it. */
+const held = (r: { id: string; photoFileId: string | null } | null) => (r ? { readingId: r.id, photoFileId: r.photoFileId } : null);
 
 function boundary(b: Boundary, digits: number, label: string) {
   if (!b) return { ok: true as const, value: undefined };
   const dial = parseDial(b.value, digits);
   if (!dial.ok) return { ok: false as const, error: `${label}: ${dial.problem}` };
-  return { ok: true as const, value: { value: dial.value, source: "office" as const, quality: quality(b.quality), rolloverConfirmed: b.rollover, ...optionalText("note", b.note) } };
+  return { ok: true as const, value: { ...(b.id ? { id: b.id } : {}), ...(b.photoFileId ? { photoFileId: b.photoFileId } : {}), value: dial.value, source: "office" as const, quality: quality(b.quality), rolloverConfirmed: b.rollover, ...optionalText("note", b.note) } };
 }
 
 export async function installMeterAction(input: { id: string; meterId: string; dialDigits: number; servicePointId: string; installedAt: string; initial: Boundary }) {
@@ -75,7 +82,8 @@ export async function installMeterAction(input: { id: string; meterId: string; d
   const initial = boundary(input.initial, input.dialDigits, "Initial reading");
   if (!initial.ok) return { error: initial.error } as const;
   return billingAction((api) =>
-    api.metering.installations.install({ id: input.id, meterId: input.meterId, servicePointId: input.servicePointId, installedAt: when, ...(initial.value ? { initialReading: initial.value } : {}) }).then(() => null),
+    api.metering.installations.install({ id: input.id, meterId: input.meterId, servicePointId: input.servicePointId, installedAt: when, ...(initial.value ? { initialReading: initial.value } : {}) }).then((r) => ({ initial: held(r.initialReading) })),
+    NO_REFRESH,
   );
 }
 
@@ -86,7 +94,7 @@ export async function removeMeterAction(input: { id: string; meterId: string; di
   if (!to) return { error: "Choose where the meter goes next" } as const;
   const final = boundary(input.final, input.dialDigits, "Final reading");
   if (!final.ok) return { error: final.error } as const;
-  return billingAction((api) => api.metering.installations.remove({ id: input.id, meterId: input.meterId, removedAt: when, to, reason: input.reason.trim(), ...(final.value ? { finalReading: final.value } : {}) }).then(() => null));
+  return billingAction((api) => api.metering.installations.remove({ id: input.id, meterId: input.meterId, removedAt: when, to, reason: input.reason.trim(), ...(final.value ? { finalReading: final.value } : {}) }).then((r) => ({ final: held(r.finalReading) })), NO_REFRESH);
 }
 
 export async function replaceMeterAction(input: {
@@ -108,7 +116,8 @@ export async function replaceMeterAction(input: {
   if (!initial.ok) return { error: initial.error } as const;
   if (!final.value || !initial.value) return { error: "Both readings are needed" } as const;
   return billingAction((api) =>
-    api.metering.installations.replace({ id: input.id, oldMeterId: input.oldMeterId, newMeterId: input.newMeterId, replacedAt: when, reason: input.reason.trim(), finalReading: final.value!, initialReading: initial.value! }).then(() => null),
+    api.metering.installations.replace({ id: input.id, oldMeterId: input.oldMeterId, newMeterId: input.newMeterId, replacedAt: when, reason: input.reason.trim(), finalReading: final.value!, initialReading: initial.value! }).then((r) => ({ final: held(r.finalReading), initial: held(r.initialReading) })),
+    NO_REFRESH,
   );
 }
 

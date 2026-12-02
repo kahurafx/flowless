@@ -59,18 +59,25 @@ export function ReadingReviewDialog({
   const [photo, setPhoto] = useState<PhotoState>({ state: "loading" });
   // Only the newest request may fill the dialog.
   const request = useRef(0);
+  const fetchPhoto = async (): Promise<PhotoState> => {
+    const result = await readingPhotoAction(r.id).catch(() => null);
+    if (!result || result.error !== null) return { state: "failed", message: result?.error ?? "The photo could not be loaded." };
+    return { state: "ready", ...result.data };
+  };
   const load = async () => {
     const mine = ++request.current;
     setPhoto({ state: "loading" });
-    const result = await readingPhotoAction(r.id).catch(() => null);
-    if (mine !== request.current) return;
-    if (!result || result.error !== null) setPhoto({ state: "failed", message: result?.error ?? "The photo could not be loaded." });
-    else setPhoto({ state: "ready", ...result.data });
+    const next = await fetchPhoto();
+    if (mine === request.current) setPhoto(next);
   };
-  // Opened by a link, no change event fires: load once when it first shows.
+  // Opened by a link, no change event fires: load once when it first shows (the state starts as loading).
   const linkedOpen = controlled?.open ?? false;
   useEffect(() => {
-    if (linkedOpen) void load();
+    if (!linkedOpen) return;
+    const mine = ++request.current;
+    void fetchPhoto().then((next) => {
+      if (mine === request.current) setPhoto(next);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkedOpen]);
   const actions = reviewActions(r, viewer.canApprove);

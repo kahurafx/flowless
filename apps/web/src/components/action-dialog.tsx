@@ -24,6 +24,7 @@ export function ActionDialog({
   onSubmit,
   canSubmit = true,
   onOpen,
+  onClose,
   children,
   className,
   controlled,
@@ -38,6 +39,8 @@ export function ActionDialog({
   onSubmit: () => Promise<Outcome>;
   canSubmit?: boolean;
   onOpen?: () => void;
+  /** Runs when the dialog closes, whether the action worked or it was dismissed (for example to refresh what a kept-open dialog held back). */
+  onClose?: () => void;
   children?: React.ReactNode;
   className?: string;
   /** Open it from elsewhere (a click on the map) instead of from its own button. */
@@ -58,6 +61,7 @@ export function ActionDialog({
       }
       toast.success(success);
       setOpen(false);
+      onClose?.();
     });
 
   return (
@@ -65,6 +69,7 @@ export function ActionDialog({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
+        if (!next) onClose?.();
         if (next) {
           setError(null);
           onOpen?.();

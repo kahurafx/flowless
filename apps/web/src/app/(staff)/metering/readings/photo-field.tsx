@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { PHOTO_ACCEPT, staffPhotoProblem, withPhotoType } from "@/lib/photo-upload";
 
 /** One meter photo from the computer or its camera. A file the service would refuse is said at once and not passed on. */
-export function PhotoField({ id, label, onChange, describedBy }: { id: string; label: string; onChange: (file: File | null) => void; describedBy?: string }) {
+export function PhotoField({ id, label, onChange, describedBy, disabled }: { id: string; label: string; onChange: (file: File | null) => void; describedBy?: string; disabled?: boolean }) {
   const [problem, setProblem] = useState<string | null>(null);
   return (
     <div className="grid gap-1.5">
@@ -14,6 +14,7 @@ export function PhotoField({ id, label, onChange, describedBy }: { id: string; l
       <Input
         id={id}
         type="file"
+        disabled={disabled}
         accept={`${PHOTO_ACCEPT},.heic,.heif`}
         aria-describedby={[problem ? `${id}-problem` : null, describedBy].filter(Boolean).join(" ") || undefined}
         aria-invalid={problem ? true : undefined}

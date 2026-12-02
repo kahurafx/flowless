@@ -51,11 +51,11 @@ async function Meter({ params }: { params: PageProps<"/metering/meters/[id]">["p
             <>
               {installed ? (
                 <>
-                  <ReplaceDialog meterId={meter.id} dialDigits={meter.dialDigits} timeZone={p.timeZone} />
-                  <RemoveDialog meterId={meter.id} dialDigits={meter.dialDigits} timeZone={p.timeZone} />
+                  <ReplaceDialog meterId={meter.id} dialDigits={meter.dialDigits} timeZone={p.timeZone} photoRequired={p.photoRequired} canApprove={p.canApprove} />
+                  <RemoveDialog meterId={meter.id} dialDigits={meter.dialDigits} timeZone={p.timeZone} photoRequired={p.photoRequired} canApprove={p.canApprove} />
                 </>
               ) : (
-                meter.status !== "disposed" && meter.status !== "replaced" && <InstallDialog meterId={meter.id} dialDigits={meter.dialDigits} timeZone={p.timeZone} />
+                meter.status !== "disposed" && meter.status !== "replaced" && <InstallDialog meterId={meter.id} dialDigits={meter.dialDigits} timeZone={p.timeZone} photoRequired={p.photoRequired} canApprove={p.canApprove} />
               )}
               <StatusDialog meterId={meter.id} status={meter.status} />
             </>
