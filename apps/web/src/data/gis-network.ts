@@ -34,7 +34,7 @@ const frame = (session: Awaited<ReturnType<typeof requireModule>>) => ({
 
 /** Pages the member could open from here (by licence and permission, as the sidebar decides). */
 const linksFor = (session: Awaited<ReturnType<typeof requireModule>>) => {
-  const hrefs = new Set(navFor(session.organization.entitlements, session.access.permissions).map((i) => i.href));
+  const hrefs = new Set(navFor(session.organization.entitlements, session.access.permissions, session.access.scope).map((i) => i.href));
   return { nrw: hrefs.has("/nrw"), areas: hrefs.has("/settings/areas") };
 };
 

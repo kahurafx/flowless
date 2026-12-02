@@ -15,7 +15,7 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { searchAccountsAction } from "@/app/(staff)/accounts/actions";
-import { NAV_GROUPS, navFor } from "./nav";
+import { NAV_GROUPS, navFor, type NavScope } from "./nav";
 
 const GROUP_LABEL = new Map(NAV_GROUPS.map((g) => [g.id, g.label]));
 
@@ -23,9 +23,11 @@ const GROUP_LABEL = new Map(NAV_GROUPS.map((g) => [g.id, g.label]));
 export function CommandPalette({
   entitlements,
   permissions,
+  scope,
 }: {
   entitlements: Entitlements;
   permissions: readonly Permission[];
+  scope: NavScope;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -87,7 +89,7 @@ export function CommandPalette({
         <CommandList>
           <CommandEmpty>Nothing matches.</CommandEmpty>
           <CommandGroup heading="Go to">
-            {navFor(entitlements, permissions).map((item) => (
+            {navFor(entitlements, permissions, scope).map((item) => (
               <CommandItem key={item.href} value={`${item.label} ${GROUP_LABEL.get(item.group) ?? ""}`} onSelect={() => go(item.href)}>
                 <item.icon />
                 {item.label}

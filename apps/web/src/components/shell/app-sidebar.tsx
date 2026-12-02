@@ -10,24 +10,26 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import { AppNav } from "./app-nav";
-import { navFor } from "./nav";
+import { navFor, type NavScope } from "./nav";
 import { OrganizationBadge } from "./organization-badge";
 import { UserMenu } from "./user-menu";
 
 export function AppSidebar({
   entitlements,
   permissions,
+  scope,
   organization,
   user,
 }: {
   entitlements: Entitlements;
   permissions: readonly Permission[];
+  scope: NavScope;
   organization: { name: string; code: string };
   user: { name: string; email: string };
 }) {
   
   const pathname = usePathname();
-  const items = navFor(entitlements, permissions);
+  const items = navFor(entitlements, permissions, scope);
 
   return (
     <Sidebar collapsible="icon">

@@ -99,7 +99,12 @@ export interface NavItem {
   permission?: Permission;
   /** Shown only to members who hold at least one of these. */
   anyPermission?: readonly Permission[];
+  /** Shown only to members whose access covers the whole organization (K-03): the screen's procedures refuse a member limited to some areas or routes. */
+  wholeOrganization?: true;
 }
+
+/** The slice of the member's scope the navigation needs. */
+export type NavScope = { kind: "all" } | { kind: "limited" };
 
 /** Who sees jobs at all (the Work Orders router turns everyone else away). */
 const WORK_PERMISSIONS = ["work_orders:read", "work_orders:execute", "work_orders:assign", "work_orders:review", "work_orders:cancel"] as const;
@@ -136,8 +141,8 @@ const NAV: readonly NavItem[] = [
   { href: "/payments/suspense", group: "payments", label: "Suspense", icon: MessageSquareWarningIcon, module: "payments", permission: "payments:read" },
   { href: "/payments/receipts", group: "payments", label: "Manual receipts", icon: HandCoinsIcon, module: "payments", permission: "payments:receipt" },
   { href: "/payments/claims", group: "payments", label: "Payment claims", icon: LandmarkIcon, module: "payments", permission: "payments:read" },
-  { href: "/payments/statements", group: "payments", label: "Statement import", icon: FileSpreadsheetIcon, module: "payments", permission: "payments:reverse" },
-  { href: "/payments/reconciliation", group: "payments", label: "Reconciliation", icon: ScaleIcon, module: "payments", permission: "payments:read" },
+  { href: "/payments/statements", group: "payments", label: "Statement import", icon: FileSpreadsheetIcon, module: "payments", permission: "payments:reverse", wholeOrganization: true },
+  { href: "/payments/reconciliation", group: "payments", label: "Reconciliation", icon: ScaleIcon, module: "payments", permission: "payments:read", wholeOrganization: true },
   // The Communications group (Phase 7): messages, campaigns, wallet, fallback queue, templates, opt-outs.
   { href: "/communications", group: "communications", label: "Messages", icon: MessageSquareIcon, module: "communications", permission: "communications:read" },
   { href: "/communications/campaigns", group: "communications", label: "Campaigns", icon: MegaphoneIcon, module: "communications", permission: "communications:read" },
@@ -154,10 +159,10 @@ const NAV: readonly NavItem[] = [
   { href: "/inventory/valuation", group: "inventory", label: "Stock valuation", icon: GaugeCircleIcon, module: "inventory", permission: "inventory:read" },
   { href: "/inventory/charges", group: "inventory", label: "Material charges", icon: ReceiptTextIcon, module: "inventory", permission: "inventory:read" },
   // The Migration group (Phase 8): batches, cutover reconciliation, the no-baseline holds and the parallel run.
-  { href: "/migration", group: "migration", label: "Data import", icon: ImportIcon, module: "migration", permission: "migration:read" },
-  { href: "/migration/reconciliation", group: "migration", label: "Cutover reconciliation", icon: DatabaseBackupIcon, module: "migration", permission: "migration:read" },
-  { href: "/migration/baseline", group: "migration", label: "No baseline", icon: RadarIcon, module: "migration", permission: "migration:read" },
-  { href: "/migration/parallel-run", group: "migration", label: "Parallel run", icon: GitCompareIcon, module: "migration", permission: "migration:read" },
+  { href: "/migration", group: "migration", label: "Data import", icon: ImportIcon, module: "migration", permission: "migration:read", wholeOrganization: true },
+  { href: "/migration/reconciliation", group: "migration", label: "Cutover reconciliation", icon: DatabaseBackupIcon, module: "migration", permission: "migration:read", wholeOrganization: true },
+  { href: "/migration/baseline", group: "migration", label: "No baseline", icon: RadarIcon, module: "migration", permission: "migration:read", wholeOrganization: true },
+  { href: "/migration/parallel-run", group: "migration", label: "Parallel run", icon: GitCompareIcon, module: "migration", permission: "migration:read", wholeOrganization: true },
   // The Collections group (Phase 10): tasks, commitments, the disconnection list and its requests.
   { href: "/collections/tasks", group: "collections", label: "Collection tasks", icon: ListChecksIcon, module: "collections", permission: "collections:read" },
   { href: "/collections/commitments", group: "collections", label: "Commitments", icon: HandshakeIcon, module: "collections", permission: "collections:read" },
@@ -165,8 +170,8 @@ const NAV: readonly NavItem[] = [
   { href: "/collections/requests", group: "collections", label: "Disconnection requests", icon: ArrowRightLeftIcon, module: "collections", permission: "collections:read" },
   { href: "/collections/final-bills", group: "collections", label: "Final bill review", icon: FileCheckIcon, module: "collections", permission: "collections:read" },
   // The Customer portal group (Phase 9): branding and claim codes, and the complaint desk.
-  { href: "/portal-admin", group: "customers", label: "Customer portal", icon: GlobeIcon, module: "portal", permission: "portal:manage" },
-  { href: "/complaints", group: "customers", label: "Complaints", icon: MessageCircleWarningIcon, module: "portal", permission: "portal:manage" },
+  { href: "/portal-admin", group: "customers", label: "Customer portal", icon: GlobeIcon, module: "portal", permission: "portal:manage", wholeOrganization: true },
+  { href: "/complaints", group: "customers", label: "Complaints", icon: MessageCircleWarningIcon, module: "portal", permission: "portal:manage", wholeOrganization: true },
   // The Collections group (Phase 10): disputes, write-offs and waivers, debtor ageing.
   { href: "/collections/disputes", group: "collections", label: "Disputes", icon: GavelIcon, module: "collections", permission: "collections:read" },
   { href: "/collections/write-offs", group: "collections", label: "Write-offs and waivers", icon: EraserIcon, module: "collections", permission: "collections:read" },
@@ -209,11 +214,13 @@ const NAV: readonly NavItem[] = [
 
 /**
  * Navigation is built from entitlements and the member's permissions, never hard-coded
- * per tenant (K-03, K-04, NF-32). Hiding is for wayfinding; procedures enforce access.
+ * per tenant (K-03, K-04, NF-32). Hiding is for wayfinding; procedures enforce access. An item shows only when its page
+ * would open: the same licence, permission and scope checks the page and its procedures make.
  */
-export function navFor(entitlements: Entitlements, permissions: readonly Permission[]): NavItem[] {
+export function navFor(entitlements: Entitlements, permissions: readonly Permission[], scope: NavScope = { kind: "all" }): NavItem[] {
   return NAV.filter(
     (item) =>
+      (!item.wholeOrganization || scope.kind === "all") &&
       (!item.module || entitlements.includes(item.module)) &&
       (!item.anyModule || item.anyModule.some((m) => entitlements.includes(m))) &&
       (!item.permission || permissions.includes(item.permission)) &&

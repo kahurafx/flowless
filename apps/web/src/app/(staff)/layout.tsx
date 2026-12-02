@@ -30,6 +30,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
       <AppSidebar
         entitlements={organization.entitlements}
         permissions={access.permissions}
+        scope={access.scope}
         organization={organization}
         user={user}
       />
@@ -40,6 +41,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
           <CommandPalette
             entitlements={organization.entitlements}
             permissions={access.permissions}
+            scope={access.scope}
           />
           <div className="ml-auto flex items-center gap-1">
             <NotificationBell initial={inbox} locale={organization.settings.locale} timeZone={organization.settings.timeZone} />
