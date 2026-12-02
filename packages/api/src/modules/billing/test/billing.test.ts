@@ -244,6 +244,14 @@ describe("credit and debit notes", () => {
     ...over,
   });
 
+  it("titles the request with words, never the account id", async () => {
+    const account = env.newAccount();
+    const asked = await env.admin.billing.adjustments.request({ accountId: account, kind: "credit_note", amount: 1_000n, reasonCode: "GOODWILL", note: "Goodwill" });
+    const request = await env.admin.approvals.get({ id: asked.approvalId });
+    expect(request.title).toMatch(/^Credit note for account /);
+    expect(request.title).not.toContain(account);
+  });
+
   it("needs an approved request for the same account and amount, and uses it once", async () => {
     const account = env.newAccount();
     const { document } = await issued(account);

@@ -11,7 +11,7 @@ import { disconnect, disconnectInput, reconnect, reconnectInput } from "./discon
 import { finalInputSchema, issueFinal } from "./final";
 import { issuePending, issuePendingInput, skipPending, skipPendingInput } from "./final-pending";
 import { listInput as finalListInput, listPending, pendingById } from "./final-queue";
-import { assertAccountVisible, assertDocumentVisible, listableAccounts } from "./scope";
+import { accountNumberOf, assertAccountVisible, assertDocumentVisible, listableAccounts } from "./scope";
 import { adjustmentSubject, issueNote, noteInputSchema, NOTE_KINDS } from "./notes";
 import { billingProcedures as p } from "./procedures";
 import { accountBalance, accountStatement, documentWithLines, listDocuments } from "./reads";
@@ -81,7 +81,7 @@ export const billingRouter = router({
         await assertAccountVisible(ctx.tx, ctx.viewer, input.accountId);
         const request = await ctx.requestApproval(adjustmentApproval, {
           subjectRef: adjustmentSubject(input.kind, input.accountId, input.id ?? randomUUID()),
-          title: `${input.kind === "credit_note" ? "Credit" : "Debit"} note for account ${input.accountId}`,
+          title: `${input.kind === "credit_note" ? "Credit" : "Debit"} note for account ${await accountNumberOf(ctx.tx, input.accountId)}`,
           amount: input.amount,
           reasonCode: input.reasonCode,
           note: input.note,
@@ -247,7 +247,7 @@ export const billingRouter = router({
         if (route.needsEvidence) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This is a large correction: attach evidence first" });
         const request = await ctx.requestApproval(correctionApproval, {
           subjectRef: correctionSubject(input.accountId, input.period),
-          title: `Correction for account ${input.accountId}, ${input.period}`,
+          title: `Correction for account ${await accountNumberOf(ctx.tx, input.accountId)}, ${input.period}`,
           amount: route.amount,
           reasonCode: input.reasonCode,
           note: input.note,
@@ -293,7 +293,7 @@ export const billingRouter = router({
         if (found.status === "resolved") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The case is resolved" });
         const request = await ctx.requestApproval(correctionApproval, {
           subjectRef: backBillSubject(found.accountId, input.caseId),
-          title: `Back-billing, case ${input.caseId}`,
+          title: `Back-billing for account ${await accountNumberOf(ctx.tx, found.accountId)}`,
           amount: input.amount,
           reasonCode: "BACK_BILLING",
           note: input.note,

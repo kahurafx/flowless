@@ -35,7 +35,7 @@ export async function seedBilling(uat: Uat): Promise<void> {
   for (const n of notes) {
     const account = await uat.account(n.number);
     const bill = await octoberBill(uat, account.id);
-    const title = `${n.kind === "credit_note" ? "Credit" : "Debit"} note for account ${account.id}`;
+    const title = `${n.kind === "credit_note" ? "Credit" : "Debit"} note for account ${account.number}`;
     const find = async () => (await allApprovals(uat)).find((a) => a.title === title);
     const existing = (await api.billing.documents.list({ accountId: account.id, kind: n.kind, limit: 5 }))[0];
     let request = existing ? undefined : await find();

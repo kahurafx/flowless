@@ -1,6 +1,6 @@
 import type { Transaction } from "@flowless/db";
 import { TRPCError } from "@trpc/server";
-import { accountVisibleTo, visibleAccountIds, type Viewer } from "../accounts";
+import { accountRefsById, accountVisibleTo, visibleAccountIds, type Viewer } from "../accounts";
 import { documentById } from "./post";
 
 /*
@@ -26,4 +26,9 @@ export async function assertDocumentVisible(tx: Transaction, viewer: Viewer, doc
 /** The account ids a list may show: undefined for an unrestricted viewer (no filter). */
 export async function listableAccounts(tx: Transaction, viewer: Viewer): Promise<string[] | undefined> {
   return viewer.scope.kind === "all" ? undefined : visibleAccountIds(tx, viewer);
+}
+
+/** The account's number for words about it (an approval title); a plain phrase if the account cannot be read, never the id. */
+export async function accountNumberOf(tx: Transaction, accountId: string): Promise<string> {
+  return (await accountRefsById(tx, [accountId])).get(accountId)?.number ?? "an account";
 }
