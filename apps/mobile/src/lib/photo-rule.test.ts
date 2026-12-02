@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { meterChangePhotoIssue, photoRuleRequired, readPhotoRule, readSaveIssue, type ReadingRule } from "./photo-rule";
+import { jobPhotosRequired, meterChangePhotoIssue, photoRuleRequired, readPhotoRule, readSaveIssue, type ReadingRule } from "./photo-rule";
 
 describe("the reading photo rule on the phone (M-04)", () => {
   it("asks for the photo until the server has said otherwise", () => {
@@ -39,5 +39,24 @@ describe("the reading photo rule on the phone (M-04)", () => {
     expect(change(0, 1)).toContain("old meter");
     expect(change(1, 0)).toContain("new meter");
     expect(change(1, 1)).toBeNull();
+  });
+});
+
+describe("job photos when a job records a dial (M-04)", () => {
+  const on = { evidencePhotos: 0, photoRule: true, seesRule: true, dialEntered: true };
+  it("asks for one photo of the dial while the rule is on", () => {
+    expect(jobPhotosRequired(on)).toEqual({ count: 1, forDial: true });
+  });
+  it("asks for nothing without a dial, with the rule off, or for a member who does not hold the rule", () => {
+    expect(jobPhotosRequired({ ...on, dialEntered: false }).count).toBe(0);
+    expect(jobPhotosRequired({ ...on, photoRule: false }).count).toBe(0);
+    expect(jobPhotosRequired({ ...on, seesRule: false }).count).toBe(0);
+  });
+  it("does not add to the photos a kind's evidence rule already asks for", () => {
+    expect(jobPhotosRequired({ ...on, evidencePhotos: 1 })).toEqual({ count: 1, forDial: false });
+    expect(jobPhotosRequired({ ...on, evidencePhotos: 2 })).toEqual({ count: 2, forDial: false });
+  });
+  it("asks when the phone has never read the rule (it keeps the default of required)", () => {
+    expect(jobPhotosRequired({ ...on, photoRule: photoRuleRequired([]) }).count).toBe(1);
   });
 });

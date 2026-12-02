@@ -35,3 +35,17 @@ export function meterChangePhotoIssue(v: { photoRequired: boolean; finalPhotos: 
   if (v.initialPhotos === 0) return "Add a photo of the new meter's first dial to save";
   return null;
 }
+
+/**
+ * The job photos a finished job needs when it records a dial (M-04). The photo of a job is the evidence of the readings made
+ * from it, so with the rule on a dial needs at least one. A kind whose own evidence rule already asks for photos is not asked
+ * twice: the larger of the two counts. Only members who capture readings (they hold the rule) are asked; the server never
+ * refuses a job for this, the form does.
+ */
+export function jobPhotosRequired(v: { evidencePhotos: number; photoRule: boolean; seesRule: boolean; dialEntered: boolean }): { count: number; forDial: boolean } {
+  const forDial = v.seesRule && v.photoRule && v.dialEntered;
+  return { count: Math.max(v.evidencePhotos, forDial ? 1 : 0), forDial: forDial && v.evidencePhotos < 1 };
+}
+
+/** Why a photo is asked for, said where it is asked: a dial photo is the reading's evidence, not a photo of the work. */
+export const dialPhotoReason = "Add a photo of the dial: this organization needs a photo as the evidence of a meter reading.";

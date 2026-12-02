@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, Switch, View } from "react-
 import { AttachmentPicker } from "../../../../components/attachment-picker";
 import { Button, Chip, EmptyState, Field, Footer, Header, Hint, Notice, Screen, Segmented, Text } from "../../../../components/ui";
 import { useLocation } from "../../../../lib/location";
+import { dialPhotoReason, jobPhotosRequired } from "../../../../lib/photo-rule";
 import { photosStillNeeded } from "../../../../lib/sync/build";
 import { radius, useTheme } from "../../../../lib/theme";
 import type { LocalFile, WorkOrderOutcome } from "../../../../lib/types";
@@ -25,7 +26,7 @@ export default function FinishWorkOrder() {
   const { c } = useTheme();
   const { workOrders, kinds, jobMeters, finishOrder, holdOrder, finalizeOrder } = useJobs();
   const { abilities } = useSession();
-  const { tasks: readingTasks } = useReadings();
+  const { tasks: readingTasks, photoRequired } = useReadings();
   const { point, accuracyM, refresh } = useLocation();
   const order = workOrders.find((o) => o.id === id);
 
@@ -53,12 +54,16 @@ export default function FinishWorkOrder() {
   const chosen = outcome ?? options.find((o) => !("disabled" in o && o.disabled))?.outcome ?? "done";
   const submit = order.review === "required" || (order.review === "optional" && askApproval);
   const photoCount = files.filter((f) => f.kind === "photo").length;
-  // Evidence is judged by the server on the photos it has, so the job's own count comes off what is asked for.
-  const needPhotos = mode === "complete" ? photosStillNeeded(info?.evidence, order.photoCount, 0) : 0;
-  const missingPhotos = mode === "complete" ? photosStillNeeded(info?.evidence, order.photoCount, photoCount) : 0;
-  const needsGps = mode === "complete" && !!info?.evidence.gps;
   const captured = captureKind(info, chosen);
   const fields = captured?.hasCapture ? (CAPTURE_FIELDS[captured.key] ?? []) : [];
+  // M-04: a job that records a dial needs a photo of it while the reading photo rule is on (the form asks, the server does not
+  // refuse). Only a member who captures readings holds the rule; the phone's last value is used offline, "required" if never read.
+  const dialEntered = mode === "complete" && fields.some((f) => f.type === "dial" && (capture[f.key] ?? "").trim() !== "");
+  const wanted = jobPhotosRequired({ evidencePhotos: info?.evidence.photos ?? 0, photoRule: photoRequired, seesRule: abilities.readings, dialEntered });
+  // Evidence is judged by the server on the photos it has, so the job's own count comes off what is asked for.
+  const needPhotos = mode === "complete" ? photosStillNeeded({ photos: wanted.count }, order.photoCount, 0) : 0;
+  const missingPhotos = mode === "complete" ? photosStillNeeded({ photos: wanted.count }, order.photoCount, photoCount) : 0;
+  const needsGps = mode === "complete" && !!info?.evidence.gps;
   // The reading round's task at this service point (when cached) tells the dial width and the last reading (B-12).
   const dialTask = order.assetId ? readingTasks.find((t) => t.servicePointId === order.assetId) : undefined;
   // The meter of a reading job (cached at the last pull): a dial it cannot show is refused (M-12).
@@ -68,7 +73,9 @@ export default function FinishWorkOrder() {
   const issue =
     mode === "complete"
       ? missingPhotos > 0
-        ? `Add ${missingPhotos} more photo${missingPhotos === 1 ? "" : "s"} of the work`
+        ? wanted.forDial
+          ? dialPhotoReason
+          : `Add ${missingPhotos} more photo${missingPhotos === 1 ? "" : "s"} of the work`
         : captureProblem(captured, capture, dialTask, jobMeter) ??(noteNeeded && !note.trim() ? "Say what you did or found" : null)
       : mode === "incomplete"
         ? !reason
@@ -237,7 +244,7 @@ export default function FinishWorkOrder() {
               items={files}
               onChange={setFiles}
               required={needPhotos}
-              hint={mode === "complete" ? "A clear photo of the finished work, from where you did it." : "A photo of what's in the way helps the office plan the next visit."}
+              hint={mode === "complete" ? (wanted.forDial ? "A clear photo of the dial. It is kept as the evidence of the reading." : "A clear photo of the finished work, from where you did it.") : "A photo of what's in the way helps the office plan the next visit."}
             />
           )}
 
