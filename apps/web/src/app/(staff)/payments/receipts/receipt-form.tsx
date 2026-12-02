@@ -16,12 +16,12 @@ import { recordReceiptAction } from "../actions";
  * P-09: a cashier records cash, cheque or bulk money. The id is minted when the dialog opens, so a
  * retried submit replays. A large receipt comes back as waiting for approval and is not posted yet.
  */
-export function RecordReceiptDialog({ currency }: { currency: string }) {
+export function RecordReceiptDialog({ currency, accountNumber = "" }: { currency: string; accountNumber?: string }) {
   const [id, mint] = useMintedId();
   const [channel, setChannel] = useState("cash");
   const [reference, setReference] = useState("");
   const [amount, setAmount] = useState("");
-  const [account, setAccount] = useState("");
+  const [account, setAccount] = useState(accountNumber);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
@@ -39,7 +39,7 @@ export function RecordReceiptDialog({ currency }: { currency: string }) {
         mint();
         setReference("");
         setAmount("");
-        setAccount("");
+        setAccount(accountNumber);
         setName("");
         setPhone("");
         setNote("");

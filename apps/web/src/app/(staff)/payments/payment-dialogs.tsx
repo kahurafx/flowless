@@ -78,8 +78,8 @@ export interface Suggestion {
  * P-06: assign a suspense payment to an account staff choose. The candidates are only suggestions
  * (the payer's phone or name); nothing is applied until someone picks one and says why.
  */
-export function AssignDialog({ paymentEventId, suggestions }: { paymentEventId: string; suggestions: Suggestion[] }) {
-  const [number, setNumber] = useState("");
+export function AssignDialog({ paymentEventId, suggestions, accountNumber = "" }: { paymentEventId: string; suggestions: Suggestion[]; accountNumber?: string }) {
+  const [number, setNumber] = useState(accountNumber);
   const [reason, setReason] = useState("");
   return (
     <ActionDialog
@@ -92,7 +92,7 @@ export function AssignDialog({ paymentEventId, suggestions }: { paymentEventId: 
       success="Payment assigned"
       canSubmit={number.trim() !== "" && reason.trim() !== ""}
       onOpen={() => {
-        setNumber("");
+        setNumber(accountNumber);
         setReason("");
       }}
       onSubmit={() => assignSuspenseAction({ paymentEventId, accountNumber: number, reason })}

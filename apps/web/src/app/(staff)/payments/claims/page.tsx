@@ -33,7 +33,7 @@ async function Claims({ searchParams }: { searchParams: PageProps<"/payments/cla
       <PageHeader
         title="Payment claims"
         description="People who paid and quoted a transaction code. A claim never applies a payment on the claimer's word: it is confirmed only when the payment exists and the provider's own account number agrees, or by staff here."
-        actions={d.can.receipt && <RecordClaimDialog />}
+        actions={d.can.receipt && <RecordClaimDialog accountNumber={one(params.account)} />}
       />
       <ListFilters filters={[{ param: "status", label: "Open claims", options: [{ value: "resolved", label: "Resolved" }, { value: "all", label: "All" }] }]} />
       <div className="overflow-x-auto rounded-xl border bg-card">

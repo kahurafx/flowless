@@ -43,7 +43,7 @@ async function Disconnection({ searchParams }: { searchParams: PageProps<"/colle
     <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <DownloadButton label="Download list (CSV)" load={exportListAction} />
-        {data.can.manage && <ReconnectDialog canRaise={data.licensed.workOrders} canRecord={data.can.changeStatus} />}
+        {data.can.manage && <ReconnectDialog canRaise={data.licensed.workOrders} canRecord={data.can.changeStatus} accountNumber={one(params.account)} />}
         <Link href="/collections/requests" className="text-sm text-primary hover:underline">
           Requests and results
         </Link>

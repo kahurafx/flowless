@@ -13,22 +13,25 @@ import { RecordReceiptDialog } from "./receipt-form";
 export const metadata = { title: "Manual receipts" };
 
 // P-09: cash, cheque and bulk receipts. A cancellation is asked for from the payment's page.
-export default function ReceiptsPage() {
+const one = (value: string | string[] | undefined) => (typeof value === "string" && value !== "" ? value : undefined);
+
+export default function ReceiptsPage({ searchParams }: PageProps<"/payments/receipts">) {
   return (
     <Suspense fallback={<Skeleton className="h-96" />}>
-      <Receipts />
+      <Receipts searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Receipts() {
+async function Receipts({ searchParams }: { searchParams: PageProps<"/payments/receipts">["searchParams"] }) {
+  const params = await searchParams;
   const d = await getManualReceipts();
   return (
     <>
       <PageHeader
         title="Manual receipts"
         description="Cash, cheque and bulk money taken by staff. Each has a client-minted id, a channel and a reference, so recording one twice never posts twice. Large receipts wait for an approval; to undo a posted one, open it and ask to cancel the receipt."
-        actions={d.can.receipt && <RecordReceiptDialog currency={d.currency} />}
+        actions={d.can.receipt && <RecordReceiptDialog currency={d.currency} accountNumber={one(params.account)} />}
       />
       {d.pendingApprovals > 0 && (
         <p className="mb-4 rounded-lg bg-muted p-3 text-sm">

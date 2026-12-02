@@ -59,9 +59,9 @@ export function RejectClaimDialog({ claimId }: { claimId: string }) {
 }
 
 /** Staff record a claim for a caller. It never applies a payment on the caller's word alone. */
-export function RecordClaimDialog() {
+export function RecordClaimDialog({ accountNumber = "" }: { accountNumber?: string }) {
   const [code, setCode] = useState("");
-  const [account, setAccount] = useState("");
+  const [account, setAccount] = useState(accountNumber);
   const [note, setNote] = useState("");
   return (
     <ActionDialog
@@ -75,7 +75,7 @@ export function RecordClaimDialog() {
       canSubmit={code.trim() !== "" && account.trim() !== ""}
       onOpen={() => {
         setCode("");
-        setAccount("");
+        setAccount(accountNumber);
         setNote("");
       }}
       onSubmit={() => recordClaimAction({ transactionCode: code, accountNumber: account, note })}

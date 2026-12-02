@@ -13,9 +13,9 @@ import { raiseReconnectionAction, recordReconnectionAction } from "./actions";
  * D-03: reconnect an account once its arrears are paid or a commitment is in good standing (the procedure checks).
  * A field job needs Work Orders; recording it as done by the office needs `accounts:change_status`.
  */
-export function ReconnectDialog({ canRaise, canRecord }: { canRaise: boolean; canRecord: boolean }) {
+export function ReconnectDialog({ canRaise, canRecord, accountNumber = "" }: { canRaise: boolean; canRecord: boolean; accountNumber?: string }) {
   const [mode, setMode] = useState(canRaise ? "job" : "office");
-  const [account, setAccount] = useState("");
+  const [account, setAccount] = useState(accountNumber);
   const [text, setText] = useState("");
   const [id, setId] = useState("");
   const [dial, setDial] = useState("");
@@ -32,7 +32,7 @@ export function ReconnectDialog({ canRaise, canRecord }: { canRaise: boolean; ca
       canSubmit={account.trim() !== "" && (mode === "job" || text.trim() !== "")}
       onOpen={() => {
         setId(crypto.randomUUID());
-        setAccount("");
+        setAccount(accountNumber);
         setText("");
         setDial("");
         setMode(canRaise ? "job" : "office");

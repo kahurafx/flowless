@@ -13,7 +13,9 @@ import { AssignDialog, RejectDialog } from "../payment-dialogs";
 export const metadata = { title: "Suspense" };
 
 // P-06: payments no account could be found for, oldest first. Each has an age and, once someone takes it, an owner.
-export default function SuspensePage() {
+const one = (value: string | string[] | undefined) => (typeof value === "string" && value !== "" ? value : undefined);
+
+export default function SuspensePage({ searchParams }: PageProps<"/payments/suspense">) {
   return (
     <>
       <PageHeader
@@ -21,13 +23,14 @@ export default function SuspensePage() {
         description="Payments that arrived without an account number we know. They stay here, with an age and an owner, until staff assign them to an account or reject them with a reason. Nothing is assigned by itself."
       />
       <Suspense fallback={<Skeleton className="h-96" />}>
-        <Items />
+        <Items searchParams={searchParams} />
       </Suspense>
     </>
   );
 }
 
-async function Items() {
+async function Items({ searchParams }: { searchParams: PageProps<"/payments/suspense">["searchParams"] }) {
+  const account = one((await searchParams).account);
   const d = await getSuspense();
   return (
     <div className="overflow-x-auto rounded-xl border bg-card">
@@ -75,7 +78,7 @@ async function Items() {
                 <TableCell>{d.owners[i.id] ?? <span className="text-muted-foreground">Nobody yet</span>}</TableCell>
                 <TableCell>
                   <div className="flex justify-end gap-2">
-                    {d.can.allocate && <AssignDialog paymentEventId={i.id} suggestions={i.candidates.map((c) => ({ number: c.number, customerName: c.customerName, basis: c.basis }))} />}
+                    {d.can.allocate && <AssignDialog paymentEventId={i.id} suggestions={i.candidates.map((c) => ({ number: c.number, customerName: c.customerName, basis: c.basis }))} accountNumber={account} />}
                     {d.can.reverse && <RejectDialog paymentEventId={i.id} />}
                   </div>
                 </TableCell>

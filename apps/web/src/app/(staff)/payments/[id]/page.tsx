@@ -15,7 +15,9 @@ import { AssignDialog, CancelReceiptDialog, RejectDialog, RetryPostingButton, Re
 
 export const metadata = { title: "Payment" };
 
-export default function PaymentRoute({ params }: PageProps<"/payments/[id]">) {
+const one = (value: string | string[] | undefined) => (typeof value === "string" && value !== "" ? value : undefined);
+
+export default function PaymentRoute({ params, searchParams }: PageProps<"/payments/[id]">) {
   return (
     <>
       <Button variant="ghost" className="-ml-2.5 mb-2" render={<Link href="/payments" />}>
@@ -23,14 +25,15 @@ export default function PaymentRoute({ params }: PageProps<"/payments/[id]">) {
         Payments
       </Button>
       <Suspense fallback={<Skeleton className="h-96" />}>
-        <Payment params={params} />
+        <Payment params={params} searchParams={searchParams} />
       </Suspense>
     </>
   );
 }
 
-async function Payment({ params }: { params: PageProps<"/payments/[id]">["params"] }) {
+async function Payment({ params, searchParams }: { params: PageProps<"/payments/[id]">["params"]; searchParams: PageProps<"/payments/[id]">["searchParams"] }) {
   const { id } = await params;
+  const account = one((await searchParams).account);
   const d = await getPaymentPage(id);
   const p = d.payment;
   const money = { amountMinor: p.amount, currency: p.currency };
@@ -76,7 +79,7 @@ async function Payment({ params }: { params: PageProps<"/payments/[id]">["params
             {d.receipt && <PdfLinks href={`/payments/${p.id}/pdf`} />}
             {d.can.allocate && actions.retryPosting && <RetryPostingButton paymentEventId={p.id} />}
             {d.can.allocate && actions.assign && (
-              <AssignDialog paymentEventId={p.id} suggestions={d.candidates.map((c) => ({ number: c.number, customerName: c.customerName, basis: c.basis }))} />
+              <AssignDialog paymentEventId={p.id} suggestions={d.candidates.map((c) => ({ number: c.number, customerName: c.customerName, basis: c.basis }))} accountNumber={account} />
             )}
             {d.can.receipt && actions.cancelReceipt && d.receipt && <CancelReceiptDialog paymentEventId={p.id} receiptNumber={d.receipt.number} />}
             {d.can.reverse && actions.assign && <RejectDialog paymentEventId={p.id} />}
