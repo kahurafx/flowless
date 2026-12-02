@@ -260,10 +260,12 @@ describe("survey as a work order", () => {
       kind: "connection_survey",
       title: "Survey Plot 12",
       assetId: a.id,
-      location: { latitude: -1.2, longitude: 36.9 },
+      areaId: env.areas.dma,
       assigneeId: tech.userId,
     });
     expect(job).toMatchObject({ kind: "connection_survey" });
+    // The area is required for a survey; a position is not.
+    await expect(env.admin.workOrders.create({ kind: "connection_survey", title: "No area", assetId: a.id, assigneeId: tech.userId })).rejects.toThrow(/area/);
     const asTech = env.as(tech);
     const done = await asTech.workOrders.transition({
       eventId: randomUUID(),
@@ -300,7 +302,7 @@ describe("survey as a work order", () => {
     const { application: a } = await enquiry();
     await setSurveyLevels([]);
     await env.clerk().accounts.applications.recordSurvey({ applicationId: a.id, feasibility: "feasible", findings: "By hand" });
-    const job = await env.admin.workOrders.create({ kind: "connection_survey", title: "Late job", assetId: a.id, location: { latitude: -1.2, longitude: 36.9 }, assigneeId: tech.userId });
+    const job = await env.admin.workOrders.create({ kind: "connection_survey", title: "Late job", assetId: a.id, areaId: env.areas.dma, assigneeId: tech.userId });
     await env.as(tech).workOrders.transition({
       eventId: randomUUID(),
       workOrderId: job.id,

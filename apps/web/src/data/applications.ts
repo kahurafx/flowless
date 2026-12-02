@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getCategories, getPlaceNames, orNull, requireAccounts, PAGE_SIZE } from "./accounts";
 import { listPeople, nameOf } from "./people";
 import { getApi, getSession } from "./session";
+import { surveyPrefill } from "@/lib/survey-prefill";
 
 type Api = Awaited<ReturnType<typeof getApi>>["api"];
 export type ApplicationRow = Awaited<ReturnType<Api["accounts"]["applications"]["list"]>>[number];
@@ -87,11 +88,5 @@ export async function getSurveyJobPrefill(applicationId: string) {
   const { api } = await getApi();
   const application = await orNull(api.accounts.applications.get({ id: applicationId }));
   if (!application) return null;
-  return {
-    title: `Connection survey: ${application.customerName ?? "new customer"}`,
-    description: application.notes ?? "",
-    lat: application.location ? String(application.location.lat) : "",
-    lng: application.location ? String(application.location.lng) : "",
-    locationNote: application.address,
-  };
+  return surveyPrefill(application);
 }

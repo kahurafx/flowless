@@ -152,7 +152,7 @@ export function NewJobForm({ kinds, people, assignAnyone, self, areas, crews, as
           />
         </div>
       )}
-      {(target === "location" || target === "asset") && (
+      {(target === "location" || target === "asset" || kind?.key === "connection_survey") && (
         <fieldset className="grid gap-2">
           <legend className="text-sm font-medium">Position{target === "location" ? "" : " (optional)"}</legend>
           <div className="grid grid-cols-[1fr_1fr_auto] gap-2">

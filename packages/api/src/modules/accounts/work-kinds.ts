@@ -40,7 +40,8 @@ export const ACCOUNTS_WORK_KINDS: readonly WorkKindDef[] = [
     key: "connection_survey",
     module: "accounts",
     label: "Connection survey",
-    target: "location",
+    // The area is required (the survey is for a place); a GPS position is optional when the job is raised.
+    target: "area",
     // Accounts' own approval (K-05) decides the survey; a job review on top is the organization's choice.
     review: "optional",
     tier: "full",

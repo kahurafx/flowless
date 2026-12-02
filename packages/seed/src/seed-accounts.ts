@@ -492,6 +492,7 @@ async function seedApplications(cx: AccountsSeedContext) {
         kind: "connection_survey",
         title: `Survey ${spec.address}`,
         assetId: id,
+        areaId: cx.areas.get(spec.area)!,
         location: { latitude: place.lat, longitude: place.lng },
         assigneeId: cx.technicianId,
       });
