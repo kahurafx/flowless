@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@flowless/shared-types";
 import { openDisputeAction } from "../actions";
+import { toast } from "sonner";
+import { readableMessage } from "@/lib/error-message";
 
 interface Doc {
   id: string;
@@ -42,7 +44,6 @@ export function NewDisputeForm({
   const [billId, setBillId] = useState("");
   const [period, setPeriod] = useState("");
   const [summary, setSummary] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const bill = documents.find((d) => d.id === billId);
 
@@ -55,7 +56,7 @@ export function NewDisputeForm({
         start(async () => {
           // A successful open redirects to the case; only a refusal comes back here.
           const result = await openDisputeAction({ id, accountId: account.id, billDocumentId: billId, period, summary, complaintId, disagreementId });
-          if (result?.error) setError(result.error);
+          if (result?.error) toast.error(readableMessage(result.error));
         });
       }}
     >
@@ -90,12 +91,7 @@ export function NewDisputeForm({
       <div className="grid gap-1.5">
         <Label htmlFor="summary">What the customer disputes</Label>
         <Textarea id="summary" value={summary} onChange={(e) => setSummary(e.target.value)} rows={4} maxLength={2000} required />
-      </div>
-      {error && (
-        <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      </div> 
       <div>
         <Button type="submit" disabled={pending || summary.trim().length === 0}>
           Open dispute

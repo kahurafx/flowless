@@ -11,12 +11,12 @@ import { Label } from "@/components/ui/label";
 import { formFromType, numberSample, updateFromForm, type InvoiceTypeForm, type InvoiceTypeView } from "@/lib/invoice-type-form";
 import { appliesToLabel, overdueActionLabel, termsKindLabel } from "@/lib/tariff-labels";
 import { updateInvoiceTypeAction } from "../../actions";
+import { readableMessage } from "@/lib/error-message";
 
 /** Numbering, days to pay, payment terms and the overdue policy of one invoice type (T-08, T-09). */
 export function SettingsForm({ type, nextNumber, currency, canManage }: { type: InvoiceTypeView & { id: string }; nextNumber: string; currency: string; canManage: boolean }) {
   const initial = formFromType(type, currency);
   const [form, setForm] = useState<InvoiceTypeForm>(initial);
-  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const set = <K extends keyof InvoiceTypeForm>(key: K, value: InvoiceTypeForm[K]) => setForm((f) => ({ ...f, [key]: value }));
   const checked = updateFromForm(form, type.appliesTo, currency);
@@ -31,10 +31,9 @@ export function SettingsForm({ type, nextNumber, currency, canManage }: { type: 
       aria-labelledby="invoice-settings"
       onSubmit={(e) => {
         e.preventDefault();
-        setError(null);
         startTransition(async () => {
           const result = await updateInvoiceTypeAction({ id: type.id, appliesTo: type.appliesTo, form });
-          if (result.error !== null) return setError(result.error);
+          if (result.error !== null) return void toast.error(readableMessage(result.error));
           toast.success("Invoice type saved");
         });
       }}
@@ -166,12 +165,7 @@ export function SettingsForm({ type, nextNumber, currency, canManage }: { type: 
             <li key={p}>{p}</li>
           ))}
         </ul>
-      )}
-      {error && (
-        <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      )} 
       {canManage && (
         <div className="flex gap-2">
           <Button type="submit" disabled={!changed || !checked.ok || pending}>

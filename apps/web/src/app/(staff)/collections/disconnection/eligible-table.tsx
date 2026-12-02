@@ -16,6 +16,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { EXCLUSION_REASON_LABELS, RAISE_STATUS_LABELS, type RaiseStatus } from "@/lib/collection-tasks-view";
 import { formatDay } from "@/lib/billing-view";
 import { raiseJobsAction, recordDisconnectionAction } from "./actions";
+import { toast } from "sonner";
+import { readableMessage } from "@/lib/error-message";
 
 export interface EligibleRow {
   taskId: string;
@@ -38,7 +40,6 @@ type Item = { taskId: string; status: RaiseStatus; workOrderId?: string | undefi
 export function EligibleTable({ rows, currency, locale, canManage, canRecord, workOrders }: { rows: EligibleRow[]; currency: string; locale: string; canManage: boolean; canRecord: boolean; workOrders: boolean }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [items, setItems] = useState<Item[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const label = (taskId: string) => {
     const r = rows.find((x) => x.taskId === taskId);
@@ -50,9 +51,8 @@ export function EligibleTable({ rows, currency, locale, canManage, canRecord, wo
 
   const raise = () =>
     start(async () => {
-      setError(null);
       const result = await raiseJobsAction({ taskIds: chosen });
-      if (result.error !== null) return setError(result.error);
+      if (result.error !== null) return void toast.error(readableMessage(result.error));
       setItems(result.data as Item[]);
       setChosen([]);
     });
@@ -68,12 +68,7 @@ export function EligibleTable({ rows, currency, locale, canManage, canRecord, wo
           <span className="text-xs text-muted-foreground">Up to 200 at a time. Each account is checked again first; one that now has a reason to stay connected is skipped and says why.</span>
         </div>
       )}
-      <div aria-live="polite">
-        {error && (
-          <p role="alert" className="mb-3 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-            {error}
-          </p>
-        )}
+      <div aria-live="polite"> 
         {items && (
           <section aria-labelledby="raise-result" className="mb-4 rounded-xl border bg-card p-3">
             <h3 id="raise-result" className="mb-2 text-sm font-medium">

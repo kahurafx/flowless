@@ -12,6 +12,7 @@ import { linesFromDrafts, linesToDrafts, type LineDraft, type LineView } from "@
 import { chargeTypeLabel } from "@/lib/tariff-labels";
 import { amountText } from "@/lib/money-input";
 import { setInvoiceLinesAction } from "../../actions";
+import { readableMessage } from "@/lib/error-message";
 
 interface CatalogItem {
   code: string;
@@ -26,7 +27,6 @@ interface CatalogItem {
 export function LinesEditor({ id, lines, catalog, currency, canManage }: { id: string; lines: readonly (LineView & { code: string })[]; catalog: readonly CatalogItem[]; currency: string; locale: string; canManage: boolean }) {
   const initial = linesToDrafts(lines, currency);
   const [drafts, setDrafts] = useState<LineDraft[]>(initial);
-  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const changed = JSON.stringify(drafts) !== JSON.stringify(initial);
   const checked = linesFromDrafts(drafts, currency);
@@ -121,21 +121,15 @@ export function LinesEditor({ id, lines, catalog, currency, canManage }: { id: s
             <li key={p}>{p}</li>
           ))}
         </ul>
-      )}
-      {error && (
-        <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      )} 
       {canManage && (
         <div className="flex gap-2">
           <Button
             disabled={!changed || !checked.ok || pending}
             onClick={() => {
-              setError(null);
               startTransition(async () => {
                 const result = await setInvoiceLinesAction({ id, lines: drafts });
-                if (result.error !== null) return setError(result.error);
+                if (result.error !== null) return void toast.error(readableMessage(result.error));
                 toast.success("Line template saved");
               });
             }}

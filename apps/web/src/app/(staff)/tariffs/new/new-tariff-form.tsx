@@ -16,6 +16,7 @@ import { previewEffectiveDate, type NextEffective } from "@/lib/effective-date";
 import { emptyDraft, parseDraft, type ContentDraft } from "@/lib/tariff-content";
 import { flatBasisLabel, tariffTypeHint, tariffTypeLabel } from "@/lib/tariff-labels";
 import { createTariffAction } from "../actions";
+import { readableMessage } from "@/lib/error-message";
 
 export function NewTariffForm({ next, currency, locale, simulation }: { next: NextEffective; currency: string; locale: string; simulation: SimulationOptions | null }) {
   const router = useRouter();
@@ -25,7 +26,6 @@ export function NewTariffForm({ next, currency, locale, simulation }: { next: Ne
   const [draft, setDraft] = useState<ContentDraft>(emptyDraft({ type: "increasing_block", flatBasis: "none" }));
   const [effectiveFrom, setEffectiveFrom] = useState("");
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const shape = { type, flatBasis: type === "flat_rate" ? flatBasis : ("none" as const) };
@@ -43,10 +43,9 @@ export function NewTariffForm({ next, currency, locale, simulation }: { next: Ne
       className="grid max-w-3xl gap-6"
       onSubmit={(e) => {
         e.preventDefault();
-        setError(null);
         startTransition(async () => {
           const result = await createTariffAction({ name, type, flatBasis, draft, effectiveFrom, note });
-          if (result.error !== null) return setError(result.error);
+          if (result.error !== null) return void toast.error(readableMessage(result.error));
           toast.success("Tariff created");
           router.push(`/tariffs/${result.data}`);
         });
@@ -84,12 +83,7 @@ export function NewTariffForm({ next, currency, locale, simulation }: { next: Ne
           <Input id="tariff-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Board resolution 14/2026" />
         </div>
       </section>
-
-      {error && (
-        <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
+ 
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={!canSave || pending}>
           {pending ? "Creating…" : "Create tariff"}

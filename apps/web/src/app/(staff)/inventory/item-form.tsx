@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { emptyItemForm, itemKindOptions, pricingBasisOptions, trackingOptions, type ItemForm } from "@/lib/inventory-view";
 import { createItemAction, updateItemAction } from "./actions";
 import type { Opt } from "./stock-dialogs";
+import { readableMessage } from "@/lib/error-message";
 
 /**
  * Create or edit an item (I-01, I-05). The code, kind, counting and unit are fixed once an item exists
@@ -20,7 +21,6 @@ import type { Opt } from "./stock-dialogs";
 export function ItemEditor({ mode, itemId, initial, owners, currency, canManage }: { mode: "create" | "edit"; itemId?: string; initial?: ItemForm; owners: Opt[]; currency: string; canManage: boolean }) {
   const router = useRouter();
   const [form, setForm] = useState<ItemForm>(initial ?? emptyItemForm);
-  const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const edit = mode === "edit";
   const set = (patch: Partial<ItemForm>) => setForm((f) => ({ ...f, ...patch }));
@@ -29,9 +29,8 @@ export function ItemEditor({ mode, itemId, initial, owners, currency, canManage 
 
   const save = () =>
     start(async () => {
-      setError(null);
       const result = edit ? await updateItemAction(itemId!, form) : await createItemAction(form);
-      if (result.error !== null) return void setError(result.error);
+      if (result.error !== null) return void toast.error(readableMessage(result.error));
       toast.success(edit ? "Item saved" : "Item created");
       if (!edit && result.data && "id" in result.data) router.push(`/inventory/items/${result.data.id}`);
       else router.refresh();
@@ -128,12 +127,7 @@ export function ItemEditor({ mode, itemId, initial, owners, currency, canManage 
           </>
         )}
       </fieldset>
-
-      {error && (
-        <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
+ 
       {canManage ? (
         <div className="flex gap-2">
           <Button type="submit" disabled={pending}>

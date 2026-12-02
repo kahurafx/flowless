@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { lateFeeDraft, lateFeeFromDraft, lateFeeReasonLabel, type LateFeeDraft } from "@/lib/invoice-type-form";
 import { lateFeeBaseLabel, lateFeeFrequencyLabel } from "@/lib/tariff-labels";
 import { setLateFeeRuleAction, simulateLateFeeAction } from "../../actions";
+import { readableMessage } from "@/lib/error-message";
 
 interface Simulated {
   amount: bigint;
@@ -25,7 +26,6 @@ interface Simulated {
 export function LateFeePanel({ id, rule, currency, locale, canManage }: { id: string; rule: LateFeeRule | null; currency: string; locale: string; canManage: boolean }) {
   const initial = lateFeeDraft(rule, currency);
   const [draft, setDraft] = useState<LateFeeDraft>(initial);
-  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const changed = JSON.stringify(draft) !== JSON.stringify(initial);
   const checked = lateFeeFromDraft(draft, currency);
@@ -95,21 +95,15 @@ export function LateFeePanel({ id, rule, currency, locale, canManage }: { id: st
             <li key={p}>{p}</li>
           ))}
         </ul>
-      )}
-      {error && (
-        <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      )} 
       {canManage && (
         <div className="flex gap-2">
           <Button
             disabled={!changed || !checked.ok || pending}
             onClick={() => {
-              setError(null);
               startTransition(async () => {
                 const result = await setLateFeeRuleAction({ id, draft });
-                if (result.error !== null) return setError(result.error);
+                if (result.error !== null) return void toast.error(readableMessage(result.error));
                 toast.success(draft.enabled ? "Late-fee rule saved" : "Late-fee rule removed");
               });
             }}

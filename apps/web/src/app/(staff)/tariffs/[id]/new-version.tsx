@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { previewEffectiveDate, type NextEffective } from "@/lib/effective-date";
 import { emptyDraft, parseDraft, type ContentDraft } from "@/lib/tariff-content";
 import { addVersionAction } from "../actions";
+import { readableMessage } from "@/lib/error-message";
 
 /** "New version" (T-01, T-03): starts from the content in force, dated by default at the next billing period start. */
 export function NewVersion({
@@ -42,7 +43,6 @@ export function NewVersion({
   const [draft, setDraft] = useState<ContentDraft>(seed ?? emptyDraft(shape));
   const [effectiveFrom, setEffectiveFrom] = useState("");
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   if (!open) {
@@ -52,7 +52,6 @@ export function NewVersion({
           variant="outline"
           onClick={() => {
             setDraft(seed ?? emptyDraft(shape));
-            setError(null);
             setOpen(true);
           }}
         >
@@ -71,10 +70,9 @@ export function NewVersion({
       aria-labelledby="new-version"
       onSubmit={(e) => {
         e.preventDefault();
-        setError(null);
         startTransition(async () => {
           const result = await addVersionAction({ tariffId, type, flatBasis, draft, effectiveFrom, note });
-          if (result.error !== null) return setError(result.error);
+          if (result.error !== null) return void toast.error(readableMessage(result.error));
           toast.success(`Version ${result.data.versionNo} added`);
           setOpen(false);
           setEffectiveFrom("");
@@ -93,12 +91,7 @@ export function NewVersion({
       <div className="grid gap-2">
         <Label htmlFor="version-note">Reason (optional)</Label>
         <Input id="version-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Board resolution 14/2026" />
-      </div>
-      {error && (
-        <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      </div> 
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={!check.ok || date.kind === "refused" || pending}>
           {pending ? "Saving…" : "Add version"}

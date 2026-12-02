@@ -4,6 +4,7 @@ import { CheckIcon, CopyIcon, KeyRoundIcon, PrinterIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { readableMessage } from "@/lib/error-message";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -28,7 +29,6 @@ export function IssueClaimDialog({ customerId, customerName, orgName, signInUrl,
   const [open, setOpen] = useState(false);
   const [unreachable, setUnreachable] = useState(false);
   const [issued, setIssued] = useState<Issued | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, start] = useTransition();
 
@@ -39,7 +39,7 @@ export function IssueClaimDialog({ customerId, customerName, orgName, signInUrl,
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? (setOpen(true), setError(null), setUnreachable(false), setIssued(null)) : close())}>
+    <Dialog open={open} onOpenChange={(next) => (next ? (setOpen(true), setUnreachable(false), setIssued(null)) : close())}>
       <DialogTrigger render={<Button />}>
         <KeyRoundIcon />
         Issue a claim code
@@ -102,10 +102,9 @@ export function IssueClaimDialog({ customerId, customerName, orgName, signInUrl,
               start(async () => {
                 const result = await issueClaimAction({ customerId, phoneUnreachable: unreachable });
                 if (result.error !== null) {
-                  setError(result.error);
+                  toast.error(readableMessage(result.error));
                   return;
                 }
-                setError(null);
                 setIssued({ code: result.data.code, expiresText: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(result.data.expiresAt)) });
               });
             }}
@@ -121,11 +120,6 @@ export function IssueClaimDialog({ customerId, customerName, orgName, signInUrl,
                 <span className="text-xs text-muted-foreground">A lost or changed SIM. Without this, a customer who has a usable phone number is refused, because they can already sign in with it.</span>
               </div>
             </div>
-            {error && (
-              <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-                {error}
-              </p>
-            )}
             <DialogFooter>
               <Button type="submit" disabled={pending}>
                 Issue code

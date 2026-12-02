@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import type { DuplicateGroup } from "@/data/data-quality";
 import { duplicateKeyText, duplicateMatchLabel } from "@/lib/data-quality-view";
 import { loadDuplicatesAction } from "./actions";
+import { toast } from "sonner";
+import { readableMessage } from "@/lib/error-message";
 
 type Cursor = { matchedOn: "national_id" | "registration_number" | "phone"; key: string };
 
@@ -14,7 +16,6 @@ type Cursor = { matchedOn: "national_id" | "registration_number" | "phone"; key:
 export function DuplicatesList({ initial, initialCursor }: { initial: DuplicateGroup[]; initialCursor: Cursor | null }) {
   const [groups, setGroups] = useState(initial);
   const [cursor, setCursor] = useState(initialCursor);
-  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   if (groups.length === 0) return <p className="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">No two customers share a phone number, national id or registration number.</p>;
@@ -48,12 +49,7 @@ export function DuplicatesList({ initial, initialCursor }: { initial: DuplicateG
             </ul>
           </li>
         ))}
-      </ul>
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      </ul> 
       {cursor && (
         <div className="mt-3 flex justify-end">
           <Button
@@ -61,9 +57,8 @@ export function DuplicatesList({ initial, initialCursor }: { initial: DuplicateG
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                setError(null);
                 const result = await loadDuplicatesAction(cursor);
-                if (result.error !== null) return setError(result.error);
+                if (result.error !== null) return void toast.error(readableMessage(result.error));
                 setGroups((current) => [...current, ...result.data.items]);
                 setCursor(result.data.nextCursor);
               })

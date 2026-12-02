@@ -8,12 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { FindingRow } from "@/data/data-quality";
 import { loadFindingsAction } from "./actions";
+import { toast } from "sonner";
+import { readableMessage } from "@/lib/error-message";
 
 /** The accounts one rule flags, in number order, each linking to its account; "Load more" fetches the next page with the cursor. */
 export function FindingsTable({ rule, initial, initialCursor }: { rule: DataQualityRuleKey; initial: FindingRow[]; initialCursor: string | null }) {
   const [rows, setRows] = useState(initial);
   const [cursor, setCursor] = useState(initialCursor);
-  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   return (
@@ -53,12 +54,7 @@ export function FindingsTable({ rule, initial, initialCursor }: { rule: DataQual
             ))}
           </TableBody>
         </Table>
-      </div>
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      </div> 
       <div className="mt-3 flex items-center justify-between text-sm text-muted-foreground">
         <span>
           Showing {rows.length.toLocaleString("en")} {rows.length === 1 ? "account" : "accounts"}
@@ -70,9 +66,8 @@ export function FindingsTable({ rule, initial, initialCursor }: { rule: DataQual
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                setError(null);
                 const result = await loadFindingsAction(rule, cursor);
-                if (result.error !== null) return setError(result.error);
+                if (result.error !== null) return void toast.error(readableMessage(result.error));
                 setRows((current) => [...current, ...result.data.items.filter((i) => !current.some((c) => c.accountId === i.accountId))]);
                 setCursor(result.data.nextCursor);
               })
