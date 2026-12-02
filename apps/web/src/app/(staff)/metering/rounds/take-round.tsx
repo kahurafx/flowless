@@ -23,6 +23,10 @@ export function TakeRoundDialog({ routes }: { routes: { id: string; name: string
       description="Fixes which service points are read and billed for a route and cycle date. The billing cycle for the same route and date uses this same snapshot."
       submitLabel="Take snapshot"
       success="Snapshot taken"
+      onReset={() => {
+        setRouteId("");
+        setCycleDate("");
+      }}
       canSubmit={routeId !== "" && cycleDate !== ""}
       onSubmit={async () => {
         const result = await takeSnapshotAction({ routeId, cycleDate });

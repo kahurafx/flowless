@@ -5,6 +5,7 @@ import { ListOrderedIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { readableMessage } from "@/lib/error-message";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -142,22 +143,21 @@ function TreeSection<T extends { id: string; code: string; name: string; archive
 }
 
 function useSubmit(close: () => void) {
-  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const submit = (save: () => Promise<{ error: string | null }>) =>
     startTransition(async () => {
       const result = await save();
-      setError(result.error);
-      if (!result.error) close();
+      if (result.error) return void toast.error(readableMessage(result.error));
+      close();
     });
-  return { error, pending, submit, reset: () => setError(null) };
+  return { pending, submit };
 }
 
 function AddAreaDialog({ areas }: { areas: Area[] }) {
   const [open, setOpen] = useState(false);
   const [level, setLevel] = useState<AreaLevel>(areas.length ? "zone" : "scheme");
   const [parentId, setParentId] = useState(NONE);
-  const { error, pending, submit, reset } = useSubmit(() => setOpen(false));
+  const { pending, submit } = useSubmit(() => setOpen(false));
   const parents = areas.filter((a) => areaParentProblem(level, a.level) === null).sort(byCode);
 
   return (
@@ -165,7 +165,8 @@ function AddAreaDialog({ areas }: { areas: Area[] }) {
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        reset();
+        setLevel(areas.length ? "zone" : "scheme");
+        setParentId(NONE);
       }}
     >
       <Button size="sm" onClick={() => setOpen(true)}>
@@ -236,11 +237,6 @@ function AddAreaDialog({ areas }: { areas: Area[] }) {
             </div>
           )}
           <CodeAndName codePlaceholder={level === "dma" ? "DMA-04" : "KW"} />
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
           <DialogFooter>
             <Button type="submit" disabled={pending || (level !== "scheme" && parentId === NONE)}>
               Add {areaLevelLabel[level].toLowerCase()}
@@ -256,14 +252,15 @@ function AddRouteDialog({ areas, routes }: { areas: Area[]; routes: Route[] }) {
   const [open, setOpen] = useState(false);
   const [parentId, setParentId] = useState(NONE);
   const [areaId, setAreaId] = useState(NONE);
-  const { error, pending, submit, reset } = useSubmit(() => setOpen(false));
+  const { pending, submit } = useSubmit(() => setOpen(false));
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        reset();
+        setParentId(NONE);
+        setAreaId(NONE);
       }}
     >
       <Button size="sm" onClick={() => setOpen(true)}>
@@ -305,11 +302,6 @@ function AddRouteDialog({ areas, routes }: { areas: Area[]; routes: Route[] }) {
             options={[...areas].sort(byCode).map((a) => ({ value: a.id, label: `${a.name} · ${areaLevelLabel[a.level]}` }))}
           />
           <CodeAndName codePlaceholder="R-07" />
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
           <DialogFooter>
             <Button type="submit" disabled={pending}>
               Add route

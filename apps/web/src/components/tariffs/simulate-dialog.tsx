@@ -3,6 +3,8 @@
 import type { FlatBasis, TariffType } from "@flowless/shared-types";
 import { FlaskConicalIcon } from "lucide-react";
 import { useState, useTransition } from "react";
+import { readableMessage } from "@/lib/error-message";
+import { toast } from "sonner";
 import { FieldSelect } from "@/components/field-select";
 import { MoneyText } from "@/components/money-text";
 import { Badge } from "@/components/ui/badge";
@@ -31,7 +33,6 @@ export function SimulateDialog({ type, flatBasis, draft, currency, options }: { 
   const [categoryId, setCategoryId] = useState("");
   const [accountNumbers, setAccountNumbers] = useState("");
   const [spans, setSpans] = useState("3");
-  const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [pending, start] = useTransition();
   const check = type === "flat_rate" ? null : parseDraft(draft, { type, flatBasis: "none" }, currency);
@@ -39,17 +40,28 @@ export function SimulateDialog({ type, flatBasis, draft, currency, options }: { 
 
   const run = () =>
     start(async () => {
-      setError(null);
       const result = await simulateTariffAction({ type, flatBasis, draft, routeId, categoryId, accountNumbers, spans: Number.parseInt(spans, 10) || 3 });
       if (result.error !== null) {
         setOutcome(null);
-        return setError(result.error);
+        return void toast.error(readableMessage(result.error));
       }
       setOutcome(result.data);
     });
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) {
+          setRouteId("");
+          setCategoryId("");
+          setAccountNumbers("");
+          setSpans("3");
+          setOutcome(null);
+        }
+      }}
+    >
       <DialogTrigger render={<Button type="button" variant="outline" disabled={type === "flat_rate"} title={type === "flat_rate" ? "A flat-rate tariff does not price consumption" : undefined} />}>
         <FlaskConicalIcon />
         Simulate on real bills
@@ -88,11 +100,6 @@ export function SimulateDialog({ type, flatBasis, draft, currency, options }: { 
               {pending ? "Pricing…" : "Run simulation"}
             </Button>
           </div>
-          {error && (
-            <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-              {error}
-            </p>
-          )}
           {outcome && (
             <div className="grid gap-3 text-sm" aria-live="polite">
               <div className="flex flex-wrap items-center gap-2">

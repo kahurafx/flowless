@@ -1,8 +1,10 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { readableMessage } from "@/lib/error-message";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 /** What a server action answers: an error to show, or nothing. */
@@ -10,8 +12,10 @@ export type Outcome = { error: string | null };
 
 /**
  * A button that opens a small form in a dialog and runs one action. The dialog stays open
- * with the message when the action is refused, closes when it works. `onOpen` runs on
- * each opening (for example to read the device position).
+ * and a toast carries the message when the action is refused; it closes when it works.
+ * `onOpen` runs on each opening (for example to read the device position). Whenever the
+ * dialog closes, or the page changes underneath it, the form content is mounted afresh so no
+ * field keeps what was typed before; `onReset` lets a caller clear the state it holds itself.
  */
 export function ActionDialog({
   label,
@@ -25,6 +29,7 @@ export function ActionDialog({
   canSubmit = true,
   onOpen,
   onClose,
+  onReset,
   children,
   className,
   controlled,
@@ -41,6 +46,8 @@ export function ActionDialog({
   onOpen?: () => void;
   /** Runs when the dialog closes, whether the action worked or it was dismissed (for example to refresh what a kept-open dialog held back). */
   onClose?: () => void;
+  /** Runs when the dialog closes or the route changes: clear state the caller holds. */
+  onReset?: () => void;
   children?: React.ReactNode;
   className?: string;
   /** Open it from elsewhere (a click on the map) instead of from its own button. */
@@ -50,18 +57,32 @@ export function ActionDialog({
   const open = controlled ? controlled.open : ownOpen;
   const setOpen = controlled ? controlled.onOpenChange : setOwnOpen;
   const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  // Bumped on each close or route change: the content below remounts, dropping its own state.
+  const [generation, setGeneration] = useState(0);
+  const pathname = usePathname();
+
+  const reset = () => {
+    setGeneration((g) => g + 1);
+    onReset?.();
+  };
+  const [seenPath, setSeenPath] = useState(pathname);
+  if (seenPath !== pathname) {
+    setSeenPath(pathname);
+    reset();
+    setOwnOpen(false);
+  }
 
   const submit = () =>
     startTransition(async () => {
       const result = await onSubmit();
       if (result.error) {
-        setError(result.error);
+        toast.error(readableMessage(result.error));
         return;
       }
       toast.success(success);
       setOpen(false);
       onClose?.();
+      reset();
     });
 
   return (
@@ -69,10 +90,10 @@ export function ActionDialog({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) onClose?.();
-        if (next) {
-          setError(null);
-          onOpen?.();
+        if (next) onOpen?.();
+        else {
+          onClose?.();
+          reset();
         }
       }}
     >
@@ -94,12 +115,9 @@ export function ActionDialog({
             submit();
           }}
         >
-          {children}
-          {error && (
-            <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-              {error}
-            </p>
-          )}
+          <div key={generation} className="grid gap-4">
+            {children}
+          </div>
           <DialogFooter>
             <Button type="submit" variant={variant === "destructive" ? "destructive" : "default"} disabled={pending || !canSubmit}>
               {submitLabel}
