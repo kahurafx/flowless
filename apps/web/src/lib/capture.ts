@@ -1,6 +1,6 @@
 /* A work kind's completion data as the web form holds it (text per field) and as the API takes it (W-03). */
 
-import { jobDialProblem, type JobMeter } from "@flowless/shared-types";
+import { JOB_DIAL_PHOTO_KINDS, jobDialProblem, type JobMeter } from "@flowless/shared-types";
 import { parseDial } from "./metering-view";
 
 export interface CaptureField {
@@ -89,11 +89,11 @@ export function captureValue(schema: CaptureSchema, value: Record<string, string
 /**
  * M-04: a job that records a dial needs a photo of it on the job while the reading photo rule is on. The job's photo is the
  * evidence of the readings made from it. Form validation only: the server does not refuse the job (it raises an exception for a
- * reading without a photo). `photoRule` is false for a member who does not hold the rule. A kind whose own evidence already
- * asks for photos is not asked twice.
+ * reading without a photo). Only the kinds whose dial becomes a reading (`JOB_DIAL_PHOTO_KINDS`): a reconnection's dial is not.
+ * `photoRule` is false for a member who does not hold the rule. A kind whose own evidence already asks for photos is not asked twice.
  */
-export function dialPhotoProblem(v: { schema: CaptureSchema | null; value: Record<string, string>; photoRule: boolean; evidencePhotos: number; photosOnJob: number }): string | null {
-  if (!v.schema || !v.photoRule || v.evidencePhotos >= 1 || v.photosOnJob >= 1) return null;
+export function dialPhotoProblem(v: { kindKey: string | undefined; schema: CaptureSchema | null; value: Record<string, string>; photoRule: boolean; evidencePhotos: number; photosOnJob: number }): string | null {
+  if (!v.schema || !v.kindKey || !JOB_DIAL_PHOTO_KINDS.includes(v.kindKey) || !v.photoRule || v.evidencePhotos >= 1 || v.photosOnJob >= 1) return null;
   const entered = captureFields(v.schema).some(([key, field]) => isWholeNumber(field) && (v.value[key] ?? "").trim() !== "");
   if (!entered) return null;
   return "Add a photo of the dial first, under Photos on this page. This organization needs a photo as the evidence of a meter reading.";

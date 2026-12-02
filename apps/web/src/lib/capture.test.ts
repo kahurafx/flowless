@@ -60,12 +60,18 @@ describe("completion data (W-03)", () => {
 });
 
 describe("a dial on a job needs a photo while the rule is on (M-04)", () => {
-  const on = { schema: BULK, value: { dial: "01482" }, photoRule: true, evidencePhotos: 0, photosOnJob: 0 };
+  const on = { kindKey: "bulk_reading", schema: BULK, value: { dial: "01482" }, photoRule: true, evidencePhotos: 0, photosOnJob: 0 };
   it("says to add one when a dial is entered and the job has none", () => {
     expect(dialPhotoProblem(on)).toContain("photo of the dial");
   });
   it("is satisfied by a photo already on the job", () => {
     expect(dialPhotoProblem({ ...on, photosOnJob: 1 })).toBeNull();
+  });
+  it("asks only for the kinds whose dial becomes a reading", () => {
+    for (const kindKey of ["meter_installation", "meter_change", "disconnection"]) expect(dialPhotoProblem({ ...on, kindKey, evidencePhotos: 0 })).not.toBeNull();
+    expect(dialPhotoProblem({ ...on, kindKey: "reconnection" })).toBeNull();
+    expect(dialPhotoProblem({ ...on, kindKey: "dispute_inspection" })).toBeNull();
+    expect(dialPhotoProblem({ ...on, kindKey: undefined })).toBeNull();
   });
   it("asks for nothing without a dial, with the rule off or unknown to the member, or for a kind with no capture", () => {
     expect(dialPhotoProblem({ ...on, value: { dial: " " } })).toBeNull();

@@ -43,9 +43,14 @@ describe("the reading photo rule on the phone (M-04)", () => {
 });
 
 describe("job photos when a job records a dial (M-04)", () => {
-  const on = { evidencePhotos: 0, photoRule: true, seesRule: true, dialEntered: true };
+  const on = { kindKey: "bulk_reading", evidencePhotos: 0, photoRule: true, seesRule: true, dialEntered: true };
   it("asks for one photo of the dial while the rule is on", () => {
     expect(jobPhotosRequired(on)).toEqual({ count: 1, forDial: true });
+  });
+  it("asks only for the kinds whose dial becomes a reading, not a reconnection", () => {
+    expect(jobPhotosRequired({ ...on, kindKey: "disconnection" }).count).toBe(1);
+    expect(jobPhotosRequired({ ...on, kindKey: "reconnection" }).count).toBe(0);
+    expect(jobPhotosRequired({ ...on, kindKey: undefined }).count).toBe(0);
   });
   it("asks for nothing without a dial, with the rule off, or for a member who does not hold the rule", () => {
     expect(jobPhotosRequired({ ...on, dialEntered: false }).count).toBe(0);

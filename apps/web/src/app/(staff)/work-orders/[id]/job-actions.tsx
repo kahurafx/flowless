@@ -121,7 +121,7 @@ function Finish({ page, schema }: { page: JobPage; schema: CaptureSchema | null 
   const missingPhotos = Math.max(0, needPhotos - job.photoCount);
   const submitting = route === "submit";
   const captured = schema && asksForCapture(kind, outcome) ? schema : null;
-  const dialNeedsPhoto = dialPhotoProblem({ schema: captured, value: capture, photoRule, evidencePhotos: needPhotos, photosOnJob: job.photoCount }) !== null;
+  const dialNeedsPhoto = dialPhotoProblem({ kindKey: kind?.key, schema: captured, value: capture, photoRule, evidencePhotos: needPhotos, photosOnJob: job.photoCount }) !== null;
 
   return (
     <ActionDialog
@@ -139,7 +139,7 @@ function Finish({ page, schema }: { page: JobPage; schema: CaptureSchema | null 
       }}
       canSubmit={!needGps || position !== null || status === "denied"}
       onSubmit={async () => {
-        const problem = captured ? (captureProblem(captured, capture, meter) ?? dialPhotoProblem({ schema: captured, value: capture, photoRule, evidencePhotos: needPhotos, photosOnJob: job.photoCount })) : null;
+        const problem = captured ? (captureProblem(captured, capture, meter) ?? dialPhotoProblem({ kindKey: kind?.key, schema: captured, value: capture, photoRule, evidencePhotos: needPhotos, photosOnJob: job.photoCount })) : null;
         if (problem) return { error: problem };
         return settled(
           await transitionJob({

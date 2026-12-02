@@ -177,7 +177,7 @@ function MissingPhotoItem({ exceptionId, canResolve, done }: { exceptionId: stri
   if (offer === "ask") {
     return (
       <Warning title="A missing-photo item is open for this reading">
-        <p>Closing it takes the exceptions:resolve permission (by default owners, admins, managers, supervisors, accountants and clerks have it). Ask one of them to close it from the exception queue.</p>
+        <p>Closing it takes the exceptions:resolve permission. Ask someone whose role has it to close it from the exception queue.</p>
       </Warning>
     );
   }

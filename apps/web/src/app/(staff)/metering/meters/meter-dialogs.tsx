@@ -170,7 +170,7 @@ export function InstallDialog({ meterId, dialDigits, timeZone, photoRequired, ca
           const result = await installMeterAction({ id, meterId, dialDigits, servicePointId: pointId, installedAt: iso(when, timeZone), initial: withReading ? { ...boundary(initial), ...photo.ids() } : null }).catch(() => null);
           if (!result) return { error: NO_ANSWER };
           if (result.error !== null) return { error: result.error };
-          held = { [photo.key]: result.data.initial?.photoFileId ?? null };
+          held = { [photo.key]: result.data.initial };
         }
         return change.finish(held);
       }}
@@ -240,7 +240,7 @@ export function RemoveDialog({ meterId, dialDigits, timeZone, photoRequired, can
           const result = await removeMeterAction({ id, meterId, dialDigits, removedAt: iso(when, timeZone), to, reason, final: withReading ? { ...boundary(final), ...photo.ids() } : null }).catch(() => null);
           if (!result) return { error: NO_ANSWER };
           if (result.error !== null) return { error: result.error };
-          held = { [photo.key]: result.data.final?.photoFileId ?? null };
+          held = { [photo.key]: result.data.final };
         }
         return change.finish(held);
       }}
@@ -308,7 +308,7 @@ export function ReplaceDialog({ meterId, dialDigits, timeZone, photoRequired, ca
           const result = await replaceMeterAction({ id, oldMeterId: meterId, oldDigits: dialDigits, newMeterId: next.id, newDigits: next.dialDigits, replacedAt: iso(when, timeZone), reason, final: { ...boundary(final), ...finalPhoto.ids() }, initial: { ...boundary(initial), ...initialPhoto.ids() } }).catch(() => null);
           if (!result) return { error: NO_ANSWER };
           if (result.error !== null) return { error: result.error };
-          held = { [finalPhoto.key]: result.data.final?.photoFileId ?? null, [initialPhoto.key]: result.data.initial?.photoFileId ?? null };
+          held = { [finalPhoto.key]: result.data.final, [initialPhoto.key]: result.data.initial };
         }
         return change.finish(held);
       }}

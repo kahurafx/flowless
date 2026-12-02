@@ -1,3 +1,5 @@
+import { JOB_DIAL_PHOTO_KINDS } from "@flowless/shared-types";
+
 /**
  * The organization's reading photo rule (`metering.photos`, M-04) as the phone applies it: the forms require the
  * photo; the server never refuses a reading without one (it raises an exception), so visits already queued still
@@ -38,12 +40,13 @@ export function meterChangePhotoIssue(v: { photoRequired: boolean; finalPhotos: 
 
 /**
  * The job photos a finished job needs when it records a dial (M-04). The photo of a job is the evidence of the readings made
- * from it, so with the rule on a dial needs at least one. A kind whose own evidence rule already asks for photos is not asked
+ * from it, so with the rule on a dial needs at least one. Only for the kinds whose dial becomes a reading (`JOB_DIAL_PHOTO_KINDS`):
+ * a reconnection's dial found is not one. A kind whose own evidence rule already asks for photos is not asked
  * twice: the larger of the two counts. Only members who capture readings (they hold the rule) are asked; the server never
  * refuses a job for this, the form does.
  */
-export function jobPhotosRequired(v: { evidencePhotos: number; photoRule: boolean; seesRule: boolean; dialEntered: boolean }): { count: number; forDial: boolean } {
-  const forDial = v.seesRule && v.photoRule && v.dialEntered;
+export function jobPhotosRequired(v: { kindKey: string | undefined; evidencePhotos: number; photoRule: boolean; seesRule: boolean; dialEntered: boolean }): { count: number; forDial: boolean } {
+  const forDial = v.seesRule && v.photoRule && v.dialEntered && v.kindKey !== undefined && JOB_DIAL_PHOTO_KINDS.includes(v.kindKey);
   return { count: Math.max(v.evidencePhotos, forDial ? 1 : 0), forDial: forDial && v.evidencePhotos < 1 };
 }
 

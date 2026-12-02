@@ -33,8 +33,9 @@ export function useBoundaryPhoto(key: string, label: string) {
 }
 export type BoundaryPhoto = ReturnType<typeof useBoundaryPhoto>;
 
-/** What the server holds for each boundary reading after the change: the photo id it names, if any. */
-export type HeldPhotos = Record<string, string | null>;
+/** What the server holds for each boundary reading after the change: its reading id and the photo id it names, if any. */
+export type HeldPhotos = Record<string, { readingId: string; photoFileId: string | null } | null>;
+const holds = (held: HeldPhotos, p: { key: string; fileId: string }) => held[p.key]?.photoFileId === p.fileId;
 
 /**
  * Uploads the chosen photos of a saved meter change, those not sent yet. A photo cannot be attached to a reading the server
@@ -45,12 +46,13 @@ export async function sendBoundaryPhotos(photos: readonly BoundaryPhoto[], held:
   const problems: string[] = [];
   for (const p of photos) {
     if (!p.file || done.includes(p.key)) continue;
-    if (held[p.key] !== p.fileId) {
+    const mine = held[p.key];
+    if (!mine || !holds(held, p)) {
       problems.push(`The ${p.label} was already saved without a photo, so this one cannot be attached to it. It is in the exception queue if a photo is required.`);
       continue;
     }
     // Replacing an earlier announcement removes it, which only an approver may do.
-    const result = await sendReadingPhoto(p.file, { fileId: p.fileId, readingId: p.readingId }, canApprove);
+    const result = await sendReadingPhoto(p.file, { fileId: p.fileId, readingId: mine.readingId }, canApprove);
     if (result.ok) done.push(p.key);
     else problems.push(`The photo of the ${p.label} was not uploaded. ${result.message}`);
   }
@@ -59,7 +61,7 @@ export async function sendBoundaryPhotos(photos: readonly BoundaryPhoto[], held:
 }
 
 /** True when a chosen photo can still be uploaded: not sent, and the server's reading names it. */
-export const photoPending = (p: BoundaryPhoto, held: HeldPhotos, sent: readonly string[]) => p.file !== null && !sent.includes(p.key) && held[p.key] === p.fileId;
+export const photoPending = (p: BoundaryPhoto, held: HeldPhotos, sent: readonly string[]) => p.file !== null && !sent.includes(p.key) && holds(held, p);
 
 export function BoundaryPhotoField({ photo, required, saved }: { photo: BoundaryPhoto; required: boolean; saved: HeldPhotos | null }) {
   const id = `${photo.key}-photo`;
@@ -86,7 +88,7 @@ export function useMeterChangePhotos(photos: readonly BoundaryPhoto[], canApprov
   const [saved, setSaved] = useState<HeldPhotos | null>(null);
   const [sent, setSent] = useState<string[]>([]);
   const changed = useRef(false);
-  const lost = saved !== null && photos.some((p) => p.file !== null && !sent.includes(p.key) && saved[p.key] !== p.fileId);
+  const lost = saved !== null && photos.some((p) => p.file !== null && !sent.includes(p.key) && !holds(saved, p));
   return {
     saved,
     sent,
@@ -101,7 +103,7 @@ export function useMeterChangePhotos(photos: readonly BoundaryPhoto[], canApprov
       if (changed.current) router.refresh();
     },
     /** A photo field is shown until its photo is sent, and not for a reading the server already holds without one. */
-    shows: (p: BoundaryPhoto) => !sent.includes(p.key) && (saved === null || saved[p.key] === p.fileId),
+    shows: (p: BoundaryPhoto) => !sent.includes(p.key) && (saved === null || holds(saved, p)),
     canUpload: saved !== null && photos.some((p) => photoPending(p, saved, sent)),
     /** Records what the saved change holds, then sends the photos. Returns the dialog's outcome. */
     finish: async (held: HeldPhotos) => {

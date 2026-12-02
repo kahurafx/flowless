@@ -59,7 +59,7 @@ export default function FinishWorkOrder() {
   // M-04: a job that records a dial needs a photo of it while the reading photo rule is on (the form asks, the server does not
   // refuse). Only a member who captures readings holds the rule; the phone's last value is used offline, "required" if never read.
   const dialEntered = mode === "complete" && fields.some((f) => f.type === "dial" && (capture[f.key] ?? "").trim() !== "");
-  const wanted = jobPhotosRequired({ evidencePhotos: info?.evidence.photos ?? 0, photoRule: photoRequired, seesRule: abilities.readings, dialEntered });
+  const wanted = jobPhotosRequired({ kindKey: order.kind, evidencePhotos: info?.evidence.photos ?? 0, photoRule: photoRequired, seesRule: abilities.readings, dialEntered });
   // Evidence is judged by the server on the photos it has, so the job's own count comes off what is asked for.
   const needPhotos = mode === "complete" ? photosStillNeeded({ photos: wanted.count }, order.photoCount, 0) : 0;
   const missingPhotos = mode === "complete" ? photosStillNeeded({ photos: wanted.count }, order.photoCount, photoCount) : 0;

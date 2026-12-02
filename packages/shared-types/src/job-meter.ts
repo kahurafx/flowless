@@ -35,3 +35,11 @@ export function jobDialProblem(meter: JobMeter, text: string): string | null {
   if (!/^\d+$/.test(dial) || Number(dial) < 10 ** meter.dialDigits) return null;
   return `The dial of meter ${meter.serial} has ${meter.dialDigits} digits, so it cannot show ${dial}.`;
 }
+
+/**
+ * The job kinds whose dial becomes a meter reading with the job's uploaded photo as its evidence (M-04): a meter installation
+ * (initial reading), meter change (final and initial; one photo covers both, a second is taken for the new meter), bulk reading
+ * and disconnection (final reading). A reconnection's dial found is compared in Billing and is not a reading, so the photo rule
+ * does not apply to it.
+ */
+export const JOB_DIAL_PHOTO_KINDS: readonly string[] = ["meter_installation", "meter_change", "bulk_reading", "disconnection"];
