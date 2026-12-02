@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksForCapture, captureProblem, captureValue, type CaptureSchema } from "./capture";
+import { asksForCapture, captureProblem, captureValue, dialPhotoProblem, type CaptureSchema } from "./capture";
 
 // What `workOrders.kinds` returns for `bulk_reading` (packages/api/src/modules/work-orders/kinds.ts).
 const BULK: CaptureSchema = {
@@ -56,5 +56,25 @@ describe("completion data (W-03)", () => {
     expect(asksForCapture({ captureOnlyWhenDone: true }, "no_fault")).toBe(false);
     expect(asksForCapture({ captureOnlyWhenDone: false }, "partial")).toBe(true);
     expect(asksForCapture(null, "partial")).toBe(true);
+  });
+});
+
+describe("a dial on a job needs a photo while the rule is on (M-04)", () => {
+  const on = { schema: BULK, value: { dial: "01482" }, photoRule: true, evidencePhotos: 0, photosOnJob: 0 };
+  it("says to add one when a dial is entered and the job has none", () => {
+    expect(dialPhotoProblem(on)).toContain("photo of the dial");
+  });
+  it("is satisfied by a photo already on the job", () => {
+    expect(dialPhotoProblem({ ...on, photosOnJob: 1 })).toBeNull();
+  });
+  it("asks for nothing without a dial, with the rule off or unknown to the member, or for a kind with no capture", () => {
+    expect(dialPhotoProblem({ ...on, value: { dial: " " } })).toBeNull();
+    expect(dialPhotoProblem({ ...on, photoRule: false })).toBeNull();
+    expect(dialPhotoProblem({ ...on, schema: null })).toBeNull();
+    expect(dialPhotoProblem({ ...on, schema: { properties: { summary: { type: "string" } } }, value: { summary: "ok" } })).toBeNull();
+  });
+  it("does not ask twice where the kind's evidence already asks for photos", () => {
+    expect(dialPhotoProblem({ ...on, evidencePhotos: 2, photosOnJob: 1 })).toBeNull();
+    expect(dialPhotoProblem({ ...on, evidencePhotos: 1, photosOnJob: 1 })).toBeNull();
   });
 });

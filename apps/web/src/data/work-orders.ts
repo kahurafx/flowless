@@ -141,6 +141,8 @@ export interface JobPage {
   kind: JobKind | null;
   /** The meter a reading job's dial belongs to, for the finish form; null when unknown or not to be seen (M-12). */
   meter: JobMeter | null;
+  /** The reading photo rule (`metering.photos`) applies to this member: Metering is licensed, they hold `readings:capture`, and it is on (M-04). Without the permission the rule is not known and nothing is required. */
+  photoRule: boolean;
   history: (JobEvent & { actor: string | null })[];
   comments: (JobComment & { author: string })[];
   files: JobFile[];
@@ -207,10 +209,12 @@ export async function getJob(id: string): Promise<JobPage> {
           { servicePointId: found.assetId, raisedAt: found.createdAt },
         ).catch(() => null)
       : null;
+  const photoRule = act && session.organization.entitlements.includes("metering") && holds(session, "readings:capture") ? await api.metering.readings.photoRule().then((r) => r.required, () => false) : false;
   return {
     job: toRow(found),
     kind,
     meter,
+    photoRule,
     history: history.map((e) => ({ ...e, actor: n.person(e.actorUserId) })),
     comments: comments.map((c) => ({ ...c, author: n.person(c.authorUserId) ?? "A colleague" })),
     files,

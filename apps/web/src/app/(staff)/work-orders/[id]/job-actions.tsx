@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { JobPage } from "@/data/work-orders";
-import { asksForCapture, captureProblem, captureValue, type CaptureSchema } from "@/lib/capture";
+import { asksForCapture, captureProblem, captureValue, dialPhotoProblem, type CaptureSchema } from "@/lib/capture";
 import { instantFromWallTime, wallTimeIn } from "@/lib/dates";
 import { formatPosition } from "@/lib/position-format";
 import { usePosition } from "@/lib/use-position";
@@ -109,7 +109,7 @@ function Hold({ page }: { page: JobPage }) {
 }
 
 function Finish({ page, schema }: { page: JobPage; schema: CaptureSchema | null }) {
-  const { job, kind, meter } = page;
+  const { job, kind, meter, photoRule } = page;
   const review = job.review;
   const [route, setRoute] = useState<"complete" | "submit">(review === "required" ? "submit" : "complete");
   const [outcome, setOutcome] = useState<WorkOrderOutcome>("done");
@@ -121,6 +121,7 @@ function Finish({ page, schema }: { page: JobPage; schema: CaptureSchema | null 
   const missingPhotos = Math.max(0, needPhotos - job.photoCount);
   const submitting = route === "submit";
   const captured = schema && asksForCapture(kind, outcome) ? schema : null;
+  const dialNeedsPhoto = dialPhotoProblem({ schema: captured, value: capture, photoRule, evidencePhotos: needPhotos, photosOnJob: job.photoCount }) !== null;
 
   return (
     <ActionDialog
@@ -138,7 +139,7 @@ function Finish({ page, schema }: { page: JobPage; schema: CaptureSchema | null 
       }}
       canSubmit={!needGps || position !== null || status === "denied"}
       onSubmit={async () => {
-        const problem = captured ? captureProblem(captured, capture, meter) : null;
+        const problem = captured ? (captureProblem(captured, capture, meter) ?? dialPhotoProblem({ schema: captured, value: capture, photoRule, evidencePhotos: needPhotos, photosOnJob: job.photoCount })) : null;
         if (problem) return { error: problem };
         return settled(
           await transitionJob({
@@ -183,6 +184,11 @@ function Finish({ page, schema }: { page: JobPage; schema: CaptureSchema | null 
         <Label htmlFor="finish-note">Note (optional)</Label>
         <Textarea id="finish-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={2000} />
       </div>
+      {dialNeedsPhoto && (
+        <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+          A dial needs a photo of it: add one under Photos on this page before you finish.
+        </p>
+      )}
       {(needPhotos > 0 || needGps) && (
         <ul className="grid gap-1 rounded-lg bg-muted p-3 text-sm" aria-label="Evidence this kind needs">
           {needPhotos > 0 && (

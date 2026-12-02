@@ -85,3 +85,16 @@ export function captureValue(schema: CaptureSchema, value: Record<string, string
     }),
   );
 }
+
+/**
+ * M-04: a job that records a dial needs a photo of it on the job while the reading photo rule is on. The job's photo is the
+ * evidence of the readings made from it. Form validation only: the server does not refuse the job (it raises an exception for a
+ * reading without a photo). `photoRule` is false for a member who does not hold the rule. A kind whose own evidence already
+ * asks for photos is not asked twice.
+ */
+export function dialPhotoProblem(v: { schema: CaptureSchema | null; value: Record<string, string>; photoRule: boolean; evidencePhotos: number; photosOnJob: number }): string | null {
+  if (!v.schema || !v.photoRule || v.evidencePhotos >= 1 || v.photosOnJob >= 1) return null;
+  const entered = captureFields(v.schema).some(([key, field]) => isWholeNumber(field) && (v.value[key] ?? "").trim() !== "");
+  if (!entered) return null;
+  return "Add a photo of the dial first, under Photos on this page. This organization needs a photo as the evidence of a meter reading.";
+}
