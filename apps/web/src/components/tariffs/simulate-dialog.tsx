@@ -16,6 +16,7 @@ import { asMoney } from "@/lib/billing-view";
 import { deltaDirection, percentChange, selectionProblem } from "@/lib/simulation-view";
 import { parseDraft, type ContentDraft } from "@/lib/tariff-content";
 import { simulateTariffAction } from "@/app/(staff)/tariffs/actions";
+import { ACCOUNT_UNAVAILABLE } from "@/lib/account-label";
 
 type Outcome = Extract<Awaited<ReturnType<typeof simulateTariffAction>>, { error: null }>["data"];
 
@@ -122,7 +123,7 @@ export function SimulateDialog({ type, flatBasis, draft, currency, options }: { 
                   <ul className="grid gap-1">
                     {outcome.topMovers.map((m) => (
                       <li key={m.accountId} className="flex flex-wrap items-center gap-x-3">
-                        <span className="font-medium">{outcome.labels[m.accountId]?.number ?? m.accountId.slice(0, 8)}</span>
+                        <span className="font-medium">{outcome.labels[m.accountId]?.number ?? ACCOUNT_UNAVAILABLE}</span>
                         <span className="text-muted-foreground">
                           {money(m.current)} to {money(m.draft)}
                         </span>

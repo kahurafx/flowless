@@ -9,6 +9,7 @@ import { listRevenueCases } from "@/data/revenue-cases";
 import { CASE_DECISION_LABELS, CASE_KINDS, CASE_KIND_LABELS } from "@/lib/case-view";
 import { formatWhen } from "@/lib/dates";
 import { OpenCaseDialog } from "./open-case";
+import { ACCOUNT_UNAVAILABLE } from "@/lib/account-label";
 
 export const metadata = { title: "Revenue cases" };
 
@@ -68,7 +69,7 @@ async function Cases({ searchParams }: { searchParams: PageProps<"/billing/cases
                       </Link>
                     </TableCell>
                     <TableCell>{CASE_KIND_LABELS[c.kind]}</TableCell>
-                    <TableCell>{l ? l.number : c.accountId.slice(0, 8)}</TableCell>
+                    <TableCell>{l ? <Link href={`/accounts/${encodeURIComponent(l.number)}`} className="text-primary hover:underline">{l.number} · {l.customerName}</Link> : ACCOUNT_UNAVAILABLE}</TableCell>
                     <TableCell>{c.status === "open" ? <Badge variant="warning">Open</Badge> : <Badge variant="outline">{c.decision ? CASE_DECISION_LABELS[c.decision] : "Resolved"}</Badge>}</TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{formatWhen(c.openedAt, data.locale, data.timeZone)}</TableCell>
                   </TableRow>

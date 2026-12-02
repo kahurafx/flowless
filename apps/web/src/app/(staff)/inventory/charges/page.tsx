@@ -11,6 +11,7 @@ import { getChargesPage } from "@/data/inventory";
 import { formatWhen } from "@/lib/dates";
 import { CHARGE_REASON_LABELS, PRICING_BASIS_LABELS, canRetryCharge, showQuantity } from "@/lib/inventory-view";
 import { RetryChargeButton } from "../inventory-buttons";
+import { ACCOUNT_UNAVAILABLE } from "@/lib/account-label";
 
 export const metadata = { title: "Material charges" };
 
@@ -95,7 +96,7 @@ async function Charges({ searchParams }: { searchParams: PageProps<"/inventory/c
                         {r.account}
                       </Link>
                     ) : r.accountId ? (
-                      <span className="font-mono text-xs">{r.accountId.slice(0, 8)}</span>
+                      <span className="text-muted-foreground">{ACCOUNT_UNAVAILABLE}</span>
                     ) : (
                       <span className="text-muted-foreground">-</span>
                     )}

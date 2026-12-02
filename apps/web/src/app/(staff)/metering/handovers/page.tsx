@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { listHandovers } from "@/data/metering";
 import { getSession } from "@/data/session";
 import { LinkClosingDialog } from "./link-closing";
+import { ACCOUNT_UNAVAILABLE } from "@/lib/account-label";
 
 export const metadata = { title: "Reading handovers" };
 
@@ -28,7 +29,7 @@ async function Handovers({ searchParams }: { searchParams: PageProps<"/metering/
   const [data, session] = await Promise.all([listHandovers({ pending: one(params.pending) }), getSession()]);
   const account = (id: string) => {
     const l = data.labels[id];
-    return l ? <Link href={`/accounts/${encodeURIComponent(l.number)}`} className="text-primary hover:underline">{l.number}</Link> : id.slice(0, 8);
+    return l ? <Link href={`/accounts/${encodeURIComponent(l.number)}`} className="text-primary hover:underline">{l.number}</Link> : ACCOUNT_UNAVAILABLE;
   };
   return (
     <>

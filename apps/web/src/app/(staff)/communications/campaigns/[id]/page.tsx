@@ -11,6 +11,7 @@ import { getCampaignPage } from "@/data/communications";
 import { formatWhen } from "@/lib/dates";
 import { CAMPAIGN_KIND_LABELS, unreachedLabel } from "@/lib/communications-view";
 import { CancelCampaignButton, RunCampaignButton } from "../campaign-dialogs";
+import { ACCOUNT_UNAVAILABLE } from "@/lib/account-label";
 
 export const metadata = { title: "Campaign" };
 
@@ -123,7 +124,7 @@ async function Campaign({ params, searchParams }: { params: PageProps<"/communic
                           {u.accountNumber}
                         </Link>
                       ) : (
-                        <span className="font-mono text-xs text-muted-foreground">{u.accountId.slice(0, 8)}</span>
+                        <span className="text-muted-foreground">{ACCOUNT_UNAVAILABLE}</span>
                       )}
                     </TableCell>
                     <TableCell>{u.customerName ?? ""}</TableCell>

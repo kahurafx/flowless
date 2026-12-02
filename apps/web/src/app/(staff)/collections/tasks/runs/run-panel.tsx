@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { STAGE_ACTION_LABELS } from "@/lib/collection-tasks-view";
 import { evaluateRunAction, previewRunAction } from "../actions";
+import { ACCOUNT_UNAVAILABLE } from "@/lib/account-label";
 
 type Outcome = Extract<Awaited<ReturnType<typeof previewRunAction>>, { error: null }>["data"];
 
@@ -146,7 +147,7 @@ export function RunPanel({ canRun, today, currency, locale }: { canRun: boolean;
                   <TableBody>
                     {result.data.hits.map((h) => (
                       <TableRow key={`${h.accountId}-${h.stageKey}`}>
-                        <TableCell className="text-sm">{result.data.labels[h.accountId] ?? <span className="font-mono text-xs">{h.accountId.slice(0, 8)}</span>}</TableCell>
+                        <TableCell className="text-sm">{result.data.labels[h.accountId] ?? <span className="text-muted-foreground">{ACCOUNT_UNAVAILABLE}</span>}</TableCell>
                         <TableCell>{h.stageName}</TableCell>
                         <TableCell>{STAGE_ACTION_LABELS[h.action]}</TableCell>
                         <TableCell className="text-right">

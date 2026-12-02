@@ -14,6 +14,7 @@ import { formatWhen } from "@/lib/dates";
 import { CYCLE_OUTCOMES, CYCLE_STATES, CYCLE_STATE_LABELS, FREQUENCY_LABELS, OUTCOME_LABELS, TRIGGER_LABELS, eligibilitySourceLabel, percentOf, periodLabel } from "@/lib/cycle-view";
 import { CycleControls } from "./cycle-controls";
 import { CycleReview, type ReviewRow } from "./cycle-review";
+import { ACCOUNT_UNAVAILABLE } from "@/lib/account-label";
 
 export const metadata = { title: "Billing cycle" };
 
@@ -69,7 +70,7 @@ async function Cycle({ params, searchParams }: { params: PageProps<"/billing/cyc
             canApprove={p.canApprove}
             rows={p.queue.pending.map<ReviewRow>((r) => ({
               accountId: r.accountId,
-              label: p.labels[r.accountId] ? `${p.labels[r.accountId]!.number} · ${p.labels[r.accountId]!.customerName}` : r.accountId.slice(0, 8),
+              label: p.labels[r.accountId] ? `${p.labels[r.accountId]!.number} · ${p.labels[r.accountId]!.customerName}` : ACCOUNT_UNAVAILABLE,
               number: p.labels[r.accountId]?.number ?? null,
               bucket: r.bucket,
               amount: r.amount,
@@ -140,7 +141,7 @@ function Progress({ page: { progress, labels } }: { page: CyclePage }) {
           <ul className="grid gap-1.5 text-sm">
             {progress.failures.map((f) => (
               <li key={f.accountId} className="flex flex-wrap gap-x-2">
-                <span className="font-medium">{labels[f.accountId]?.number ?? f.accountId.slice(0, 8)}</span>
+                <span className="font-medium">{labels[f.accountId] ? `${labels[f.accountId]!.number} · ${labels[f.accountId]!.customerName}` : ACCOUNT_UNAVAILABLE}</span>
                 <span className="text-muted-foreground">{f.reason ?? "No reason recorded"}</span>
                 {f.exceptionId && (
                   <Link href="/exceptions" className="text-primary hover:underline">
@@ -173,7 +174,7 @@ function Completeness({ page: { cycle, labels } }: { page: CyclePage }) {
         <ul className="mt-3 grid gap-1 text-sm">
           {c.examples.map((e) => (
             <li key={e.accountId}>
-              <span className="font-medium">{labels[e.accountId] ? `${labels[e.accountId]!.number} · ${labels[e.accountId]!.customerName}` : e.accountId.slice(0, 8)}</span> <span className="text-muted-foreground">{e.problem}</span>
+              <span className="font-medium">{labels[e.accountId] ? `${labels[e.accountId]!.number} · ${labels[e.accountId]!.customerName}` : ACCOUNT_UNAVAILABLE}</span> <span className="text-muted-foreground">{e.problem}</span>
             </li>
           ))}
         </ul>
@@ -217,7 +218,7 @@ function AccountsTable({ page: p, cycleId }: { page: CyclePage; cycleId: string 
                 const l = p.labels[r.accountId];
                 return (
                   <TableRow key={r.accountId}>
-                    <TableCell>{l ? <Link href={`/accounts/${encodeURIComponent(l.number)}`} className="text-primary hover:underline">{l.number} · {l.customerName}</Link> : r.accountId.slice(0, 8)}</TableCell>
+                    <TableCell>{l ? <Link href={`/accounts/${encodeURIComponent(l.number)}`} className="text-primary hover:underline">{l.number} · {l.customerName}</Link> : ACCOUNT_UNAVAILABLE}</TableCell>
                     <TableCell>{r.expected ? "Yes" : <span className="text-muted-foreground">No: {r.snapshotReason.replace(/_/g, " ")}</span>}</TableCell>
                     <TableCell>
                       {r.outcome ? <Badge variant={r.outcome === "exception" ? "destructive" : r.outcome === "excluded" ? "outline" : "success"}>{OUTCOME_LABELS[r.outcome]}</Badge> : r.expected ? <span className="text-muted-foreground">None yet</span> : "-"}

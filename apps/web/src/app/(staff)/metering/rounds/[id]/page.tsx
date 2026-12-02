@@ -10,6 +10,7 @@ import { getRound } from "@/data/metering";
 import { formatWhen } from "@/lib/dates";
 import { ELIGIBILITY_LABELS, TASK_STATE_LABELS } from "@/lib/metering-view";
 import { DISPOSITION_LABELS, OUTCOME_FIELD_LABELS } from "@/lib/policy-settings";
+import { ACCOUNT_UNAVAILABLE } from "@/lib/account-label";
 
 export const metadata = { title: "Reading round" };
 
@@ -57,7 +58,7 @@ async function Round({ params }: { params: PageProps<"/metering/rounds/[id]">["p
               const task = p.tasks[r.servicePointId];
               return (
                 <TableRow key={r.servicePointId}>
-                  <TableCell>{l ? <Link href={`/accounts/${encodeURIComponent(l.number)}`} className="text-primary hover:underline">{l.number} · {l.customerName}</Link> : r.accountId.slice(0, 8)}</TableCell>
+                  <TableCell>{l ? <Link href={`/accounts/${encodeURIComponent(l.number)}`} className="text-primary hover:underline">{l.number} · {l.customerName}</Link> : ACCOUNT_UNAVAILABLE}</TableCell>
                   <TableCell>{r.meterId ? (p.meters[r.meterId] ?? r.meterId.slice(0, 8)) : <span className="text-muted-foreground">None</span>}</TableCell>
                   <TableCell>{r.eligible ? <Badge variant="success">{ELIGIBILITY_LABELS.eligible}</Badge> : <Badge variant="outline">{ELIGIBILITY_LABELS[r.reason]}</Badge>}</TableCell>
                   <TableCell>{task ? <Badge variant={task.state === "read" ? "success" : task.state === "missed" ? "warning" : "secondary"}>{TASK_STATE_LABELS[task.state]}</Badge> : "-"}</TableCell>
