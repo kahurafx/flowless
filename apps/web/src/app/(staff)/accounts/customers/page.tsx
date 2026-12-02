@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listCustomers } from "@/data/customers";
 import { displayPhone } from "@/lib/account-forms";
+import { SEARCH_BY_OPTIONS, searchByFrom } from "@/lib/search-by";
 import { customerTypeLabel } from "@/lib/account-labels";
 
 export const metadata = { title: "Customers" };
@@ -27,7 +28,7 @@ async function Customers({ searchParams }: { searchParams: PageProps<"/accounts/
   const params = await searchParams;
   const text = (v: string | string[] | undefined) => (typeof v === "string" && v !== "" ? v : undefined);
   const type = CUSTOMER_TYPES.find((t) => t === text(params.type)) as CustomerType | undefined;
-  const data = await listCustomers({ q: text(params.q), type, after: text(params.after) });
+  const data = await listCustomers({ q: text(params.q), by: searchByFrom(params.by), type, after: text(params.after) });
   return (
     <>
       <PageHeader
@@ -42,7 +43,7 @@ async function Customers({ searchParams }: { searchParams: PageProps<"/accounts/
           )
         }
       />
-      <ListFilters search={{ placeholder: "Search name, phone, email or id number" }} filters={[{ param: "type", label: "All types", options: CUSTOMER_TYPES.map((t) => ({ value: t, label: customerTypeLabel[t] })) }]} />
+      <ListFilters search={{ placeholder: "Search name, phone, email, ID or account number", by: SEARCH_BY_OPTIONS }} filters={[{ param: "type", label: "All types", options: CUSTOMER_TYPES.map((t) => ({ value: t, label: customerTypeLabel[t] })) }]} />
       <div className="overflow-x-auto rounded-xl border bg-card">
         <Table>
           <TableHeader>

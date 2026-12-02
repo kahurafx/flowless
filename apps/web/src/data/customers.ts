@@ -1,4 +1,5 @@
 import type { CustomerType } from "@flowless/shared-types";
+import type { SearchBy } from "@/lib/search-by";
 import { notFound } from "next/navigation";
 import { getCategories, getPlaceNames, orNull, requireAccounts, PAGE_SIZE } from "./accounts";
 import { getApi } from "./session";
@@ -11,14 +12,14 @@ export type CustomerContact = Awaited<ReturnType<Api["accounts"]["customers"]["g
  * Customers (C-01): a name, phone, email or id-number search, or the name-ordered list with
  * keyset paging. A scope-limited member sees the customers of the accounts they can see.
  */
-export async function listCustomers(params: { q?: string | undefined; type?: CustomerType | undefined; after?: string | undefined } = {}) {
+export async function listCustomers(params: { q?: string | undefined; by?: SearchBy | undefined; type?: CustomerType | undefined; after?: string | undefined } = {}) {
   const session = await requireAccounts();
   const { api } = await getApi();
   const q = params.q?.trim();
   let rows: CustomerRow[];
   let nextCursor: string | null = null;
   if (q) {
-    rows = (await api.accounts.customers.search({ q, limit: 100 })).filter((c) => !params.type || c.type === params.type);
+    rows = (await api.accounts.customers.search({ q, ...(params.by ? { by: params.by } : {}), limit: 100 })).filter((c) => !params.type || c.type === params.type);
   } else {
     const page = await api.accounts.customers.list({
       ...(params.type ? { type: params.type } : {}),

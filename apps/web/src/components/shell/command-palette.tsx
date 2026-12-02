@@ -49,7 +49,7 @@ export function CommandPalette({
   // Accounts are found by the server as you type (number, name or phone), not preloaded.
   useEffect(() => {
     const q = query.trim();
-    if (!canSearch || q.length < 2) return;
+    if (!canSearch || q.length < 1) return;
     let current = true;
     const timer = setTimeout(async () => {
       const result = await searchAccountsAction(q);

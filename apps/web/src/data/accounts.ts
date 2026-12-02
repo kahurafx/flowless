@@ -1,4 +1,5 @@
 import type { CommercialStatus, ServiceState } from "@flowless/shared-types";
+import type { SearchBy } from "@/lib/search-by";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
@@ -58,6 +59,7 @@ export const getPlaceNames = cache(async () => {
 
 export interface AccountListParams {
   q?: string | undefined;
+  by?: SearchBy | undefined;
   commercialStatus?: CommercialStatus | undefined;
   serviceStatus?: ServiceState | undefined;
   areaId?: string | undefined;
@@ -83,7 +85,7 @@ export async function listAccounts(params: AccountListParams = {}) {
   let rows: AccountRow[];
   let nextCursor: string | null = null;
   if (q) {
-    rows = (await api.accounts.search({ q, limit: 100 })).filter(
+    rows = (await api.accounts.search({ q, ...(params.by ? { by: params.by } : {}), limit: 100 })).filter(
       (a) =>
         (!params.commercialStatus || a.commercialStatus === params.commercialStatus) &&
         (!params.serviceStatus || a.serviceStatus === params.serviceStatus),

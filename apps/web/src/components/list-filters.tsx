@@ -35,7 +35,13 @@ export function withParams(current: URLSearchParams, changes: Record<string, str
  * shared and the back button works) and the server page reads it; typing waits a moment so
  * each keystroke is not a request.
  */
-export function ListFilters({ search, filters = [] }: { search?: { param?: string; placeholder: string }; filters?: readonly ListFilter[] }) {
+export function ListFilters({
+  search,
+  filters = [],
+}: {
+  search?: { param?: string; placeholder: string; /** A "search by" select next to the box; its choice is the `by` URL parameter. */ by?: readonly { value: string; label: string }[] };
+  filters?: readonly ListFilter[];
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -58,10 +64,13 @@ export function ListFilters({ search, filters = [] }: { search?: { param?: strin
     clearTimeout(timer.current);
     timer.current = setTimeout(() => go({ [searchParam]: value.trim() || null }), 300);
   };
-  const filtered = urlValue !== "" || filters.some((f) => params.get(f.param));
+  const filtered = urlValue !== "" || filters.some((f) => params.get(f.param)) || (search?.by !== undefined && Boolean(params.get("by")));
 
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2">
+      {search?.by && (
+        <FieldSelect value={params.get("by") ?? ""} onChange={(v) => go({ by: v || null })} options={search.by} placeholder="Search by" none="Search by: all" className="w-auto min-w-36" />
+      )}
       {search && (
         <div className="relative min-w-56 flex-1 sm:max-w-sm">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -80,7 +89,7 @@ export function ListFilters({ search, filters = [] }: { search?: { param?: strin
         />
       ))}
       {filtered && (
-        <Button variant="ghost" onClick={() => go(Object.fromEntries([searchParam, ...filters.map((f) => f.param)].map((p) => [p, null])))}>
+        <Button variant="ghost" onClick={() => go(Object.fromEntries([searchParam, "by", ...filters.map((f) => f.param)].map((p) => [p, null])))}>
           <XIcon />
           Clear
         </Button>

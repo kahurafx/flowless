@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listAccounts } from "@/data/accounts";
+import { SEARCH_BY_OPTIONS, searchByFrom } from "@/lib/search-by";
 import { commercialStatusLabel, serviceStateLabel } from "@/lib/account-labels";
 import { AccountsTable } from "./accounts-table";
 
@@ -30,6 +31,7 @@ async function Accounts({ searchParams }: { searchParams: PageProps<"/accounts">
   const params = await searchParams;
   const data = await listAccounts({
     q: one(params.q),
+    by: searchByFrom(params.by),
     commercialStatus: oneOf<CommercialStatus>(params.status, COMMERCIAL_STATUSES),
     serviceStatus: oneOf<ServiceState>(params.service, SERVICE_STATES),
     areaId: one(params.area),
@@ -40,7 +42,7 @@ async function Accounts({ searchParams }: { searchParams: PageProps<"/accounts">
     <>
       <PageHeader
         title="Accounts"
-        description="Billing relationships: find one by number, customer name or phone, and see where it stands on both status axes."
+        description="Billing relationships: find one by number, customer name, phone or ID number, and see where it stands on both status axes."
         actions={
           data.canCreate && (
             <Button render={<Link href="/accounts/new" />}>
@@ -51,7 +53,7 @@ async function Accounts({ searchParams }: { searchParams: PageProps<"/accounts">
         }
       />
       <ListFilters
-        search={{ placeholder: "Search number, customer or phone" }}
+        search={{ placeholder: "Search number, customer, phone or ID", by: SEARCH_BY_OPTIONS }}
         filters={[
           { param: "status", label: "All statuses", options: COMMERCIAL_STATUSES.map((s) => ({ value: s, label: commercialStatusLabel[s] })) },
           { param: "service", label: "Any service", options: SERVICE_STATES.map((s) => ({ value: s, label: serviceStateLabel[s] })) },
