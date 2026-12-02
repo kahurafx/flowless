@@ -1,7 +1,7 @@
 import { account, customer, customerContact, servicePoint } from "@flowless/db/schema/accounts";
 import { COMMERCIAL_STATUSES, SERVICE_STATES, parsePhone } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { procedureEnv } from "../../kernel/action-env";
 import { descendantsOf } from "../../kernel/scope";
@@ -11,6 +11,7 @@ import { openAccount } from "./open-account";
 import type { AccountsProcedures } from "./procedures";
 import { previewNextNumber } from "./account-numbers";
 import { callingCodeFor, contactsOf, usablePhone } from "./contact-values";
+import { searchInput } from "./search-input";
 import { findAccount, presentAccount, presentAccounts, toAccountDto, toServicePointDto } from "./service";
 import { numberingSetting } from "./settings";
 
@@ -116,12 +117,19 @@ export function accountProcedureSet(p: AccountsProcedures) {
       }),
 
     /** By account number (prefix), customer name, or phone in any spelling. */
-    search: p.read.input(z.object({ q: z.string().trim().min(1).max(100), limit: z.number().int().min(1).max(100).default(25) })).query(async ({ ctx, input }) => {
+    search: p.read.input(searchInput).query(async ({ ctx, input }) => {
       const q = input.q;
+      const by = input.by;
       const upper = q.toUpperCase();
-      const conditions = [sql`${account.number} like ${`${likeEscape(upper)}%`}`, ilike(customer.name, `%${likeEscape(q)}%`)];
+      const conditions: SQL[] = [];
+      if (!by || by === "account") conditions.push(sql`${account.number} like ${`${likeEscape(upper)}%`}`);
+      if (!by || by === "name") conditions.push(ilike(customer.name, `%${likeEscape(q)}%`));
+      const idLike = q.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+      if ((!by || by === "id") && idLike) {
+        conditions.push(sql`${customer.nationalId} like ${`${likeEscape(idLike)}%`}`, sql`${customer.registrationNumber} like ${`${likeEscape(idLike)}%`}`);
+      }
       const digits = q.replace(/\D/g, "").replace(/^0+/, "");
-      if (digits.length >= 4 && /^[\d\s\-+().]+$/.test(q)) {
+      if ((!by || by === "phone") && digits.length >= (by === "phone" ? 1 : 4) && /^[\d\s\-+().]+$/.test(q)) {
         const parsed = parsePhone(q, await callingCodeFor(ctx.tx));
         conditions.push(
           inArray(
@@ -138,6 +146,7 @@ export function accountProcedureSet(p: AccountsProcedures) {
           ),
         );
       }
+      if (conditions.length === 0) return [];
       const rows = await ctx.tx
         .select({ account })
         .from(account)

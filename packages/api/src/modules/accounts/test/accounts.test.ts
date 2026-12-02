@@ -173,6 +173,21 @@ describe("accounts (C-02, C-03)", () => {
     expect((await env.clerk().accounts.customers.get({ id: customer.id })).accounts.map((x) => x.id)).toEqual([a.id]);
   });
 
+  it("scopes a search to one field and finds by id number", async () => {
+    const customer = await env.person(env.clerk(), "Scoped Selina", { nationalId: "55667788", contacts: [{ channel: "phone", value: "0733 444 555" }] });
+    const a = await env.clerk().accounts.create({ customerId: customer.id });
+    const ids = async (q: string, by: "account" | "name" | "phone" | "id") => (await env.clerk().accounts.search({ q, by })).map((x) => x.id);
+    expect(await ids(a.number, "account")).toEqual([a.id]);
+    expect(await ids(a.number, "name")).toEqual([]);
+    expect(await ids("selina", "account")).toEqual([]);
+    expect(await ids("selina", "name")).toEqual([a.id]);
+    expect(await ids("0733 444 555", "phone")).toEqual([a.id]);
+    expect(await ids("0733 444 555", "id")).toEqual([]);
+    expect(await ids("5566", "id")).toEqual([a.id]);
+    expect(await ids("5", "id")).toContain(a.id);
+    expect(await ids("%", "id")).toEqual([]);
+  });
+
   it("lists in number order with a cursor and filters by customer and status", async () => {
     const all = await env.clerk().accounts.list({ limit: 200 });
     expect(all.map((a) => a.number)).toEqual([...all.map((a) => a.number)].sort());

@@ -1,7 +1,7 @@
 import { account, customer, customerContact } from "@flowless/db/schema/accounts";
 import { CONTACT_CHANNELS, CONTACT_KINDS, CUSTOMER_TYPES, parsePhone } from "@flowless/shared-types";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { procedureEnv, type UserActionEnv } from "../../kernel/action-env";
 import { router } from "../../trpc";
@@ -13,6 +13,7 @@ import { likeEscape, tidy } from "../../kernel/text";
 import { callingCodeFor, contactFields, contactsOf, toContactDto } from "./contact-values";
 import { addContact, insertContact, removeContact, updateContact } from "./contacts";
 import { findDuplicates } from "./duplicates";
+import { searchInput } from "./search-input";
 import { findCustomer, presentAccounts, presentCustomers, toCustomerDto, type CustomerDto } from "./service";
 
 const Name = z.string().trim().min(1).max(200);
@@ -201,16 +202,21 @@ export function customersRouter(p: AccountsProcedures) {
       }),
 
     /** By name, phone (any spelling), email, national id or registration number. */
-    search: p.read.input(z.object({ q: z.string().trim().min(1).max(100), limit: z.number().int().min(1).max(100).default(25) })).query(async ({ ctx, input }) => {
+    search: p.read.input(searchInput).query(async ({ ctx, input }) => {
       const q = input.q;
+      const by = input.by;
       const idLike = normalizeIdNumber(q);
       const digits = q.replace(/\D/g, "").replace(/^0+/, "");
-      const conditions = [ilike(customer.name, `%${likeEscape(q)}%`)];
-      if (idLike && idLike.length >= 3) {
+      const conditions: SQL[] = [];
+      if (!by || by === "name") conditions.push(ilike(customer.name, `%${likeEscape(q)}%`));
+      if ((!by || by === "id") && idLike) {
         conditions.push(sql`${customer.nationalId} like ${`${likeEscape(idLike)}%`}`, sql`${customer.registrationNumber} like ${`${likeEscape(idLike)}%`}`);
       }
+      if (!by || by === "account") {
+        conditions.push(inArray(customer.id, ctx.tx.select({ id: account.customerId }).from(account).where(sql`${account.number} like ${`${likeEscape(q.toUpperCase())}%`}`)));
+      }
       const contactMatches = [];
-      if (digits.length >= 4 && /^[\d\s\-+().]+$/.test(q)) {
+      if ((!by || by === "phone") && digits.length >= (by === "phone" ? 1 : 4) && /^[\d\s\-+().]+$/.test(q)) {
         const parsed = parsePhone(q, await callingCodeFor(ctx.tx));
         contactMatches.push(
           and(
@@ -219,7 +225,7 @@ export function customersRouter(p: AccountsProcedures) {
           ),
         );
       }
-      if (q.includes("@")) contactMatches.push(and(eq(customerContact.channel, "email"), ilike(customerContact.normalized, `${likeEscape(q)}%`)));
+      if (!by && q.includes("@")) contactMatches.push(and(eq(customerContact.channel, "email"), ilike(customerContact.normalized, `${likeEscape(q)}%`)));
       if (contactMatches.length) {
         conditions.push(
           inArray(
@@ -231,6 +237,7 @@ export function customersRouter(p: AccountsProcedures) {
           ),
         );
       }
+      if (conditions.length === 0) return [];
       const rows = await ctx.tx
         .select()
         .from(customer)

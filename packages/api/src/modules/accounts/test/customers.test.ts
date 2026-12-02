@@ -157,6 +157,16 @@ describe("customers and contacts (C-01)", () => {
     expect(await found("PVT-77")).toEqual(["Zebra Hotel Ltd"]);
     expect(await found("zawadi@find")).toEqual(["Zawadi Searchable"]);
     expect(await found("%")).toEqual([]);
+    expect(await found("9")).toContain("Zawadi Searchable");
+    const byId = async (q: string, by: "account" | "name" | "phone" | "id") => names(await env.clerk().accounts.customers.search({ q, by }));
+    expect(await byId("99", "id")).toEqual(["Zawadi Searchable"]);
+    expect(await byId("99887766", "name")).toEqual([]);
+    expect(await byId("zawadi", "phone")).toEqual([]);
+    expect(await byId("799123", "phone")).toEqual(["Zawadi Searchable"]);
+    const acct = await env.clerk().accounts.create({ customerId: p.id });
+    expect(await byId(acct.number, "account")).toEqual(["Zawadi Searchable"]);
+    expect(await found(acct.number)).toEqual(["Zawadi Searchable"]);
+    expect(await byId(acct.number, "name")).toEqual([]);
     expect(o.id).not.toBe(p.id);
   });
 });
