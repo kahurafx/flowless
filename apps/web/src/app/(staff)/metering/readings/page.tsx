@@ -9,9 +9,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listReadings } from "@/data/metering";
 import { formatWhen } from "@/lib/dates";
-import { SOURCE_LABELS, flagMarks, reviewActions, unitsText } from "@/lib/metering-view";
+import { SOURCE_LABELS, flagMarks, reviewActions, unitsText, withoutReadingParam } from "@/lib/metering-view";
 import { RecordReadingDialog, ReviewButtons, VoidButton } from "./reading-dialogs";
-import { ReadingReviewDialog } from "./review-dialog";
+import { LinkedReadingReview, ReadingReviewDialog } from "./review-dialog";
 import { ReadingStatusMarks } from "./status-marks";
 
 export const metadata = { title: "Readings" };
@@ -29,9 +29,13 @@ const one = (value: string | string[] | undefined) => (typeof value === "string"
 
 async function Readings({ searchParams }: { searchParams: PageProps<"/metering/readings">["searchParams"] }) {
   const params = await searchParams;
-  const data = await listReadings({ review: one(params.review), status: one(params.status), meterId: one(params.meter), before: one(params.after) });
+  const data = await listReadings({ review: one(params.review), status: one(params.status), meterId: one(params.meter), before: one(params.after), reading: one(params.reading) });
   const when = (d: Date) => formatWhen(d, data.locale, data.timeZone);
-  const next = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (typeof v === "string" ? [[k, v] as [string, string]] : [])));
+  const next = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (typeof v === "string" && k !== "reading" ? [[k, v] as [string, string]] : [])));
+  const closeHref = withoutReadingParam(new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (typeof v === "string" ? [[k, v] as [string, string]] : []))).toString());
+  const viewer = { userId: data.userId, canApprove: data.canApprove, canCapture: data.canCapture, canResolve: data.canResolve };
+  const linked = data.linked?.state === "found" ? data.linked.row : null;
+  const linkedAccount = linked?.accountId ? data.labels[linked.accountId] : undefined;
   if (data.next) next.set("after", data.next);
   return (
     <>
@@ -40,6 +44,28 @@ async function Readings({ searchParams }: { searchParams: PageProps<"/metering/r
         description="Every reading with the units since the previous one. A reading the checks doubt is flagged and kept out of automatic billing until a reviewer approves or voids it. Readings are never edited: a correction is a new reading."
         actions={data.canCapture && <RecordReadingDialog timeZone={data.timeZone} photoRequired={data.photoRequired} canApprove={data.canApprove} />}
       />
+      {data.linked?.state === "missing" && (
+        <p role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+          That reading was not found, or it is outside the areas you can see.
+          <Link href={closeHref} className="text-primary hover:underline">
+            Dismiss
+          </Link>
+        </p>
+      )}
+      {linked && (
+        // Keyed by the reading, so a different link opens afresh.
+        <LinkedReadingReview
+          key={linked.id}
+          closeHref={closeHref}
+          reading={linked}
+          meter={data.serials[linked.meterId] ?? linked.meterId.slice(0, 8)}
+          account={linkedAccount?.number ?? null}
+          reader={data.readers[linked.id] ?? ""}
+          locale={data.locale}
+          timeZone={data.timeZone}
+          viewer={viewer}
+        />
+      )}
       <ListFilters
         filters={[
           { param: "review", label: "All readings", options: [{ value: "1", label: "Waiting for review" }] },
@@ -106,7 +132,7 @@ async function Readings({ searchParams }: { searchParams: PageProps<"/metering/r
                           reader={data.readers[r.id] ?? ""}
                           locale={data.locale}
                           timeZone={data.timeZone}
-                          viewer={{ userId: data.userId, canApprove: data.canApprove, canCapture: data.canCapture }}
+                          viewer={viewer}
                         />
                         {actions === "review" ? <ReviewButtons readingId={r.id} flags={r.flags} rolloverConfirmed={r.rolloverConfirmed} /> : actions === "void" ? <VoidButton readingId={r.id} /> : null}
                       </div>

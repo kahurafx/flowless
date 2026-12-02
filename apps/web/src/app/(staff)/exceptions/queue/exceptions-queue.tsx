@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import type { ExceptionRow } from "@/data/exceptions";
+import { readingExceptionHref } from "@/lib/metering-view";
 import { assignException, findDisagreementByReadingAction, resolveException, retryException, startException } from "./actions";
 
 const UNASSIGNED = "Unassigned";
@@ -148,6 +149,8 @@ function ExceptionDetail({
   members: Member[];
   canAct: boolean;
 }) {
+  // By the exception's type: a disagreement's subject is also a reading, and has its own page.
+  const readingHref = readingExceptionHref(row.type, row.subject);
   const raised = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone }).format(row.raisedAt);
   return (
     <>
@@ -200,6 +203,14 @@ function ExceptionDetail({
         </div>
       )}
       {row.type === "READING_DISAGREEMENT" && <DisagreementLink readingId={row.subject.ref} />}
+      {readingHref && (
+        <div className="mt-auto p-4">
+          <Button className="w-full" render={<Link href={readingHref} />}>
+            Open the reading
+            <ArrowUpRightIcon />
+          </Button>
+        </div>
+      )}
       {row.jobHref && (
         <div className="mt-auto p-4">
           <Button className="w-full" render={<Link href={row.jobHref} />}>

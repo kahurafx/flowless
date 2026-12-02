@@ -60,6 +60,7 @@ export async function getMeterPage(id: string) {
   const detail = await orNull(api.metering.meters.get({ meterId: id }));
   if (!detail) notFound();
   const canRead = session.access.permissions.includes("readings:read");
+  const canCapture = session.access.permissions.includes("readings:capture");
   const [installations, readings, people] = await Promise.all([
     api.metering.installations.list({ meterId: id, limit: 20 }),
     canRead ? api.metering.readings.list({ meterId: id, limit: 20 }) : Promise.resolve([]),
@@ -73,6 +74,9 @@ export async function getMeterPage(id: string) {
     labels: labelsObject(labels),
     actors: Object.fromEntries(detail.events.map((e) => [e.id, nameOf(people, e.actorUserId) ?? "The system"])),
     canManage: session.access.permissions.includes("meters:manage"),
+    // The photo rule is read by those who capture readings; others get no warning (the server decides).
+    photoRequired: canCapture && (await api.metering.readings.photoRule()).required,
+    canApprove: session.access.permissions.includes("readings:approve"),
     canRead,
     locale: session.organization.settings.locale,
     timeZone: session.organization.settings.timeZone,
@@ -80,8 +84,15 @@ export async function getMeterPage(id: string) {
 }
 export type MeterPage = Awaited<ReturnType<typeof getMeterPage>>;
 
+/** The reading a link names: found, or not found / outside the caller's areas (the API says the same for both). */
+async function linkedReading(api: Api, id: string): Promise<{ state: "found"; row: ReadingRow } | { state: "missing" }> {
+  if (!UUID.test(id)) return { state: "missing" };
+  const row = await orNull(api.metering.readings.get({ readingId: id }));
+  return row ? { state: "found", row } : { state: "missing" };
+}
+
 /** Readings with their validation flags (M-02, M-05); `needsReview` is the queue of flagged ones. */
-export async function listReadings(params: { review?: string | undefined; status?: string | undefined; meterId?: string | undefined; before?: string | undefined }) {
+export async function listReadings(params: { review?: string | undefined; status?: string | undefined; meterId?: string | undefined; before?: string | undefined; reading?: string | undefined }) {
   await connection();
   const session = await requireMetering("readings:read");
   const { api } = await getApi();
@@ -94,14 +105,19 @@ export async function listReadings(params: { review?: string | undefined; status
     ...(params.meterId && UUID.test(params.meterId) ? { meterId: params.meterId } : {}),
     ...(before && !Number.isNaN(before.getTime()) ? { before } : {}),
   });
-  const [labels, serials, people] = await Promise.all([accountLabels(rows.flatMap((r) => (r.accountId ? [r.accountId] : []))), meterSerials(rows.map((r) => r.meterId)), listPeople()]);
+  // A reading named in the link (`?reading=`, from the exception queue) is fetched by id: the list is paged, so it is often not there.
+  const linked = params.reading ? await linkedReading(api, params.reading) : null;
+  const shown = linked?.state === "found" ? [...rows, linked.row] : rows;
+  const [labels, serials, people] = await Promise.all([accountLabels(shown.flatMap((r) => (r.accountId ? [r.accountId] : []))), meterSerials(shown.map((r) => r.meterId)), listPeople()]);
   const canCapture = session.access.permissions.includes("readings:capture");
   const photoRequired = canCapture && (await api.metering.readings.photoRule()).required;
   return {
     rows,
+    linked,
+    canResolve: session.access.permissions.includes("exceptions:resolve"),
     labels: labelsObject(labels),
     serials,
-    readers: Object.fromEntries(rows.map((r) => [r.id, nameOf(people, r.readerUserId) ?? ""])),
+    readers: Object.fromEntries(shown.map((r) => [r.id, nameOf(people, r.readerUserId) ?? ""])),
     next: rows.length === READINGS_PAGE ? rows[rows.length - 1]!.readAt.toISOString() : null,
     userId: session.user.id,
     canApprove: session.access.permissions.includes("readings:approve"),

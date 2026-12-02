@@ -91,6 +91,31 @@ export function canSendPendingPhoto(
 export const officePhotoWarning = (required: boolean, chosen: boolean): string | null =>
   required && !chosen ? "No photo chosen. You can still save the reading, but it will go to the exception queue as missing a photo." : null;
 
+/** A meter change (install, replace, remove) saved without the photo of its reading(s): the same rule, worded for the change. */
+export const boundaryPhotoWarning = (required: boolean, chosen: boolean): string | null =>
+  required && !chosen ? "No photo chosen. You can still save the change, but the reading will go to the exception queue as missing a photo." : null;
+
+/**
+ * What the review dialog offers for a reading with an open missing-photo item: close it ("resolve", needs `exceptions:resolve`),
+ * or say that someone else must ("ask"). Closing is not approving: the reading's billing status is not touched.
+ */
+export const missingPhotoOffer = (exceptionId: string | null, canResolve: boolean): "resolve" | "ask" | null => (exceptionId === null ? null : canResolve ? "resolve" : "ask");
+
+/** Where the exception queue sends an item that is about a reading, by the item's type (a disagreement's subject is also a reading). */
+export function readingExceptionHref(type: string, subject: { kind: string; ref: string }): string | null {
+  if (subject.kind !== "reading") return null;
+  if (type === "READING_PHOTO_MISSING" || type === "READING_EXCEPTION") return `/metering/readings?reading=${encodeURIComponent(subject.ref)}`;
+  return null;
+}
+
+/** The URL of the readings page without the `reading` link parameter, other filters kept. */
+export function withoutReadingParam(search: string): string {
+  const next = new URLSearchParams(search);
+  next.delete("reading");
+  const text = next.toString();
+  return text ? `/metering/readings?${text}` : "/metering/readings";
+}
+
 /** A reading the reviewer may confirm as a rollover: it dropped below the last reading and the dial could have wrapped. */
 export const canConfirmRollover = (r: { flags: readonly string[]; rolloverConfirmed: boolean }) => !r.rolloverConfirmed && (r.flags as readonly ReadingFlag[]).includes("ROLLOVER_CANDIDATE");
 

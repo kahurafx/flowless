@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvalCaution, canConfirmRollover, canSendPendingPhoto, flagMarks, needsReview, officePhotoWarning, parseDial, photoDisplay, readingChoiceLabel, reviewActions, statusMoves, unitsText } from "./metering-view";
+import { approvalCaution, boundaryPhotoWarning, canConfirmRollover, canSendPendingPhoto, flagMarks, missingPhotoOffer, needsReview, officePhotoWarning, readingExceptionHref, withoutReadingParam, parseDial, photoDisplay, readingChoiceLabel, reviewActions, statusMoves, unitsText } from "./metering-view";
 
 describe("reading picker labels", () => {
   it("dates a reading in the organization's time zone", () => {
@@ -101,5 +101,35 @@ describe("office entry without a photo", () => {
     expect(officePhotoWarning(true, false)).toContain("exception queue");
     expect(officePhotoWarning(true, true)).toBeNull();
     expect(officePhotoWarning(false, false)).toBeNull();
+  });
+});
+
+describe("meter change without a photo", () => {
+  it("warns only when the rule asks for one and none is chosen", () => {
+    expect(boundaryPhotoWarning(true, false)).toContain("exception queue");
+    expect(boundaryPhotoWarning(true, true)).toBeNull();
+    expect(boundaryPhotoWarning(false, false)).toBeNull();
+  });
+});
+
+describe("missing-photo item in the review dialog", () => {
+  it("offers to close it for those who may, says so for those who may not, and nothing without an item", () => {
+    expect(missingPhotoOffer("e1", true)).toBe("resolve");
+    expect(missingPhotoOffer("e1", false)).toBe("ask");
+    expect(missingPhotoOffer(null, true)).toBeNull();
+  });
+});
+
+describe("exception links to a reading", () => {
+  it("routes by the exception type, not by the subject kind", () => {
+    const subject = { kind: "reading", ref: "r 1" };
+    expect(readingExceptionHref("READING_PHOTO_MISSING", subject)).toBe("/metering/readings?reading=r%201");
+    expect(readingExceptionHref("READING_EXCEPTION", subject)).toBe("/metering/readings?reading=r%201");
+    expect(readingExceptionHref("READING_DISAGREEMENT", subject)).toBeNull();
+    expect(readingExceptionHref("READING_EXCEPTION", { kind: "account", ref: "1" })).toBeNull();
+  });
+  it("drops only the reading parameter when the dialog closes", () => {
+    expect(withoutReadingParam("reading=abc")).toBe("/metering/readings");
+    expect(withoutReadingParam("review=1&reading=abc&status=valid")).toBe("/metering/readings?review=1&status=valid");
   });
 });

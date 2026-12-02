@@ -2,16 +2,20 @@
 
 import { EyeIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ReadingRow } from "@/data/metering";
 import { formatWhen } from "@/lib/dates";
-import { QUALITY_LABELS, SOURCE_LABELS, approvalCaution, canSendPendingPhoto, flagMarks, photoDisplay, reviewActions, unitsText } from "@/lib/metering-view";
+import { QUALITY_LABELS, SOURCE_LABELS, approvalCaution, canSendPendingPhoto, flagMarks, missingPhotoOffer, photoDisplay, reviewActions, unitsText } from "@/lib/metering-view";
 import { formatPosition } from "@/lib/position-format";
-import { readingPhotoAction } from "../actions";
+import { acceptMissingPhotoAction, readingPhotoAction } from "../actions";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { PhotoField } from "./photo-field";
 import { ReviewButtons, VoidButton } from "./reading-dialogs";
 import { ReadingStatusMarks } from "./status-marks";
@@ -24,6 +28,8 @@ interface Viewer {
   userId: string;
   canApprove: boolean;
   canCapture: boolean;
+  /** `exceptions:resolve`: may close a missing-photo item. */
+  canResolve: boolean;
 }
 
 /**
@@ -38,6 +44,7 @@ export function ReadingReviewDialog({
   locale,
   timeZone,
   viewer,
+  controlled,
 }: {
   reading: ReadingRow;
   meter: string;
@@ -46,6 +53,8 @@ export function ReadingReviewDialog({
   locale: string;
   timeZone: string;
   viewer: Viewer;
+  /** Open it from a link (the exception queue) instead of from its own button. */
+  controlled?: { open: boolean; onOpenChange: (open: boolean) => void };
 }) {
   const [photo, setPhoto] = useState<PhotoState>({ state: "loading" });
   // Only the newest request may fill the dialog.
@@ -58,15 +67,23 @@ export function ReadingReviewDialog({
     if (!result || result.error !== null) setPhoto({ state: "failed", message: result?.error ?? "The photo could not be loaded." });
     else setPhoto({ state: "ready", ...result.data });
   };
+  // Opened by a link, no change event fires: load once when it first shows.
+  const linkedOpen = controlled?.open ?? false;
+  useEffect(() => {
+    if (linkedOpen) void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedOpen]);
   const actions = reviewActions(r, viewer.canApprove);
   const when = (d: Date) => formatWhen(d, locale, timeZone);
   const marks = flagMarks(r.flags);
   return (
-    <Dialog onOpenChange={(open) => open && void load()}>
-      <DialogTrigger render={<Button variant="outline" size="sm" aria-label={`View reading ${r.value} on meter ${meter}`} />}>
-        <EyeIcon />
-        View
-      </DialogTrigger>
+    <Dialog {...(controlled ? { open: controlled.open } : {})} onOpenChange={(open) => (controlled ? controlled.onOpenChange(open) : open && void load())}>
+      {!controlled && (
+        <DialogTrigger render={<Button variant="outline" size="sm" aria-label={`View reading ${r.value} on meter ${meter}`} />}>
+          <EyeIcon />
+          View
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>
@@ -77,6 +94,7 @@ export function ReadingReviewDialog({
         <div className="grid items-start gap-4 md:grid-cols-2">
           <section aria-label="Meter photo" aria-live="polite" className="grid min-w-0 gap-2">
             <Photo state={photo} reading={r} viewer={viewer} when={when} retry={() => void load()} />
+            {photo.state === "ready" && <MissingPhotoItem exceptionId={photo.photo.missingPhotoExceptionId} canResolve={viewer.canResolve} done={() => void load()} />}
           </section>
           <section aria-label="Reading" className="grid min-w-0 gap-3">
             <div className="flex flex-wrap items-center gap-1">
@@ -136,6 +154,55 @@ export function ReadingReviewDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * An open "no photo" item on the reading: closing it accepts the reading as it is. It is the exception's own Resolve, so
+ * the reading's billing status does not change; Approve is the separate step that clears a flagged reading.
+ */
+function MissingPhotoItem({ exceptionId, canResolve, done }: { exceptionId: string | null; canResolve: boolean; done: () => void }) {
+  const offer = missingPhotoOffer(exceptionId, canResolve);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!exceptionId || !offer) return null;
+  if (offer === "ask") {
+    return (
+      <Warning title="A missing-photo item is open for this reading">
+        <p>Closing it takes the exceptions:resolve permission (by default owners, admins, managers, supervisors, accountants and clerks have it). Ask one of them to close it from the exception queue.</p>
+      </Warning>
+    );
+  }
+  return (
+    <form
+      className="grid gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        const result = await acceptMissingPhotoAction({ exceptionId, note }).catch(() => null);
+        setBusy(false);
+        if (!result || result.error !== null) setError(result?.error ?? "No answer from the server. Try again.");
+        else {
+          toast.success("Accepted without a photo");
+          done();
+        }
+      }}
+    >
+      <p className="font-medium">A missing-photo item is open for this reading</p>
+      <p className="text-muted-foreground">Accept the reading without a photo to close the item. This does not approve the reading or change whether it is billed.</p>
+      <Label htmlFor={`accept-${exceptionId}`}>Why is it accepted without a photo?</Label>
+      <Textarea id={`accept-${exceptionId}`} value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={2000} required />
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+      <Button type="submit" variant="outline" className="justify-self-start" disabled={busy || note.trim() === ""}>
+        Accept without photo
+      </Button>
+    </form>
   );
 }
 
@@ -279,5 +346,27 @@ function SendPending({ ids, replace, done }: { ids: { fileId: string; readingId:
         {busy ? "Uploading..." : "Upload photo"}
       </Button>
     </div>
+  );
+}
+
+/**
+ * The review dialog opened by a link (`/metering/readings?reading=<id>`, from the exception queue). The reading was fetched by
+ * id on the server, so it need not be on the page of the list. Closing goes to `closeHref`, the same page without the
+ * parameter, so a refresh or the back button does not open it again.
+ */
+export function LinkedReadingReview({ closeHref, ...props }: Omit<React.ComponentProps<typeof ReadingReviewDialog>, "controlled"> & { closeHref: string }) {
+  const [open, setOpen] = useState(true);
+  const router = useRouter();
+  return (
+    <ReadingReviewDialog
+      {...props}
+      controlled={{
+        open,
+        onOpenChange: (next) => {
+          setOpen(next);
+          if (!next) router.replace(closeHref, { scroll: false });
+        },
+      }}
+    />
   );
 }

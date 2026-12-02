@@ -141,6 +141,16 @@ export async function readingPhotoAction(readingId: string) {
   );
 }
 
+/**
+ * Closes the open missing-photo item of a reading with a note (M-04, NF-24). This is `exceptions.resolve`, not Approve:
+ * approving would clear an uncleared reading for billing, which accepting a missing photo must never do.
+ */
+export async function acceptMissingPhotoAction(input: { exceptionId: string; note: string }) {
+  const note = input.note.trim();
+  if (!note) return { error: "Say why the reading is accepted without a photo" } as const;
+  return runAction((api) => api.exceptions.resolve({ id: input.exceptionId, note }).then(() => null), { refresh: false });
+}
+
 /* The three steps of a reading's photo upload (K-08), under the file subject `reading`. */
 
 export async function announceReadingPhotoAction(input: { id: string; readingId: string; fileName: string; mimeType: FileMimeType; sizeBytes: number; capturedAt: string }) {
