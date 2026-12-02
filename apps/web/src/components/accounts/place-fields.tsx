@@ -7,11 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { PlaceState } from "@/lib/account-forms";
-import { areaChoices, stillOffered, type AreaChoice } from "@/lib/area-options";
+import { areaChoices, routesZoneFirst, stillOffered, type AreaChoice } from "@/lib/area-options";
 
 export interface PlaceOptions {
   areas: readonly AreaChoice[];
-  routes: readonly { id: string; name: string }[];
+  routes: readonly { id: string; name: string; areaId?: string | null }[];
 }
 
 /**
@@ -81,7 +81,7 @@ export function PlaceFields({
             id={`${idPrefix}-route`}
             value={value.routeId}
             onChange={(v) => set({ routeId: v })}
-            options={options.routes.map((r) => ({ value: r.id, label: r.name }))}
+            options={routesZoneFirst(options.areas, options.routes, value.zoneId).map((r) => ({ value: r.id, label: r.name }))}
             placeholder="Not set"
             none="Not set"
           />

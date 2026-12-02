@@ -37,3 +37,13 @@ export function areaChoices(areas: readonly AreaChoice[], levels: readonly AreaL
 
 /** Does `id` appear in `choices`? Used to drop a selection that a change above it made impossible. */
 export const stillOffered = (choices: readonly { value: string }[], id: string) => id === "" || choices.some((c) => c.value === id);
+
+/**
+ * Routes with those that belong to `zoneId` first (a route's area is the zone or sits under it),
+ * each group in its given order. With no zone chosen the list is returned as it is.
+ */
+export function routesZoneFirst<R extends { areaId?: string | null }>(areas: readonly AreaChoice[], routes: readonly R[], zoneId: string): R[] {
+  if (zoneId === "") return [...routes];
+  const belongs = (r: R) => r.areaId != null && (r.areaId === zoneId || ancestorsOf(areas, r.areaId).has(zoneId));
+  return [...routes.filter(belongs), ...routes.filter((r) => !belongs(r))];
+}

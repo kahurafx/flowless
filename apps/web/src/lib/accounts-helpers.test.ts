@@ -1,6 +1,6 @@
 import type { ApplicationStage, Permission } from "@flowless/shared-types";
 import { describe, expect, it } from "vitest";
-import { areaChoices, stillOffered } from "./area-options";
+import { areaChoices, routesZoneFirst, stillOffered } from "./area-options";
 import { readableMessage } from "./error-message";
 import { areaField, contactInputs, newCustomerInput, nextDay, parseCoordinates, parseMinorUnits, placeInput } from "./account-forms";
 import { commandKindLabel } from "./account-labels";
@@ -196,6 +196,12 @@ describe("place pickers", () => {
     { id: "sz1", name: "Kahawa West", level: "sub_zone", parentId: "z1" },
     { id: "d1", name: "DMA 1", level: "dma", parentId: "sz1" },
   ] as const;
+
+  it("lists the routes of the chosen zone first, keeping each group's order", () => {
+    const routes = [{ id: "r1", areaId: "z2" }, { id: "r2", areaId: "z1" }, { id: "r3", areaId: null }, { id: "r4", areaId: "sz1" }, { id: "r5", areaId: "z1" }];
+    expect(routesZoneFirst(areas, routes, "z1").map((r) => r.id)).toEqual(["r2", "r4", "r5", "r1", "r3"]);
+    expect(routesZoneFirst(areas, routes, "").map((r) => r.id)).toEqual(["r1", "r2", "r3", "r4", "r5"]);
+  });
 
   it("offers only the zones under the chosen scheme", () => {
     expect(areaChoices(areas, ["zone", "sub_zone"], ["s1"]).map((c) => c.value)).toEqual(["z1", "sz1"]);

@@ -107,7 +107,7 @@ export async function listAccounts(params: AccountListParams = {}) {
     searched: Boolean(q),
     showCategory: categories.licensed,
     areas: places.areas.map(({ id, name, level }) => ({ id, name, level })),
-    routes: places.routes.map(({ id, name, code }) => ({ id, name: `${code} · ${name}` })),
+    routes: places.routes.map(({ id, name, code, areaId }) => ({ id, name: `${code} · ${name}`, areaId })),
     canCreate: session.access.permissions.includes("accounts:create"),
     locale: session.organization.settings.locale,
   };
@@ -192,7 +192,7 @@ export async function getAccountPage(number: string) {
     writeOffs,
     placeOptions: {
       areas: places.areas.map(({ id, name, level, parentId }) => ({ id, name, level, parentId })),
-      routes: places.routes.map(({ id, name, code }) => ({ id, name: code + " · " + name })),
+      routes: places.routes.map(({ id, name, code, areaId }) => ({ id, name: code + " · " + name, areaId })),
     },
     predecessorNumber,
     successorNumber,
