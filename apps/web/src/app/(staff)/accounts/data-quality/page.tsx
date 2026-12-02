@@ -28,7 +28,6 @@ export default function DataQualityPage({ searchParams }: PageProps<"/accounts/d
 
 const textTone: Partial<Record<Tone, string>> = { success: "text-success", warning: "text-warning", info: "text-info", destructive: "text-destructive" };
 const barTone: Partial<Record<Tone, string>> = { success: "bg-success", warning: "bg-warning", info: "bg-info", destructive: "bg-destructive" };
-const edgeTone: Partial<Record<Tone, string>> = { warning: "border-l-warning", info: "border-l-info", destructive: "border-l-destructive", success: "border-l-success" };
 
 async function DataQuality({ searchParams }: { searchParams: PageProps<"/accounts/data-quality">["searchParams"] }) {
   const params = await searchParams;
@@ -52,7 +51,7 @@ async function DataQuality({ searchParams }: { searchParams: PageProps<"/account
         }
       />
 
-      <section aria-labelledby="clean" className="mb-6 rounded-xl border bg-card p-4">
+      <section aria-labelledby="clean" className="mb-6 rounded-2xl bg-card p-5 shadow-xs ring-1 ring-foreground/10">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 id="clean" className="text-xs font-medium text-muted-foreground">
@@ -80,9 +79,9 @@ async function DataQuality({ searchParams }: { searchParams: PageProps<"/account
                   <span className="text-sm font-medium">{tile.label}</span>
                   <Badge variant={tile.severity === "critical" ? "destructive" : tile.severity === "warning" ? "warning" : "info"}>{severityLabel[tile.severity]}</Badge>
                 </div>
-                <div className="mt-2">
+                <div className="mt-3">
                   {tile.figure.kind === "count" ? (
-                    <span className={cn("tabular text-3xl font-semibold", textTone[tile.tone])}>{tile.figure.count.toLocaleString("en")}</span>
+                    <span className={cn("tabular text-3xl font-semibold tracking-tight", textTone[tile.tone])}>{tile.figure.count.toLocaleString("en")}</span>
                   ) : tile.figure.kind === "waiting" ? (
                     <Badge variant="secondary">Waiting</Badge>
                   ) : (
@@ -92,11 +91,11 @@ async function DataQuality({ searchParams }: { searchParams: PageProps<"/account
                 <p className="mt-1 text-xs text-muted-foreground">{tile.caption}</p>
               </>
             );
-            const frame = cn("flex h-full flex-col rounded-xl border border-l-4 bg-card p-3", tile.figure.kind === "count" ? edgeTone[tile.tone] : "border-l-border", tile.key === page.chosen && "ring-2 ring-ring");
+            const frame = cn("flex h-full flex-col rounded-2xl bg-card p-4 shadow-xs ring-1 ring-foreground/10", tile.key === page.chosen && "ring-2 ring-primary");
             return (
               <li key={tile.key} className="flex flex-col gap-1">
                 {tile.browsable ? (
-                  <Link href={`?rule=${tile.key}`} scroll={false} className={cn(frame, "transition-colors hover:bg-muted/40")} aria-current={tile.key === page.chosen ? "true" : undefined} title={tile.description}>
+                  <Link href={`?rule=${tile.key}`} scroll={false} className={cn(frame, "transition-[background-color,box-shadow] duration-150 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring active:bg-muted/60")} aria-current={tile.key === page.chosen ? "true" : undefined} title={tile.description}>
                     {body}
                   </Link>
                 ) : (

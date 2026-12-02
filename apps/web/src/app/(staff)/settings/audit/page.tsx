@@ -117,7 +117,7 @@ async function Entries({ searchParams }: { searchParams: PageProps<"/settings/au
                         </Detail>
                       )}
                       <Detail label="Entry">
-                        <span className="tabular font-mono">#{e.index.toString()}</span>
+                        <span className="font-mono tabular-nums">#{e.index.toString()}</span>
                       </Detail>
                     </dl>
                   )}

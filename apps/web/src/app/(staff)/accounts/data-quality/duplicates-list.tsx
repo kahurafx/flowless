@@ -24,7 +24,7 @@ export function DuplicatesList({ initial, initialCursor }: { initial: DuplicateG
         {groups.map((g) => (
           <li key={`${g.matchedOn}:${g.key}`} className="rounded-xl border bg-card p-4">
             <p className="mb-2 text-sm">
-              <span className="font-medium">{duplicateMatchLabel[g.matchedOn]}</span> <span className="tabular font-mono text-muted-foreground">{duplicateKeyText(g.matchedOn, g.key)}</span>
+              <span className="font-medium">{duplicateMatchLabel[g.matchedOn]}</span> <span className="font-mono tabular-nums text-muted-foreground">{duplicateKeyText(g.matchedOn, g.key)}</span>
             </p>
             <ul className="grid gap-2 sm:grid-cols-2">
               {g.customers.map((c) => (
