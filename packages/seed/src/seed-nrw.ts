@@ -72,6 +72,13 @@ export async function seedNrwData(cx: NrwSeedContext): Promise<NrwSeedOutcome> {
   const kw1 = cx.areas.get("DMA-KW1");
   const g1 = cx.areas.get("DMA-G1");
   if (!kw1 || !g1) return { ...outcome, skipped: "DMA-KW1 or DMA-G1 is missing" };
+  // A DMA (or a zone above it) someone archived while testing the hierarchy takes no new service points: bring both back, parents first.
+  const all = await api.hierarchy.areas({ includeArchived: true });
+  for (const start of [kw1, g1]) {
+    const chain: typeof all = [];
+    for (let a = all.find((x) => x.id === start); a; a = all.find((x) => x.id === a!.parentId)) chain.unshift(a);
+    for (const a of chain) if (a.archivedAt) await api.hierarchy.restoreArea({ id: a.id });
+  }
   const today = todayIn("Africa/Nairobi");
   const last = monthRange(today, 1);
   const before = monthRange(today, 2);
