@@ -93,7 +93,8 @@ export async function listComplaintDesk(params: { status?: string | undefined; c
       ...(params.assignee === "none" ? { unassigned: true } : {}),
       ...(params.overdue === "1" ? { overdue: true } : {}),
     }),
-    api.config.list(),
+    // Reading settings needs settings:manage, which a clerk with portal:manage lacks: without it, categories show by key.
+    holds(session, "settings:manage") ? api.config.list() : Promise.resolve([]),
     listPeople(),
   ]);
   const categories = readCategories(settings.find((s) => s.key === "portal.complaints")?.value);
@@ -120,7 +121,7 @@ export async function getComplaintPage(id: string) {
   const holdsPermission = (p: string) => session.access.permissions.some((x) => x === p);
   const collections = session.organization.entitlements.includes("collections") && holdsPermission("collections:read");
   const [settings, people, labels, photos, disputes] = await Promise.all([
-    api.config.list(),
+    holds(session, "settings:manage") ? api.config.list() : Promise.resolve([]),
     listPeople(),
     accountLabels(complaint.accountId ? [complaint.accountId] : []),
     api.portal.complaintDesk.photos({ id }).catch(() => []),
