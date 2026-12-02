@@ -25,7 +25,7 @@ interface Props {
   crews: { id: string; name: string }[];
   assets: (AssetChoice & { at: { lat: number; lng: number } | null })[];
   /** A job raised from elsewhere (an application's survey, a meter check): the kind, its subject and what to fill in. */
-  initial?: { kind: string; assetId: string | null; title: string; description: string; lat: string; lng: string; locationNote: string; areaId?: string; source?: string } | null;
+  initial?: { kind: string; assetId: string | null; title: string; description: string; lat: string; lng: string; locationNote: string | null; areaId?: string; source?: string } | null;
   timeZone: string;
 }
 
