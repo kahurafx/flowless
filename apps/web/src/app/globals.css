@@ -7,6 +7,7 @@
 @theme inline {
   --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-numeric: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-sans);
 
   --color-background: var(--background);
@@ -195,18 +196,18 @@
 
 /*
  * Money, readings and counts line up in columns (B-18, NF-40). Poppins digits are
- * proportional and it has no tnum feature, so figures switch to Geist Mono (fixed-width
- * digits); tabular-nums stays as a belt for any fallback face.
+ * proportional and it has no tnum feature, so figures switch to Inter, a readable sans
+ * with real tabular digits (no monospace look); tabular-nums is the belt for fallbacks.
  */
 @utility tabular {
-  font-family: var(--font-mono);
+  font-family: var(--font-numeric);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
 }
 
-/* Majimap's data face: mono with aligned digits. Same rendering as .tabular. */
+/* Majimap's data face: aligned digits. Same rendering as .tabular. */
 @utility font-data {
-  font-family: var(--font-mono);
+  font-family: var(--font-numeric);
   font-variant-numeric: tabular-nums;
 }
 

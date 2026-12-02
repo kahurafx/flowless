@@ -2,7 +2,8 @@ import { formatMoney, type Money } from "@flowless/shared-types";
 import { cn } from "@/lib/utils";
 
 /**
- * Money in the organization's locale (NF-33), tabular so columns align. A negative amount
+ * Money in the organization's locale (NF-33), in a readable sans with tabular digits
+ * (the `tabular` utility) so columns align. A negative amount
  * is a credit; it keeps its sign and gets the success tone, never a bare red minus.
  */
 export function MoneyText({
