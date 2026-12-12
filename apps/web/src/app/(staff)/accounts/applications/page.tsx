@@ -24,10 +24,12 @@ export default function ApplicationsPage({ searchParams }: PageProps<"/accounts/
 }
 
 async function Applications({ searchParams }: { searchParams: PageProps<"/accounts/applications">["searchParams"] }) {
+
   const params = await searchParams;
   const text = (v: string | string[] | undefined) => (typeof v === "string" && v !== "" ? v : undefined);
   const stage = APPLICATION_STAGES.find((s) => s === text(params.stage)) as ApplicationStage | undefined;
   const data = await listApplications({ stage, after: text(params.after) });
+
   return (
     <>
       <PageHeader

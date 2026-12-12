@@ -152,6 +152,8 @@ export function NewJobForm({ kinds, people, assignAnyone, self, areas, crews, as
           />
         </div>
       )}
+
+      {/*  TODO:// LOCATION SHOULD BE FULLY OPTIONAL*/}
       {(target === "location" || target === "asset" || kind?.key === "connection_survey") && (
         <fieldset className="grid gap-2">
           <legend className="text-sm font-medium">Position{target === "location" ? "" : " (optional)"}</legend>

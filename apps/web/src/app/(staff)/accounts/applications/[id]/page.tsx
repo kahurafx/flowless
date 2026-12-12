@@ -214,10 +214,10 @@ function History({ page }: { page: ApplicationPage }) {
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead>When</TableHead>
-              <TableHead>What</TableHead>
+              <TableHead>Date</TableHead>
+              <TableHead>Event Type</TableHead>
               <TableHead>Reason</TableHead>
-              <TableHead>By</TableHead>
+              <TableHead>Created By</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

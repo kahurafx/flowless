@@ -153,10 +153,10 @@ function Finish({ page, schema }: { page: JobPage; schema: CaptureSchema | null 
     >
       {review === "optional" && (
         <div className="flex gap-2" role="radiogroup" aria-label="How to finish">
-          <Button type="button" variant={route === "complete" ? "default" : "outline"} onClick={() => setRoute("complete")} role="radio" aria-checked={route === "complete"}>
+          <Button type="button" variant={route === "complete" ? "secondary" : "outline"} onClick={() => setRoute("complete")} role="radio" aria-checked={route === "complete"}>
             Close it
           </Button>
-          <Button type="button" variant={route === "submit" ? "default" : "outline"} onClick={() => setRoute("submit")} role="radio" aria-checked={route === "submit"}>
+          <Button type="button" variant={route === "submit" ? "secondary" : "outline"} onClick={() => setRoute("submit")} role="radio" aria-checked={route === "submit"}>
             Send for review
           </Button>
         </div>

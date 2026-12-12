@@ -42,11 +42,13 @@ async function Queue({ searchParams }: { searchParams: PageProps<"/communication
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead>Created</TableHead>
+              <TableHead>Date</TableHead>
               <TableHead>Purpose</TableHead>
               <TableHead>Channel</TableHead>
+              <TableHead>Account</TableHead>
+              <TableHead>Customer Name</TableHead>
               <TableHead>To</TableHead>
-              <TableHead>State</TableHead>
+              <TableHead>Status</TableHead>
               <TableHead className="text-right">Cost</TableHead>
             </TableRow>
           </TableHeader>
@@ -67,6 +69,8 @@ async function Queue({ searchParams }: { searchParams: PageProps<"/communication
                   </TableCell>
                   <TableCell>{PURPOSE_LABELS[m.purpose]}</TableCell>
                   <TableCell>{CHANNEL_LABELS[m.channel]}</TableCell>
+                  <TableCell>Account</TableCell>
+                  <TableCell>Customer Name</TableCell>
                   <TableCell className={m.to.staff ? "whitespace-nowrap" : "font-mono text-xs"}>
                     {m.to.href ? (
                       <Link href={m.to.href} className="text-primary hover:underline">

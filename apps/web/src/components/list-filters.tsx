@@ -69,7 +69,7 @@ export function ListFilters({
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2">
       {search?.by && (
-        <FieldSelect value={params.get("by") ?? ""} onChange={(v) => go({ by: v || null })} options={search.by} placeholder="Search by" none="Search by: all" className="w-auto min-w-36" />
+        <FieldSelect value={params.get("by") ?? ""} onChange={(v) => go({ by: v || null })} options={search.by} placeholder="Filter by" none="Filter by" className="w-auto min-w-36" />
       )}
       {search && (
         <div className="relative min-w-56 flex-1 sm:max-w-sm">
