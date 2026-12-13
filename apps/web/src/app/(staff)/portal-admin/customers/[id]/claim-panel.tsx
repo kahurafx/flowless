@@ -25,6 +25,7 @@ const PRINT_CSS = `@media print { body * { visibility: hidden !important; } #cla
 
 /** U-01: issue a claim code for this customer. It is shown once, with a copy button and a print slip. */
 export function IssueClaimDialog({ customerId, customerName, orgName, signInUrl, locale, timeZone }: { customerId: string; customerName: string; orgName: string; signInUrl: string; locale: string; timeZone: string }) {
+
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [unreachable, setUnreachable] = useState(false);
