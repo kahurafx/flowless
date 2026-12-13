@@ -17,7 +17,7 @@ export default function StaffLayout({ children }: LayoutProps<"/">) {
       <Suspense fallback={<ShellSkeleton />}>
         <Shell>{children}</Shell>
       </Suspense>
-      <Toaster />
+      <Toaster position={"top-right"} richColors />
     </TooltipProvider>
   );
 }
